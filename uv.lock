@@ -71,7 +71,7 @@ wheels = [
 ]
 
 [[package]]
-name = "cbc-weather-analysis"
+name = "cbc-forecast"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

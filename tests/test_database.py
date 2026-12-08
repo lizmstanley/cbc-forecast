@@ -1,6 +1,6 @@
 import psycopg
 
-DATABASE_URL = "postgresql://cbc_weather:cbc_weather@127.0.0.1:5433/cbc_weather"
+DATABASE_URL = "postgresql://cbc_forecast:cbc_forecast@127.0.0.1:5433/cbc_forecast"
 
 
 def test_database_has_postgis_with_geos_and_proj() -> None:
