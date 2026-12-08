@@ -42,4 +42,5 @@ uv run pytest
 
 ## License
 
-Code is MIT. See [LICENSE](LICENSE).
+- **Code:** [PolyForm Noncommercial 1.0.0](LICENSE.md). Free for noncommercial use; keep the license text or its URL, plus the `Required Notice` line, with any copy.
+- **Write-up, figures, derived data, and docs (including this README):** [CC BY-NC 4.0](LICENSE-CC-BY-NC.txt). Credit Liz Stanley; no commercial use.
