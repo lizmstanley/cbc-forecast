@@ -3,7 +3,7 @@ name = "cbc-weather-analysis"
 version = "0.1.0"
 description = "How count-day weather shapes Christmas Bird Count results"
 readme = "README.md"
-license = "MIT"
+license = "PolyForm-Noncommercial-1.0.0"
 requires-python = ">=3.14"
 dependencies = [
   "psycopg[binary]",
