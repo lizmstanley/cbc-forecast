@@ -1,4 +1,4 @@
-Required Notice: Copyright Liz Stanley (https://github.com/lizmstanley/cbc-weather-analysis)
+Required Notice: Copyright Liz Stanley (https://github.com/lizmstanley/cbc-forecast)
 
 # PolyForm Noncommercial License 1.0.0
 

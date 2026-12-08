@@ -2,17 +2,17 @@ services:
   db:
     image: postgis/postgis@sha256:d15ce49573815bae77db4299ef43571efe5cb334eb9002a761492b6ce3f21269 # 18-3.7
     environment:
-      POSTGRES_DB: cbc_weather
-      POSTGRES_USER: cbc_weather
+      POSTGRES_DB: cbc_forecast
+      POSTGRES_USER: cbc_forecast
       # Local-only database bound to localhost; holds public data.
-      POSTGRES_PASSWORD: cbc_weather
+      POSTGRES_PASSWORD: cbc_forecast
     ports:
       # 5433 so it runs beside another local Postgres on 5432.
       - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cbc_weather", "-d", "cbc_weather"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cbc_forecast", "-d", "cbc_forecast"]
       interval: 2s
       timeout: 5s
       retries: 30

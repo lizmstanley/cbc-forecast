@@ -1,7 +1,7 @@
 [project]
-name = "cbc-weather-analysis"
+name = "cbc-forecast"
 version = "0.1.0"
-description = "How count-day weather shapes Christmas Bird Count results"
+description = "CBC Forecast: how count-day weather shapes Christmas Bird Count results, and a forecast of what a count will find"
 readme = "README.md"
 license = "PolyForm-Noncommercial-1.0.0"
 requires-python = ">=3.14"
