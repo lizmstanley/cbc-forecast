@@ -1,0 +1,45 @@
+# CBC weather analysis
+
+How much does count-day weather shape Christmas Bird Count (CBC) results?
+
+A CBC is a one-day bird census inside a fixed circle 15 miles across. Each year's totals swing for many reasons. Weather on count day is one the counters cannot control: snow cover, wind, cold, and open water change both where birds are and how well people find them. This project measures that effect, with habitat held constant.
+
+Status: setup. Data loading and analysis come next.
+
+## Approach
+
+1. Load each year's published results for one count circle: species, individuals, and party hours.
+2. Load count-day weather from the nearest airport weather stations (ASOS): temperature, wind, and precipitation.
+3. Summarize land cover inside the circle, so habitat stays a fixed control when more circles are added.
+4. Model species totals and individuals per party hour against the weather, in PostGIS and Python.
+5. Map the circle, stations, and land cover in QGIS and publish the write-up.
+
+## Data sources
+
+- **CBC results:** published results for the Bloomington count circle.
+- **Weather:** ASOS station observations from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/request/download.phtml) archive.
+- **Land cover:** [National Land Cover Database](https://www.mrlc.gov/data) (NLCD) from the Multi-Resolution Land Characteristics Consortium.
+
+## Setup
+
+Requires Docker and [uv](https://docs.astral.sh/uv/).
+
+```sh
+docker compose up -d --wait
+uv sync
+```
+
+PostGIS listens on `127.0.0.1:5433`, database and user `cbc_weather`. Port 5433 leaves 5432 free for another local Postgres.
+
+Checks:
+
+```sh
+uv run ruff format --check
+uv run ruff check
+uv run mypy
+uv run pytest
+```
+
+## License
+
+Code is MIT. See [LICENSE](LICENSE).
