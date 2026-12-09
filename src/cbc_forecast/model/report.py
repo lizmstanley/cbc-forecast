@@ -8,7 +8,7 @@ from statistics import fmean
 
 from matplotlib.figure import Figure
 
-from cbc_forecast.model.data import WEATHER_TERMS, FreezeByIce
+from cbc_forecast.model.data import WEATHER_TERMS, FreezeByDnrIce, FreezeByIce
 from cbc_forecast.model.fit import (
     HISTORY_YEARS,
     MIN_YEARS_FOUND,
@@ -78,6 +78,7 @@ def write_results(
     held_out: Sequence[HeldOutYear],
     validation: Validation,
     freeze_by_ice: Sequence[FreezeByIce],
+    freeze_by_dnr_ice: Sequence[FreezeByDnrIce],
     groups: Mapping[str, str],
 ) -> None:
     """Writes the same files for the same inputs: CSV, JSON, and PNG."""
@@ -89,6 +90,11 @@ def write_results(
         out / "freeze_by_lake_ice.csv",
         [f.name for f in fields(FreezeByIce)],
         map(astuple, freeze_by_ice),
+    )
+    _write_rows(
+        out / "freeze_by_dnr_lake_ice.csv",
+        [f.name for f in fields(FreezeByDnrIce)],
+        map(astuple, freeze_by_dnr_ice),
     )
     (out / "validation.json").write_text(
         json.dumps(_validation_summary(model, validation), indent=2, sort_keys=True) + "\n",

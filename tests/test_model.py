@@ -4,7 +4,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cbc_forecast.model.data import WEATHER_TERMS, CountYear, FreezeByIce, Inputs
+from cbc_forecast.model.data import (
+    WEATHER_TERMS,
+    CountYear,
+    FreezeByDnrIce,
+    FreezeByIce,
+    Inputs,
+    freeze_by_dnr_ice,
+)
 from cbc_forecast.model.fit import (
     Model,
     NoCountsError,
@@ -226,11 +233,14 @@ def test_results_are_identical_on_rerun(tmp_path: Path) -> None:
     counts = _synthetic_counts()
     groups = {"Gadwall": "waterfowl", "Snow Bunting": "ground feeders", "Wood Duck": "waterfowl"}
     freeze = [FreezeByIce("open", 3, 12.5), FreezeByIce("frozen", 9, 140.0)]
+    freeze_dnr = [FreezeByDnrIce("Nokomis", 4, 3, 150.0, 20.5, 1.0)]
 
     def write(out: Path) -> dict[str, bytes]:
         model = Model(counts)
         held_out = leave_one_year_out(counts)
-        write_results(out, model, held_out, score(held_out, model.modeled), freeze, groups)
+        write_results(
+            out, model, held_out, score(held_out, model.modeled), freeze, freeze_dnr, groups
+        )
         return {p.name: p.read_bytes() for p in sorted(out.iterdir())}
 
     first, second = write(tmp_path / "first"), write(tmp_path / "second")
@@ -238,6 +248,7 @@ def test_results_are_identical_on_rerun(tmp_path: Path) -> None:
     assert second == first
     assert sorted(first) == [
         "coefficients.png",
+        "freeze_by_dnr_lake_ice.csv",
         "freeze_by_lake_ice.csv",
         "groups.csv",
         "species.csv",
@@ -248,3 +259,16 @@ def test_results_are_identical_on_rerun(tmp_path: Path) -> None:
     assert species_rows[0].startswith("species,group,status,years_found,years,chance,low_f")
     assert species_rows[1].startswith("Gadwall,waterfowl,modeled,")
     assert species_rows[2].startswith("Mallard,,near_certain,59,59,1.0000,")
+
+
+def test_freeze_by_dnr_ice_scores_how_well_freezing_separates_frozen_from_open() -> None:
+    pairs = [(True, 200.0), (True, 90.0), (False, 100.0), (False, 10.0)]
+
+    # Of the 4 frozen and open pairs, 3 have the frozen count colder: 200 > 100, 200 > 10, 90 > 10.
+    assert freeze_by_dnr_ice("Nokomis", pairs) == FreezeByDnrIce("Nokomis", 4, 2, 145.0, 55.0, 0.75)
+
+
+def test_freeze_by_dnr_ice_gives_no_score_without_both_frozen_and_open_counts() -> None:
+    assert freeze_by_dnr_ice("Harriet", [(True, 120.0), (True, 80.0)]) == FreezeByDnrIce(
+        "Harriet", 2, 2, 100.0, None, None
+    )

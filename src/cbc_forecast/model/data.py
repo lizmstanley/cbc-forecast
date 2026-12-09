@@ -1,7 +1,10 @@
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import astuple, dataclass, fields
+from statistics import fmean
 
 import psycopg
+from sklearn.metrics import roc_auc_score
 
 # MSP is the long-running station near the circle; FCM fills a value only where MSP has none.
 COUNT_INPUTS = """
@@ -48,7 +51,7 @@ WHERE c.circle_id = %(circle_id)s AND s.number_seen > 0 AND s.species NOT LIKE '
 ORDER BY c.count_year, s.species
 """
 
-FREEZE_BY_LAKE_ICE = """
+FREEZING = """
 WITH freezing AS (
     SELECT
         count_number,
@@ -59,6 +62,11 @@ WITH freezing AS (
     WHERE circle_id = %(circle_id)s AND station IN ('MSP', 'FCM')
     GROUP BY count_number
 )
+"""
+
+FREEZE_BY_LAKE_ICE = (
+    FREEZING
+    + """
 SELECT cw.lake_ice::text, count(*), avg(f.freezing_degree_days)
 FROM public.cbc_count_weather AS cw
 JOIN freezing AS f ON f.count_number = cw.count_number
@@ -68,6 +76,21 @@ WHERE cw.circle_id = %(circle_id)s
 GROUP BY cw.lake_ice
 ORDER BY cw.lake_ice
 """
+)
+
+FREEZE_BY_DNR_LAKE_ICE = (
+    FREEZING
+    + """
+SELECT li.name, li.frozen, f.freezing_degree_days
+FROM public.cbc_count_lake_ice AS li
+JOIN freezing AS f ON f.count_number = li.count_number
+WHERE li.circle_id = %(circle_id)s
+    AND li.frozen IS NOT NULL
+    AND f.freezing_degree_days IS NOT NULL
+ORDER BY li.name, li.count_number
+"""
+)
+ALL_LAKES = "all lakes"
 
 
 @dataclass(frozen=True)
@@ -107,6 +130,23 @@ class FreezeByIce:
     mean_freezing_degree_days: float
 
 
+@dataclass(frozen=True)
+class FreezeByDnrIce:
+    """How well freezing degree-days before a count separate frozen lakes from open ones.
+
+    @param chance_frozen_had_more_freezing: the chance that a count with the lake frozen had
+        more freezing degree-days than one with it open, ties counting half (ROC AUC); 0.5 is
+        no better than a coin flip.
+    """
+
+    lake: str
+    counts: int
+    frozen_counts: int
+    mean_freezing_degree_days_frozen: float | None
+    mean_freezing_degree_days_open: float | None
+    chance_frozen_had_more_freezing: float | None
+
+
 def load_counts(conn: psycopg.Connection, circle_id: int) -> tuple[CountYear, ...]:
     """Counts with a date and participants, in year order, with the species found on count day."""
     params = {"circle_id": circle_id}
@@ -127,3 +167,32 @@ def load_freeze_by_lake_ice(conn: psycopg.Connection, circle_id: int) -> list[Fr
     """Mean freezing degree-days for each lake ice level counters recorded, open to frozen."""
     rows = conn.execute(FREEZE_BY_LAKE_ICE, {"circle_id": circle_id})
     return [FreezeByIce(ice, n, float(mean)) for ice, n, mean in rows]
+
+
+def load_freeze_by_dnr_lake_ice(conn: psycopg.Connection, circle_id: int) -> list[FreezeByDnrIce]:
+    """Per tracked lake, then all lakes pooled, over counts where DNR says frozen or open."""
+    by_lake: defaultdict[str, list[tuple[bool, float]]] = defaultdict(list)
+    for lake, frozen, freezing in conn.execute(FREEZE_BY_DNR_LAKE_ICE, {"circle_id": circle_id}):
+        by_lake[lake].append((frozen, freezing))
+    pooled = [pair for pairs in by_lake.values() for pair in pairs]
+    return [freeze_by_dnr_ice(lake, pairs) for lake, pairs in by_lake.items()] + (
+        [freeze_by_dnr_ice(ALL_LAKES, pooled)] if pooled else []
+    )
+
+
+def freeze_by_dnr_ice(lake: str, pairs: Sequence[tuple[bool, float]]) -> FreezeByDnrIce:
+    frozen = [freezing for is_frozen, freezing in pairs if is_frozen]
+    open_ = [freezing for is_frozen, freezing in pairs if not is_frozen]
+    separation = (
+        roc_auc_score([is_frozen for is_frozen, _ in pairs], [f for _, f in pairs])
+        if frozen and open_
+        else None
+    )
+    return FreezeByDnrIce(
+        lake,
+        len(pairs),
+        len(frozen),
+        fmean(frozen) if frozen else None,
+        fmean(open_) if open_ else None,
+        None if separation is None else float(separation),
+    )

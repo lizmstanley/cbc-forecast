@@ -6,7 +6,16 @@ import psycopg
 import pytest
 
 from cbc_forecast.db import database_url, migrate
-from cbc_forecast.model.data import FreezeByIce, Inputs, load_counts, load_freeze_by_lake_ice
+from cbc_forecast.lake_ice.dnr import IceReport
+from cbc_forecast.lake_ice.load import LakeIce, TrackedLake, store_lake_ice
+from cbc_forecast.model.data import (
+    FreezeByDnrIce,
+    FreezeByIce,
+    Inputs,
+    load_counts,
+    load_freeze_by_dnr_lake_ice,
+    load_freeze_by_lake_ice,
+)
 
 CIRCLE_ID = 900
 MSP_DATE = date(2022, 12, 17)
@@ -107,4 +116,33 @@ def test_freeze_by_lake_ice_orders_levels_open_to_frozen(conn: psycopg.Connectio
     assert load_freeze_by_lake_ice(conn, CIRCLE_ID) == [
         FreezeByIce("open", 1, 28.0),
         FreezeByIce("frozen", 1, 168.0),
+    ]
+
+
+def test_freeze_by_dnr_lake_ice_scores_each_lake_then_all_lakes(conn: psycopg.Connection) -> None:
+    store_lake_ice(
+        conn,
+        [
+            LakeIce(
+                TrackedLake("27999900", "Near"),
+                44.9,
+                -93.2,
+                (
+                    IceReport("ice_in", date(2022, 12, 1), "MNPCA"),
+                    IceReport("ice_in", date(2023, 12, 20), "MNPCA"),
+                ),
+            ),
+            LakeIce(
+                TrackedLake("27999800", "Late"),
+                44.9,
+                -93.3,
+                (IceReport("ice_in", date(2022, 12, 30), "MNPCA"),),
+            ),
+        ],
+    )
+
+    assert load_freeze_by_dnr_lake_ice(conn, CIRCLE_ID) == [
+        FreezeByDnrIce("Late", 1, 0, None, 168.0, None),
+        FreezeByDnrIce("Near", 2, 1, 168.0, 28.0, 1.0),
+        FreezeByDnrIce("all lakes", 3, 1, 168.0, 98.0, 0.75),
     ]

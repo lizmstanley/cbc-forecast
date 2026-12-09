@@ -4,7 +4,7 @@ How much does count-day weather shape Christmas Bird Count (CBC) results, and wh
 
 A CBC is a one-day bird census inside a fixed circle 15 miles across. Each year's totals swing for many reasons. Weather on count day is one the counters cannot control: snow cover, wind, cold, and open water change both where birds are and how well people find them. This project measures that effect, with habitat held constant, and turns it into the CBC Forecast: before a count, it uses the weather forecast for count day to predict which species the count will likely find and the expected species total.
 
-Status: CBC results, the weather counters recorded on count day, airport weather, snow depth up north, and land cover load into PostGIS, a first per-species weather model is fitted and validated, and `forecast` turns the National Weather Service forecast into a CBC Forecast for an upcoming count.
+Status: CBC results, the weather counters recorded on count day, airport weather, snow depth up north, land cover, and metro lake freeze-up dates load into PostGIS, a first per-species weather model is fitted and validated, and `forecast` turns the National Weather Service forecast into a CBC Forecast for an upcoming count.
 
 ## Approach
 
@@ -21,6 +21,7 @@ Status: CBC results, the weather counters recorded on count day, airport weather
 - **Forecast:** the [National Weather Service](https://www.weather.gov/documentation/services-web-api) forecast for count day.
 - **Weather:** hourly airport observations (ASOS) and the daily climate records for Minneapolis-St. Paul, Duluth, Grand Rapids, and International Falls from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM) at Iowa State University.
 - **Land cover:** [Annual National Land Cover Database](https://www.mrlc.gov/data) (Annual NLCD) from the Multi-Resolution Land Characteristics Consortium (MRLC).
+- **Lake ice:** ice-in and ice-out dates from the [Minnesota DNR](https://www.dnr.state.mn.us/ice_in/index.html) State Climatology Office, as LakeFinder shows them.
 
 ## Setup
 
@@ -144,6 +145,44 @@ Table: `land_cover_share` (one row per circle, year, and class present, with `pi
 
 Land cover data: Annual NLCD, U.S. Geological Survey and the Multi-Resolution Land Characteristics Consortium, [mrlc.gov](https://www.mrlc.gov/).
 
+## Load lake ice
+
+```sh
+uv run cbc-forecast load-lake-ice
+```
+
+This loads every ice-in and ice-out date the Minnesota DNR publishes for 9 Twin Cities lakes, so each count can say whether the lakes had actually frozen, instead of reading ice from temperature alone. Run it again any time: each run downloads all 18 records fresh, since DNR adds this winter's dates as they're reported, and replaces what's stored. Not a model input yet.
+
+**Lakes.** Every lake in DNR's ice-in list within 20 km of the circle center with at least 25 ice-in reports, listed in [`lakes.csv`](src/cbc_forecast/lake_ice/lakes.csv). The circle's radius is 12 km, so 20 km takes in the Minneapolis chain of lakes; 25 reports leaves out lakes with only a few years.
+
+| Lake | Inside the circle | km from center | Winters with an ice-in | First and last |
+|---|---|---|---|---|
+| Alimagnet | yes | 7.6 | 35 | 1968 to 2014 |
+| Crystal (Burnsville) | yes | 10.7 | 39 | 1973 to 2024 |
+| Nokomis | yes | 10.8 | 34 | 1964 to 2025 |
+| Harriet | no | 13.9 | 45 | 1963 to 2025 |
+| Powderhorn | no | 14.7 | 27 | 1963 to 2025 |
+| Bde Maka Ska | no | 16.1 | 45 | 1962 to 2024 |
+| Lake of the Isles | no | 17.3 | 59 | 1912 to 2025 |
+| Lower Prior | no | 17.6 | 34 | 1966 to 2025 |
+| Loring | no | 18.1 | 28 | 1964 to 2025 |
+
+Records have gaps: a lake's winters are the ones somebody reported, not every year between the first and last. The load logs each lake's count.
+
+- **Source.** The JSON behind LakeFinder's "all ice in data" and "all ice out data" pages for each lake, one request per lake and event, at most one a second. DNR lists reports from several sources (the Pollution Control Agency, the State Climatology Office, and other DNR programs) side by side, sometimes days apart in the same winter. All are stored with their source. A download that doesn't parse stops the load and names its URL. A copy of each download is saved in `.cache/dnr/` (gitignored) for inspecting one that fails.
+- **Winter.** A report belongs to the winter it falls in, numbered like the MOU's count year: a December or January ice-in and the next spring's ice-out share one winter.
+- **Frozen by a date.** A lake is frozen when its latest report on or before the date that winter is an ice-in. So the earliest ice-in counts, and an ice-out before the date (a lake that froze and opened again) makes it open. A lake is open when its first ice-in that winter comes after the date, and unknown when DNR has no ice-in for that winter.
+
+**DNR terms.** DNR's [disclaimers and policies](https://www.dnr.state.mn.us/aboutdnr/disclaimers_and_policies.html) provide the data as is, with no warranty, and claim copyright on the site's material: viewing and printing for personal and fair use is allowed, and republishing needs permission. So downloads stay in the gitignored cache, test data is made up, and the repo commits only summaries, never a lake's dates.
+
+Tables: `lake` (one row per tracked lake, with DNR's id and location) and `lake_ice_report` (one row per lake, event, date, and source, with its `winter`). Views and a function:
+
+- `cbc_count_lake_ice`: one row per count and lake, with `is_inside_circle` (null until `load-land-cover` stores the boundary), the winter's first `ice_in` and last `ice_out`, `frozen`, and how this count compares with the lake's past: `past_winters` (earlier winters with an ice-in), `past_winters_frozen` (how many of those were frozen by the same day of the season), and `typical_ice_in` (the median first ice-in, as a date this season).
+- `cbc_count_lake_ice_total`: per count, `lakes` tracked, `lakes_known` (frozen or open), and `lakes_frozen`.
+- `lake_ice_on(date)`: the same per-lake measures for any date in the count season, such as an upcoming count, so this year's freeze-up so far can be set beside past counts. Many springs have no ice-out report, so a spring date can read frozen.
+
+Lake ice data: Minnesota Department of Natural Resources, State Climatology Office.
+
 ## Fit the weather model
 
 ```sh
@@ -183,6 +222,7 @@ What that says:
 - The 80% range is too narrow: the actual total lands inside it only 40% of the time. Species aren't independent coin flips, for the same reason. The forecast doesn't use it; its range comes from the held-out errors instead (see [Forecast a count](#forecast-a-count)).
 - The fitted weather coefficients are small, half a unit of log-odds per standard deviation at most, and out of sample they mostly don't hold up, so treat their signs as leads to check. The most consistent is freezing: after a cold two weeks, the fits give all 4 gull species and 16 of 21 waterfowl a lower chance, which fits open water freezing over. Ring-billed Gull is also the species weather helps most.
 - Freezing degree-days only roughly track the lake ice counters record ([`freeze_by_lake_ice.csv`](results/freeze_by_lake_ice.csv)). The 2 counts with open lakes averaged 24 and the 1 mostly open count 83; partly open, partly frozen, and frozen all averaged 160 to 175, and the 3 mostly frozen counts 328. Open water does show up as a low value, but the frozen levels overlap too much to read ice from it.
+- Against DNR's ice-in dates, freezing degree-days do much better ([`freeze_by_dnr_lake_ice.csv`](results/freeze_by_dnr_lake_ice.csv)). Pooling every lake and count DNR covers, counts with the lake frozen averaged 188 and counts with it still open 34, and a frozen count had more freezing degree-days than an open one 96% of the time (87% to 100% by lake). So freezing degree-days separate counts with these lakes frozen from counts with them open, which the counters' ice codes didn't show. Most counts find the lakes frozen, though: of 304 lake and count pairs, 26 were open, from 8 count years, so the open side rests on few counts.
 
 Files in `results/`:
 
@@ -190,6 +230,7 @@ Files in `results/`:
 - `species.csv`: each species' status, years found, chance (for species not modeled), coefficients (log-odds per standard deviation of each input), and Brier scores for the model, the model without weather, and history.
 - `groups.csv`: for each species group and weather input, the number of modeled species, the mean coefficient, and how many are positive and negative. Groups come from [`species_groups.csv`](src/cbc_forecast/model/species_groups.csv); a modeled species missing from it stops the run with its name.
 - `freeze_by_lake_ice.csv`: mean freezing degree-days for each lake ice level the counters recorded.
+- `freeze_by_dnr_lake_ice.csv`: for each tracked lake, then all lakes pooled, over counts where DNR says the lake was frozen or open: the number of counts and frozen counts, mean freezing degree-days for each, and the chance a frozen count had more freezing degree-days than an open one. Run `load-lake-ice` first, or it has only its header.
 - `species_total.png`: each year's actual species total, the model's prediction with its 80% range, and the baseline.
 - `coefficients.png`: each weather coefficient by species group.
 
