@@ -1,3 +1,4 @@
+import http.client
 import logging
 import re
 import time
@@ -41,10 +42,12 @@ class PoliteDownloader:
     def __init__(
         self,
         min_interval_s: float = 1.0,
+        timeout_s: float = REQUEST_TIMEOUT_S,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._min_interval_s = min_interval_s
+        self._timeout_s = timeout_s
         self._clock = clock
         self._sleep = sleep
         self._last_request_at: float | None = None
@@ -79,7 +82,7 @@ class PoliteDownloader:
         # S310: the scheme is checked above, so no file: or custom scheme reaches urlopen.
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310
         try:
-            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_S) as response:  # noqa: S310
+            with urllib.request.urlopen(request, timeout=self._timeout_s) as response:  # noqa: S310
                 body: bytes = response.read()
         finally:
             self._last_request_at = self._clock()
@@ -100,15 +103,56 @@ def _retry_wait_s(err: urllib.error.HTTPError, attempt: int) -> float:
     return min(wait, MAX_BACKOFF_S)
 
 
+def retrying(
+    download: Callable[[str], bytes],
+    attempts: int,
+    wait_s: float,
+    retry_on: tuple[type[Exception], ...] = (),
+    sleep: Callable[[float], None] = time.sleep,
+) -> Callable[[str], bytes]:
+    """Wraps `download` to try again, `wait_s` times the attempt number apart, on a 5xx
+    response, a network error, a cut-off body, or one of `retry_on`.
+
+    @raises: the last attempt's error; any error at once when it is not transient.
+    """
+    retryable: tuple[type[Exception], ...] = (OSError, http.client.HTTPException, *retry_on)
+
+    def download_with_retries(url: str) -> bytes:
+        for attempt in range(1, attempts):
+            try:
+                return download(url)
+            except retryable as err:
+                if not _is_transient(err):
+                    raise
+                logger.warning("attempt %d failed for %s: %s; retrying", attempt, url, err)
+                sleep(wait_s * attempt)
+        return download(url)
+
+    return download_with_retries
+
+
+def _is_transient(err: Exception) -> bool:
+    if isinstance(err, DownloadThrottledError):
+        # PoliteDownloader already spent its own retries on it.
+        return False
+    return not isinstance(err, urllib.error.HTTPError) or err.code >= 500
+
+
 class CachedFetcher:
     """Reads each URL from the on-disk cache, downloading and saving it on a miss."""
 
-    def __init__(self, cache_dir: Path, download: Callable[[str], bytes]) -> None:
+    def __init__(
+        self,
+        cache_dir: Path,
+        download: Callable[[str], bytes],
+        file_name: Callable[[str], str] | None = None,
+    ) -> None:
         self._cache_dir = cache_dir
         self._download = download
+        self._file_name = file_name or cache_file_name
 
     def get_bytes(self, url: str) -> bytes:
-        path = self._cache_dir / cache_file_name(url)
+        path = self._cache_dir / self._file_name(url)
         if not path.exists():
             body = self._download(url)
             path.parent.mkdir(parents=True, exist_ok=True)

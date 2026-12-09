@@ -4,7 +4,7 @@ How much does count-day weather shape Christmas Bird Count (CBC) results, and wh
 
 A CBC is a one-day bird census inside a fixed circle 15 miles across. Each year's totals swing for many reasons. Weather on count day is one the counters cannot control: snow cover, wind, cold, and open water change both where birds are and how well people find them. This project measures that effect, with habitat held constant, and turns it into the CBC Forecast: before a count, it uses the weather forecast for count day to predict which species the count will likely find and the expected species total.
 
-Status: CBC results, the weather counters recorded on count day, and airport weather load into PostGIS. Land cover and the analysis come next.
+Status: CBC results, the weather counters recorded on count day, airport weather, and land cover load into PostGIS. The analysis comes next.
 
 ## Approach
 
@@ -20,7 +20,7 @@ Status: CBC results, the weather counters recorded on count day, and airport wea
 - **CBC results:** the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)) for the Bloomington count circle.
 - **Forecast:** the [National Weather Service](https://www.weather.gov/documentation/services-web-api) forecast for count day.
 - **Weather:** hourly airport observations (ASOS) and the daily climate record for Minneapolis-St. Paul from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM) at Iowa State University.
-- **Land cover:** [National Land Cover Database](https://www.mrlc.gov/data) (NLCD) from the Multi-Resolution Land Characteristics Consortium.
+- **Land cover:** [Annual National Land Cover Database](https://www.mrlc.gov/data) (Annual NLCD) from the Multi-Resolution Land Characteristics Consortium (MRLC).
 
 ## Setup
 
@@ -100,6 +100,25 @@ Tables: `weather_hourly` (one row per station and report, in UTC) and `weather_d
 A day with fewer than 20 hourly readings gets no low, high, mean, or wind, and freezing degree-days stay null unless all 14 days before have a mean. Before a count, `freezing_degree_days` is ready once the day before is observed; the count-day values fill in on a rerun after the count.
 
 Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
+
+## Load land cover
+
+```sh
+uv run cbc-forecast load-land-cover
+uv run cbc-forecast chart-land-cover
+```
+
+`load-land-cover` stores the Bloomington count circle and each land cover class's share of it for every year [Annual NLCD](https://www.mrlc.gov/data) covers (1985 onward). Run `load-cbc` first; the circle's row comes from it. For another circle, pass `--circle <id> --center <lat>,<lon>`.
+
+- **The circle.** The center is the junction of MN Highway 77 and Old Highway 13, as the MOU's circle page gives it. The boundary is a 7.5-mile radius buffer drawn in CONUS Albers Equal Area (EPSG:5070), the grid Annual NLCD is published on, and stored in `cbc_circle.boundary` in latitude and longitude (EPSG:4326).
+- **Shares.** A pixel counts toward the circle when its center falls inside it. Each class's share is its pixel count over all pixels inside, by NLCD class code and name. A pixel inside with no data or a code outside the NLCD legend stops the load.
+- **Fetching only the circle.** MRLC's web coverage service clips each year on the server, so a year is about 2 MB instead of a full CONUS raster. Requests ask for the box around the circle on the 30 m grid itself, so the pixels are MRLC's, not resampled. The service is slow and sometimes fails a request, so the loader waits up to 3 minutes for each, retries failures, and caches only complete responses (the coverage description, which lists the years, and each year's GeoTIFF) in `.cache/mrlc/` (gitignored). A rerun reads the cache and stores the same rows. Delete the cache to pick up a new year.
+
+`chart-land-cover` charts each land cover group's share of the circle over time, from the stored shares, to `output/land_cover_<circle id>.png` (gitignored). Pass `--output-dir` to write it somewhere else.
+
+Table: `land_cover_share` (one row per circle, year, and class present, with `pixel_count` and `share`).
+
+Land cover data: Annual NLCD, U.S. Geological Survey and the Multi-Resolution Land Characteristics Consortium, [mrlc.gov](https://www.mrlc.gov/).
 
 ## License
 
