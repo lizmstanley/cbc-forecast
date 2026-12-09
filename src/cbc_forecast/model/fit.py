@@ -97,7 +97,7 @@ class Model:
         ]
         if not rows:
             raise NoCountsError()
-        self._fill = _candidate_mean(candidate, [c for c, _, _ in rows])
+        self._fill = candidate_mean(candidate, [c for c, _, _ in rows])
         found_sets = [c.found for c, _, _ in rows]
         names = sorted(set().union(*found_sets))
         self.years = len(rows)
@@ -196,7 +196,7 @@ def central_interval(distribution: NDArray[np.float64], coverage: float) -> tupl
     return int(np.searchsorted(cumulative, tail)), int(np.searchsorted(cumulative, 1.0 - tail))
 
 
-def _candidate_mean(candidate: str | None, counts: Sequence[CountYear]) -> float:
+def candidate_mean(candidate: str | None, counts: Sequence[CountYear]) -> float:
     if candidate is None:
         return 0.0
     values = [c.candidates[candidate] for c in counts if candidate in c.candidates]

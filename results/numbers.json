@@ -1,0 +1,65 @@
+{
+  "block_years": 10,
+  "candidates": {
+    "lakes_frozen_share": {
+      "groups_passed": [
+        "ground feeders",
+        "gulls",
+        "waterfowl"
+      ],
+      "species": 21
+    },
+    "log10_discharge_cfs:USGS-05330000": {
+      "groups_passed": [],
+      "species": 0
+    },
+    "log10_discharge_cfs:USGS-05331000": {
+      "groups_passed": [],
+      "species": 0
+    },
+    "north_snow_depth_in": {
+      "groups_passed": [
+        "owls",
+        "waterfowl"
+      ],
+      "species": 22
+    }
+  },
+  "false_discovery_rate": 0.05,
+  "group_totals_passed": [
+    {
+      "group": "gulls",
+      "measure": "weather"
+    },
+    {
+      "group": "gulls",
+      "measure": "freezing_degree_days"
+    },
+    {
+      "group": "gulls",
+      "measure": "lakes_frozen_share"
+    }
+  ],
+  "history_years": 10,
+  "interval": 0.8,
+  "mean_squared_error": {
+    "history": 0.8553,
+    "model": 0.7366,
+    "selected": 0.7006,
+    "without_weather": 0.7382
+  },
+  "min_years_seen": 10,
+  "range_80_coverage": 0.7735,
+  "ridge_alpha": 10.0,
+  "scale": "log(number + 1)",
+  "selected_beating_history": 71,
+  "shuffles": 999,
+  "species": 80,
+  "weather": {
+    "groups_passed": [
+      "gulls"
+    ],
+    "species": 4
+  },
+  "years_scored": 58
+}

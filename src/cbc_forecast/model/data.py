@@ -64,6 +64,16 @@ WHERE c.circle_id = %(circle_id)s AND s.number_seen > 0 AND s.species NOT LIKE '
 ORDER BY c.count_year, s.species
 """
 
+# A species entered twice in one count, as under two names that map to one, adds up.
+NUMBERS_SEEN = """
+SELECT c.count_year, s.species, sum(s.number_seen)::bigint
+FROM public.cbc_count AS c
+JOIN public.cbc_species_count AS s
+    ON s.circle_id = c.circle_id AND s.count_number = c.count_number
+WHERE c.circle_id = %(circle_id)s AND s.number_seen > 0 AND s.species NOT LIKE '%% sp.'
+GROUP BY c.count_year, s.species
+"""
+
 FREEZE_BY_LAKE_ICE = (
     AIRPORT_WEATHER
     + """
@@ -120,12 +130,14 @@ class CountYear:
 
     @param candidates: each candidate measure's value, by name; a measure with no reading is
         absent.
+    @param numbers: the number seen on count day of each species found; any other is 0.
     """
 
     year: int
     found: frozenset[str]
     inputs: Inputs | None
     candidates: Mapping[str, float] = field(default_factory=dict)
+    numbers: Mapping[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -155,8 +167,10 @@ class FreezeByDnrIce:
 def load_counts(
     conn: psycopg.Connection, circle_id: int, circle: CircleSettings
 ) -> tuple[CountYear, ...]:
-    """Counts with a date and participants, in year order, with the species found on count day."""
+    """Counts with a date and participants, in year order, with the species found on count day
+    and their numbers."""
     found = load_found_species(conn, circle_id)
+    numbers = load_numbers_seen(conn, circle_id)
     candidates = load_past_values(conn, circle_id, circle)
     counts = []
     for year, low, high, wind, precip, snow, freeze, participants in conn.execute(
@@ -165,7 +179,13 @@ def load_counts(
         weather = (low, high, wind, precip, snow, freeze)
         inputs = None if None in weather else Inputs(*weather, participants, year)
         counts.append(
-            CountYear(year, found.get(year, frozenset()), inputs, candidates.get(year, {}))
+            CountYear(
+                year,
+                found.get(year, frozenset()),
+                inputs,
+                candidates.get(year, {}),
+                numbers.get(year, {}),
+            )
         )
     return tuple(counts)
 
@@ -176,6 +196,14 @@ def load_found_species(conn: psycopg.Connection, circle_id: int) -> dict[int, fr
     for year, species in conn.execute(FOUND_SPECIES, {"circle_id": circle_id}):
         found[year].add(species)
     return {year: frozenset(names) for year, names in found.items()}
+
+
+def load_numbers_seen(conn: psycopg.Connection, circle_id: int) -> dict[int, dict[str, int]]:
+    """The number seen on count day of each species found, by count year."""
+    numbers: defaultdict[int, dict[str, int]] = defaultdict(dict)
+    for year, species, number in conn.execute(NUMBERS_SEEN, {"circle_id": circle_id}):
+        numbers[year][species] = number
+    return dict(numbers)
 
 
 def load_freeze_by_lake_ice(

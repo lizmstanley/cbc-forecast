@@ -113,6 +113,16 @@ def test_load_counts_takes_msp_weather_then_fcm_and_count_day_species(
     assert (no_weather.year, no_weather.inputs) == (2025, None)
 
 
+def test_numbers_add_up_a_species_entered_twice_and_leave_out_count_week_and_spuhs(
+    conn: psycopg.Connection,
+) -> None:
+    msp, fcm, no_weather = load_counts(conn, CIRCLE_ID, EXAMPLE_CIRCLE)
+
+    assert msp.numbers == {"Redpoll": 5}
+    assert fcm.numbers == {"Mallard": 12}
+    assert no_weather.numbers == {}
+
+
 def test_freeze_by_lake_ice_orders_levels_open_to_frozen(conn: psycopg.Connection) -> None:
     assert load_freeze_by_lake_ice(conn, CIRCLE_ID, EXAMPLE_CIRCLE) == [
         FreezeByIce("open", 1, 28.0),

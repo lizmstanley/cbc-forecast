@@ -32,7 +32,9 @@ LOSS_TOLERANCE = 1e-12
 WORKERS = min(8, os.cpu_count() or 1)
 
 type Array = NDArray[np.float64]
-type Chances = Callable[[NDArray[np.intp]], Array]
+type Shuffled = Callable[[NDArray[np.intp]], Array]
+type Outcome = Callable[[CountYear, str], float]
+type Predict = Callable[[Folds, Array, NDArray[np.bool_], Array | None], Array]
 
 
 class NoConvergenceError(ArithmeticError):
@@ -45,14 +47,15 @@ class NoConvergenceError(ArithmeticError):
 
 @dataclass(frozen=True)
 class MeasureTest:
-    """How a measure changed one species group's held-out mean Brier score, against the same
-    change with the measure's values shuffled among count years in the same block.
+    """How a measure changed one species group's held-out mean squared error, against the same
+    change with the measure's values shuffled among count years in the same block. For chances
+    the squared error is the Brier score; for numbers, it is on log(number + 1).
 
-    @param brier_change: the mean over the group's species of the Brier score with the measure
+    @param change: the mean over the group's species of the squared error with the measure
         minus without; below 0 is better.
     @param shuffled_median: the median change over the shuffles.
-    @param share_beaten: the share of shuffles whose change is above `brier_change`.
-    @param p_value: (1 + shuffles at or below `brier_change`) / (1 + shuffles).
+    @param share_beaten: the share of shuffles whose change is above `change`.
+    @param p_value: (1 + shuffles at or below `change`) / (1 + shuffles).
     @param adjusted_p_value: `p_value` adjusted by Benjamini-Hochberg over every test.
     @param passes: whether the forecast may use the measure for the group: better with it, and
         past the false discovery rate cutoff.
@@ -61,7 +64,7 @@ class MeasureTest:
     measure: str
     group: str
     species: int
-    brier_change: float
+    change: float
     shuffled_median: float
     share_beaten: float
     p_value: float
@@ -70,12 +73,16 @@ class MeasureTest:
 
 
 @dataclass(frozen=True)
-class _Folds:
-    """Every leave-one-year-out fold as arrays, by fold, then species, then fitted row.
+class Folds:
+    """Every leave-one-year-out fold as arrays, by fold, then target (a species, or a species
+    group's total), then fitted row.
 
     Rows index the counts with inputs, in year order, so one shuffle of those counts' values
     reaches every fold. Unused row slots have weight 0.
 
+    @param rates: each row's mean outcome over the `HISTORY_YEARS` counts before it: the recent
+        found rate, or the recent mean log number.
+    @param values: each row's outcome: found (1) or not (0), or log(number + 1).
     @param fallback: the chance of a species the fold doesn't model: its found rate over the
         fold's fitted rows.
     """
@@ -84,11 +91,29 @@ class _Folds:
     weights: Array
     held: NDArray[np.intp]
     rates: Array
-    found: Array
+    values: Array
     held_rates: Array
-    held_found: Array
+    held_values: Array
     modeled: NDArray[np.bool_]
     fallback: Array
+
+
+@dataclass(frozen=True)
+class Tested:
+    """The tests, and each held-out year's predictions by fold, then target.
+
+    @param chosen: the weather version for targets whose group passed weather, else the version
+        without.
+    @param added: by candidate, `chosen` with the candidate added; a held-out year without its
+        value keeps `chosen`.
+    """
+
+    tests: tuple[MeasureTest, ...]
+    table: Folds
+    with_weather: Array
+    without_weather: Array
+    chosen: Array
+    added: Mapping[str, Array]
 
 
 def measure_tests(
@@ -97,6 +122,23 @@ def measure_tests(
     groups: Mapping[str, str],
     candidates: Sequence[str],
 ) -> tuple[MeasureTest, ...]:
+    """Tests weather and each candidate on the chances, as `run_tests` says.
+
+    Fits match `Model`'s leave-one-year-out fits.
+
+    @throws UngroupedSpeciesError: a species has no group.
+    """
+    return run_tests(counts, species, groups, candidates, found_flag, _chances).tests
+
+
+def run_tests(
+    counts: Sequence[CountYear],
+    species: Sequence[str],
+    groups: Mapping[str, str],
+    candidates: Sequence[str],
+    outcome: Outcome,
+    predict: Predict,
+) -> Tested:
     """Tests weather, as one block, for each species group, then each candidate added to each
     group's version: the weather version where weather passed, else the version without.
 
@@ -104,50 +146,55 @@ def measure_tests(
     each candidate test counted as p = 1, since the candidate tests build on its answer; a
     weather pass there also passes the full correction.
 
-    Fits match `Model`'s leave-one-year-out fits, and each measure's shuffles repeat run to run.
+    Each measure's shuffles repeat run to run.
 
     @param species: the species the model fits on every count.
     @param groups: species group by species.
     @param candidates: candidate measures with enough values to test.
+    @param outcome: what is predicted for a count and species.
+    @param predict: held-out predictions from the fold table and inputs.
     @throws UngroupedSpeciesError: a species has no group.
     """
     ungrouped = [s for s in species if s not in groups]
     if ungrouped:
         raise UngroupedSpeciesError(ungrouped)
     member_of = np.array([groups[s] for s in species])
-    fitted = sorted((c for c in counts if c.inputs is not None), key=lambda c: c.year)
+    fitted = fitted_counts(counts)
     features = np.array([c.inputs.vector() for c in fitted if c.inputs is not None])
     weather = len(WEATHER_TERMS)
-    table = _folds(counts, fitted, species)
+    table = fold_table(counts, fitted, species, outcome)
     blocks = year_blocks([c.year for c in fitted])
     everyone = np.ones(len(species), dtype=np.bool_)
-    without = _chances(table, features[:, weather:], everyone)
+    without = predict(table, features[:, weather:], everyone, None)
 
     def shuffled_weather(order: NDArray[np.intp]) -> Array:
         moved = features.copy()
         moved[:, :weather] = features[order, :weather]
-        return _chances(table, moved, everyone)
+        return predict(table, moved, everyone, None)
 
-    tests = _group_tests(WEATHER, table, member_of, without, shuffled_weather, blocks)
+    tests = group_tests(WEATHER, table, member_of, without, shuffled_weather, blocks)
     weather_groups = weather_passes(tests, len(candidates))
     # np.isin takes a set as one object, not as its members.
     uses_weather = np.isin(member_of, sorted(weather_groups))
-    base = np.where(uses_weather, _chances(table, features, uses_weather), without)
+    with_weather = predict(table, features, everyone, None)
+    base = np.where(uses_weather, with_weather, without)
+    added: dict[str, Array] = {}
     for name in candidates:
         values = np.array([c.candidates.get(name, np.nan) for c in fitted])
 
-        def added(order: NDArray[np.intp], values: Array = values) -> Array:
+        def with_candidate(order: NDArray[np.intp], values: Array = values) -> Array:
             moved = values[order]
-            chances = np.where(
+            predictions = np.where(
                 uses_weather,
-                _chances(table, features, uses_weather, moved),
-                _chances(table, features[:, weather:], ~uses_weather, moved),
+                predict(table, features, uses_weather, moved),
+                predict(table, features[:, weather:], ~uses_weather, moved),
             )
             # A held-out year without the value is scored without the measure.
-            return np.where(np.isnan(moved[table.held])[:, None], base, chances)
+            return np.where(np.isnan(moved[table.held])[:, None], base, predictions)
 
-        tests += _group_tests(name, table, member_of, base, added, blocks)
-    return all_corrected(tests, weather_groups)
+        tests += group_tests(name, table, member_of, base, with_candidate, blocks)
+        added[name] = with_candidate(np.arange(len(fitted)))
+    return Tested(all_corrected(tests, weather_groups), table, with_weather, without, base, added)
 
 
 def weather_passes(weather: Sequence[MeasureTest], candidates: int) -> frozenset[str]:
@@ -180,7 +227,7 @@ def corrected(tests: Sequence[MeasureTest], family: int) -> tuple[MeasureTest, .
             t,
             adjusted_p_value=float(a),
             # p * family / rank can land a hair above an exact tie with the cutoff.
-            passes=t.brier_change < 0 and bool(a <= FALSE_DISCOVERY_RATE + CUTOFF_TOLERANCE),
+            passes=t.change < 0 and bool(a <= FALSE_DISCOVERY_RATE + CUTOFF_TOLERANCE),
         )
         for t, a in zip(tests, adjusted, strict=True)
     )
@@ -216,16 +263,17 @@ def block_order(rng: np.random.Generator, blocks: Sequence[NDArray[np.intp]]) ->
     return order
 
 
-def _group_tests(
+def group_tests(
     measure: str,
-    table: _Folds,
+    table: Folds,
     member_of: NDArray[np.str_],
     before: Array,
-    with_measure: Chances,
+    with_measure: Shuffled,
     blocks: Sequence[NDArray[np.intp]],
 ) -> tuple[MeasureTest, ...]:
-    """@param with_measure: held-out chances with the measure's values in the given order of
-    the counts with inputs.
+    """@param member_of: each target's group.
+    @param with_measure: held-out predictions with the measure's values in the given order of
+        the counts with inputs.
     @param blocks: the positions of the counts with inputs that a shuffle mixes together.
     @returns: the tests, uncorrected and not passed."""
     rng = np.random.default_rng(zlib.crc32(measure.encode()))
@@ -244,7 +292,7 @@ def _group_tests(
             measure=measure,
             group=group,
             species=int(np.sum(member_of == group)),
-            brier_change=float(real[i]),
+            change=float(real[i]),
             shuffled_median=float(np.median(shuffled[:, i])),
             share_beaten=float(np.mean(shuffled[:, i] > real[i])),
             p_value=float((1 + np.sum(shuffled[:, i] <= real[i])) / (1 + SHUFFLES)),
@@ -254,62 +302,78 @@ def _group_tests(
 
 
 def _group_changes(
-    table: _Folds, member_of: NDArray[np.str_], names: Sequence[str], before: Array, after: Array
+    table: Folds, member_of: NDArray[np.str_], names: Sequence[str], before: Array, after: Array
 ) -> Array:
-    change = _brier(table, after) - _brier(table, before)
+    change = squared_errors(table, after) - squared_errors(table, before)
     return np.array([np.mean(change[member_of == group]) for group in names])
 
 
-def _brier(table: _Folds, chances: Array) -> Array:
-    return np.asarray(np.mean((chances - table.held_found) ** 2, axis=0))
+def squared_errors(table: Folds, predictions: Array) -> Array:
+    """Each target's mean squared error over the held-out years."""
+    return np.asarray(np.mean((predictions - table.held_values) ** 2, axis=0))
 
 
-def _folds(
-    counts: Sequence[CountYear], fitted: Sequence[CountYear], species: Sequence[str]
-) -> _Folds:
-    """Each held-out year's fitted rows and recent found rates, as `Model` builds them from
-    every other count."""
+def found_flag(count: CountYear, species: str) -> float:
+    return float(species in count.found)
+
+
+def fitted_counts(counts: Sequence[CountYear]) -> list[CountYear]:
+    """The counts with inputs, in year order: the rows a shuffle reorders."""
+    return sorted((c for c in counts if c.inputs is not None), key=lambda c: c.year)
+
+
+def fold_table(
+    counts: Sequence[CountYear],
+    fitted: Sequence[CountYear],
+    targets: Sequence[str],
+    outcome: Outcome = found_flag,
+) -> Folds:
+    """Each held-out year's fitted rows and recent outcomes, as `Model` builds them from every
+    other count.
+
+    @param fitted: `fitted_counts(counts)`.
+    """
     position = {c.year: i for i, c in enumerate(fitted)}
     held_out = [(count, others) for count, _, others in folds(counts)]
-    years = [_fold(others, count, species) for count, others in held_out]
+    years = [_fold(others, count, targets, outcome) for count, others in held_out]
     width = max(len(rows) for rows, *_ in years)
-    shape = (len(years), len(species), width)
-    table = _Folds(
+    shape = (len(years), len(targets), width)
+    table = Folds(
         rows=np.zeros(shape[::2], dtype=np.intp),
         weights=np.zeros(shape[::2]),
         held=np.array([position[count.year] for count, _ in held_out], dtype=np.intp),
         rates=np.zeros(shape),
-        found=np.zeros(shape),
+        values=np.zeros(shape),
         held_rates=np.zeros(shape[:2]),
-        held_found=np.zeros(shape[:2]),
+        held_values=np.zeros(shape[:2]),
         modeled=np.zeros(shape[:2], dtype=np.bool_),
         fallback=np.zeros(shape[:2]),
     )
-    for f, (rows, rates, found, held_rates, held_found) in enumerate(years):
+    for f, (rows, rates, values, held_rates, held_values) in enumerate(years):
         n = len(rows)
         table.rows[f, :n] = [position[c.year] for c in rows]
         table.weights[f, :n] = 1.0
         table.rates[f, :, :n] = rates.T
-        table.found[f, :, :n] = found.T
+        table.values[f, :, :n] = values.T
         table.held_rates[f] = held_rates
-        table.held_found[f] = held_found
-        years_found = found.sum(axis=0)
+        table.held_values[f] = held_values
+        years_found = (values > 0).sum(axis=0)
         table.fallback[f] = years_found / n
         table.modeled[f] = [species_status(int(k), n) is SpeciesStatus.MODELED for k in years_found]
     return table
 
 
 def _fold(
-    others: Sequence[CountYear], held: CountYear, species: Sequence[str]
+    others: Sequence[CountYear], held: CountYear, targets: Sequence[str], outcome: Outcome
 ) -> tuple[list[CountYear], Array, Array, Array, Array]:
     """The fitted rows of a model fitted to `others`, in year order, with each row's recent
-    found rates and found flags by species, then the held-out year's.
+    outcomes and outcomes by target, then the held-out year's.
 
-    A row's recent found rate is over the `HISTORY_YEARS` counts of `others` before it, as
-    `Model.history` gives it.
+    A row's recent outcome is the mean over the `HISTORY_YEARS` counts of `others` before it, as
+    `Model.history` gives them.
     """
-    found = np.array([[s in c.found for s in species] for c in others], dtype=np.float64)
-    seen = np.vstack([np.zeros(len(species)), np.cumsum(found, axis=0)])
+    values = np.array([[outcome(c, t) for t in targets] for c in others], dtype=np.float64)
+    seen = np.vstack([np.zeros(len(targets)), np.cumsum(values, axis=0)])
 
     def rate(before: int) -> Array:
         start = max(0, before - HISTORY_YEARS)
@@ -319,24 +383,22 @@ def _fold(
     return (
         [others[i] for i in rows],
         np.array([rate(i) for i in rows]),
-        found[rows],
+        values[rows],
         rate(sum(c.year < held.year for c in others)),
-        np.array([s in held.found for s in species], dtype=np.float64),
+        np.array([outcome(held, t) for t in targets], dtype=np.float64),
     )
 
 
-def _chances(
-    table: _Folds,
-    features: Array,
-    species: NDArray[np.bool_],
-    candidate: Array | None = None,
-) -> Array:
-    """Each fold's held-out chance for each of `species`, fitted on the fold's rows with
-    `features` (one row per count with inputs), then the candidate's values when given, then
-    the recent found rate. A species the fold doesn't model takes its found rate; one outside
-    `species` is NaN.
+def problems(
+    table: Folds, features: Array, targets: NDArray[np.bool_], candidate: Array | None
+) -> tuple[NDArray[np.intp], NDArray[np.intp], Array, Array]:
+    """The fold and target of each fit, with its rows' inputs and its held-out year's: `features`
+    (one row per count with inputs), then the candidate's values when given, then the recent
+    outcome.
 
     A row missing the candidate's value takes the mean of the fold's rows that have one.
+
+    @param targets: by fold, then target, whether to fit it.
     """
     columns = features[table.rows]
     held = features[table.held]
@@ -349,13 +411,25 @@ def _chances(
         )
         own = candidate[table.held]
         held = np.column_stack([held, np.where(np.isnan(own), fill, own)])
-    f, s = np.nonzero(table.modeled & species)
-    chances = np.where(species, table.fallback, np.nan)
-    if not len(f):
-        return chances
+    f, s = np.nonzero(targets)
     design = np.concatenate([columns[f], table.rates[f, s][..., None]], axis=2)
     target = np.column_stack([held[f], table.held_rates[f, s]])
-    chances[f, s] = fit_predict(design, table.weights[f], table.found[f, s], target)
+    return f, s, design, target
+
+
+def _chances(
+    table: Folds,
+    features: Array,
+    species: NDArray[np.bool_],
+    candidate: Array | None,
+) -> Array:
+    """Each fold's held-out chance for each of `species`. A species the fold doesn't model takes
+    its found rate; one outside `species` is NaN."""
+    chances = np.where(species, table.fallback, np.nan)
+    if not np.any(table.modeled & species):
+        return chances
+    f, s, design, target = problems(table, features, table.modeled & species, candidate)
+    chances[f, s] = fit_predict(design, table.weights[f], table.values[f, s], target)
     return chances
 
 

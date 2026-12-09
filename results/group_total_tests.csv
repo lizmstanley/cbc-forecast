@@ -1,0 +1,49 @@
+measure,group,species,squared_error_change,shuffled_median,share_of_shuffles_beaten,p_value,adjusted_p_value,passes
+weather,finches and irruptives,1,0.0199,0.0242,0.589,0.412,0.610,False
+weather,ground feeders,1,0.0058,0.0165,0.755,0.246,0.454,False
+weather,gulls,1,-1.2015,0.4103,0.999,0.002,0.032,True
+weather,other,1,0.0051,0.0102,0.814,0.187,0.427,False
+weather,owls,1,-0.0155,0.0170,0.991,0.010,0.069,False
+weather,raptors,1,0.0157,0.0151,0.469,0.531,0.728,False
+weather,waterfowl,1,-0.0474,0.0299,0.966,0.035,0.168,False
+weather,woodpeckers,1,-0.0077,0.0057,0.996,0.005,0.056,False
+freezing_degree_days,finches and irruptives,1,0.0008,0.0052,0.774,0.227,0.436,False
+freezing_degree_days,ground feeders,1,-0.0171,0.0035,0.988,0.013,0.078,False
+freezing_degree_days,gulls,1,-1.5146,0.1062,1.000,0.001,0.024,True
+freezing_degree_days,other,1,0.0018,0.0021,0.569,0.432,0.610,False
+freezing_degree_days,owls,1,0.0068,0.0037,0.051,0.949,0.977,False
+freezing_degree_days,raptors,1,-0.0033,0.0033,0.953,0.048,0.177,False
+freezing_degree_days,waterfowl,1,-0.0276,0.0065,0.960,0.041,0.176,False
+freezing_degree_days,woodpeckers,1,0.0017,0.0012,0.185,0.815,0.889,False
+north_snow_depth_in,finches and irruptives,1,0.0038,0.0051,0.587,0.414,0.610,False
+north_snow_depth_in,ground feeders,1,0.0008,0.0037,0.795,0.206,0.436,False
+north_snow_depth_in,gulls,1,-0.6843,0.1040,0.994,0.007,0.056,False
+north_snow_depth_in,other,1,-0.0023,0.0019,0.957,0.044,0.176,False
+north_snow_depth_in,owls,1,0.0039,0.0045,0.575,0.426,0.610,False
+north_snow_depth_in,raptors,1,-0.0004,0.0033,0.838,0.163,0.412,False
+north_snow_depth_in,waterfowl,1,0.0024,0.0101,0.821,0.180,0.427,False
+north_snow_depth_in,woodpeckers,1,0.0006,0.0013,0.732,0.269,0.478,False
+lakes_frozen_share,finches and irruptives,1,0.0092,0.0034,0.023,0.977,0.977,False
+lakes_frozen_share,ground feeders,1,-0.0028,0.0036,0.883,0.118,0.333,False
+lakes_frozen_share,gulls,1,-0.4236,0.1252,1.000,0.001,0.024,True
+lakes_frozen_share,other,1,0.0037,0.0024,0.334,0.666,0.829,False
+lakes_frozen_share,owls,1,0.0054,0.0049,0.452,0.548,0.731,False
+lakes_frozen_share,raptors,1,0.0070,0.0018,0.027,0.973,0.977,False
+lakes_frozen_share,waterfowl,1,-0.0537,0.0107,0.995,0.006,0.056,False
+lakes_frozen_share,woodpeckers,1,0.0001,0.0010,0.778,0.223,0.436,False
+log10_discharge_cfs:USGS-05330000,finches and irruptives,1,0.0087,0.0061,0.204,0.796,0.889,False
+log10_discharge_cfs:USGS-05330000,ground feeders,1,-0.0101,0.0035,0.982,0.019,0.101,False
+log10_discharge_cfs:USGS-05330000,gulls,1,-0.1580,0.1307,0.942,0.059,0.202,False
+log10_discharge_cfs:USGS-05330000,other,1,0.0025,0.0021,0.348,0.652,0.829,False
+log10_discharge_cfs:USGS-05330000,owls,1,0.0047,0.0039,0.309,0.691,0.829,False
+log10_discharge_cfs:USGS-05330000,raptors,1,-0.0000,0.0032,0.850,0.151,0.403,False
+log10_discharge_cfs:USGS-05330000,waterfowl,1,0.0084,0.0104,0.629,0.372,0.610,False
+log10_discharge_cfs:USGS-05330000,woodpeckers,1,0.0017,0.0013,0.260,0.740,0.866,False
+log10_discharge_cfs:USGS-05331000,finches and irruptives,1,0.0096,0.0065,0.229,0.771,0.881,False
+log10_discharge_cfs:USGS-05331000,ground feeders,1,-0.0053,0.0036,0.930,0.071,0.213,False
+log10_discharge_cfs:USGS-05331000,gulls,1,-0.1402,0.1319,0.935,0.066,0.211,False
+log10_discharge_cfs:USGS-05331000,other,1,0.0027,0.0021,0.319,0.681,0.829,False
+log10_discharge_cfs:USGS-05331000,owls,1,0.0028,0.0037,0.607,0.394,0.610,False
+log10_discharge_cfs:USGS-05331000,raptors,1,0.0017,0.0026,0.651,0.350,0.600,False
+log10_discharge_cfs:USGS-05331000,waterfowl,1,0.0025,0.0104,0.792,0.209,0.436,False
+log10_discharge_cfs:USGS-05331000,woodpeckers,1,0.0023,0.0013,0.101,0.899,0.959,False

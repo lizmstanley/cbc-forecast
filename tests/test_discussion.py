@@ -10,6 +10,7 @@ from cbc_forecast.forecast.discussion import (
     discuss_weather,
     freeze_finding,
     note,
+    numbers_finding,
     rank,
     river_rank,
     third,
@@ -17,7 +18,10 @@ from cbc_forecast.forecast.discussion import (
 from cbc_forecast.forecast.ebird import RecentSightings
 from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook
 from cbc_forecast.forecast.species import SpeciesForecast
+from cbc_forecast.model.candidates import LAKES_FROZEN
 from cbc_forecast.model.data import CountYear, Inputs
+from cbc_forecast.model.numbers import FREEZING
+from cbc_forecast.model.permutation import WEATHER, MeasureTest
 from cbc_forecast.rivers.load import LatestDischarge
 
 CONDITION = {c.name: c for c in CONDITIONS}
@@ -129,8 +133,8 @@ def test_general_context_follows_snow_cover_and_the_outer_thirds() -> None:
     past = [_count(2000 + i, low=10 + i, freezing=100 + 50 * i) for i in range(6)]
     species = [_species("Mallard", 0.5, ChanceSource.WITHOUT_WEATHER)]
 
-    mild = discuss_weather(_inputs(low=9, snow=0, freezing=0), past, species, GROUPS, ())
-    cold = discuss_weather(_inputs(low=13, snow=1, freezing=500), past, species, GROUPS, ())
+    mild = discuss_weather(_inputs(low=9, snow=0, freezing=0), past, species, GROUPS, (), (), {})
+    cold = discuss_weather(_inputs(low=13, snow=1, freezing=500), past, species, GROUPS, (), (), {})
 
     assert [(c.input, c.direction) for c in mild.general_context] == [
         ("snow_depth_in", "none"),
@@ -207,6 +211,58 @@ def test_the_freeze_finding_names_this_years_third(freezing: float, opening: str
 
     assert finding is not None
     assert finding.text.startswith(f"{opening}, counters found 0.0 of the 1 ")
+
+
+def _numbers_count(year: int, freezing: float, numbers: dict[str, int]) -> CountYear:
+    return CountYear(year, frozenset(numbers), _inputs(year, freezing=freezing), {}, numbers)
+
+
+def test_the_numbers_finding_compares_a_groups_median_total_in_this_years_third() -> None:
+    past = [
+        # The owl is not waterfowl, so it adds nothing to the total.
+        _numbers_count(2000, 10, {"Mallard": 100, "Canvasback": 20, "Snowy Owl": 500}),
+        _numbers_count(2001, 20, {"Mallard": 1000}),
+        _numbers_count(2002, 200, {"Mallard": 3000}),
+        _numbers_count(2003, 300, {"Mallard": 2000, "Canvasback": 1000}),
+        _numbers_count(2004, 400, {}),
+        _numbers_count(2005, 500, {"Mallard": 5000}),
+    ]
+    tests = (
+        MeasureTest(FREEZING, "waterfowl", 2, -0.1, 0.0, 1.0, 0.001, 0.01, True),
+        MeasureTest(LAKES_FROZEN, "waterfowl", 2, -0.1, 0.0, 1.0, 0.001, 0.01, True),
+        MeasureTest(WEATHER, "waterfowl", 2, -0.1, 0.0, 1.0, 0.2, 0.4, False),
+        MeasureTest(FREEZING, "gulls", 1, -0.1, 0.0, 1.0, 0.001, 0.01, True),
+    )
+
+    finding = numbers_finding(
+        "waterfowl", 0, past, GROUPS, tests, {LAKES_FROZEN: "share of lakes frozen"}
+    )
+
+    assert finding is not None
+    assert (finding.similar_counts, finding.median_similar) == (2, 560)
+    assert (finding.other_counts, finding.median_other) == (4, 3000)
+    assert finding.passed == (FREEZING, LAKES_FROZEN)
+    assert finding.text == (
+        "In the 2 mildest past counts (freezing degree-days 10 to 20), counters tallied a median"
+        " of 560 waterfowl, against 3,000 in the other 4. Counts also changed over the decades,"
+        " so this is not the weather's effect alone. On held-out years, freezing degree-days and"
+        " share of lakes frozen beat chance for total waterfowl."
+    )
+
+
+def test_the_numbers_finding_says_when_no_measure_beat_chance_for_the_total() -> None:
+    past = [_numbers_count(2000 + i, f, {"Ring-billed Gull": 10}) for i, f in enumerate((1, 2, 3))]
+
+    finding = numbers_finding("gulls", 3, past, GROUPS, (), {})
+
+    assert finding is not None
+    assert finding.text.endswith("On held-out years, no measure beat chance for total gulls.")
+
+
+def test_the_numbers_finding_needs_past_counts_outside_this_years_third() -> None:
+    past = [_numbers_count(2000, 10, {"Mallard": 5})]
+
+    assert numbers_finding("waterfowl", 10, past, GROUPS, (), {}) is None
 
 
 def test_worth_noting_lists_unlikely_species_seen_and_species_new_to_the_count() -> None:
@@ -370,6 +426,6 @@ def test_a_gauge_with_no_past_count_day_is_left_out_of_the_discussion() -> None:
         LatestDischarge("New gauge", date(2026, 12, 7), 100.0, ()),
     )
 
-    discussion = discuss_weather(_inputs(), past, [], GROUPS, rivers)
+    discussion = discuss_weather(_inputs(), past, [], GROUPS, rivers, (), {})
 
     assert [r.gauge for r in discussion.rivers] == ["Kept"]

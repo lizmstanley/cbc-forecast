@@ -10,6 +10,7 @@ from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
 from cbc_forecast.forecast.count_day import CountDayWeather
 from cbc_forecast.forecast.discussion import discuss_weather, note
 from cbc_forecast.forecast.ebird import RecentSightings
+from cbc_forecast.forecast.numbers import NumberForecast
 from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook, Link
 from cbc_forecast.forecast.report import AddedInput, Forecast, to_json, to_markdown
 from cbc_forecast.forecast.species import Band, SpeciesForecast
@@ -17,10 +18,12 @@ from cbc_forecast.model.candidates import LAKES_FROZEN, Candidate
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.rivers.load import LatestDischarge
 
+MALLARD_NUMBER = NumberForecast(412.34, 120.0, 1500.45, ChanceSource.WITHOUT_WEATHER)
+SMEW_NUMBER = NumberForecast(2.04, 0.0, 9.6, ChanceSource.WEATHER, LAKES_FROZEN)
 SPECIES = (
-    SpeciesForecast("Mallard", 1.0, ChanceSource.FOUND_RATE, 1.0, 1.0),
+    SpeciesForecast("Mallard", 1.0, ChanceSource.FOUND_RATE, 1.0, 1.0, None, MALLARD_NUMBER),
     SpeciesForecast("Snowy Owl", 0.7, ChanceSource.WEATHER, 0.7, 0.5),
-    SpeciesForecast("Smew", 0.3, ChanceSource.WITHOUT_WEATHER, 0.2, 0.2, LAKES_FROZEN),
+    SpeciesForecast("Smew", 0.3, ChanceSource.WITHOUT_WEATHER, 0.2, 0.2, LAKES_FROZEN, SMEW_NUMBER),
     SpeciesForecast("Gadwall", 0.05, ChanceSource.WITHOUT_WEATHER, 0.05, 0.05),
     SpeciesForecast("Ross's Gull", 0.0499, ChanceSource.FOUND_RATE, 0.0499, 0.0499),
 )
@@ -54,14 +57,14 @@ FORECAST = Forecast(
     count_year=2026,
     species=SPECIES,
     added_inputs=(
-        AddedInput(Candidate(LAKES_FROZEN, "share of lakes frozen"), 0.25, 1),
-        AddedInput(DISCHARGE, None, 2),
+        AddedInput(Candidate(LAKES_FROZEN, "share of lakes frozen"), 0.25, 1, 1),
+        AddedInput(DISCHARGE, None, 2, 0),
     ),
     expected_total=2.0999,
     total_check=TotalCheck(years=40, error_low=-4.4, error_high=5.6, mae=6.6, mae_history=6.3),
     history_average=2.4,
     sightings=None,
-    discussion=discuss_weather(THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}, ()),
+    discussion=discuss_weather(THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}, (), (), {}),
     outlook=None,
     worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, None),
 )
@@ -121,17 +124,45 @@ def test_the_range_adds_the_held_out_error_percentiles_to_the_expected_total() -
 def test_json_keeps_every_species_with_its_band_and_model() -> None:
     species = _document(FORECAST)["species"]
 
+    mallard_number = {
+        "typical": 412.3,
+        "range_80": [120.0, 1500.5],
+        "model": "without_weather",
+        "added_input": None,
+    }
+    smew_number = {
+        "typical": 2.0,
+        "range_80": [0.0, 9.6],
+        "model": "weather",
+        "added_input": LAKES_FROZEN,
+    }
     assert species == [
-        _species_entry("Mallard", 1.0, "likely", "found_rate"),
+        _species_entry("Mallard", 1.0, "likely", "found_rate", number=mallard_number),
         _species_entry("Snowy Owl", 0.7, "likely", "weather"),
-        _species_entry("Smew", 0.3, "possible", "without_weather", LAKES_FROZEN),
+        _species_entry("Smew", 0.3, "possible", "without_weather", LAKES_FROZEN, smew_number),
         _species_entry("Gadwall", 0.05, "long_shot", "without_weather"),
         _species_entry("Ross's Gull", 0.05, "unlikely", "found_rate"),
     ]
 
 
+def test_markdown_gives_each_modeled_number_its_range_and_inputs() -> None:
+    markdown = to_markdown(FORECAST)
+
+    assert "| Mallard | 100% | found rate | 412 (120 to 1,500) | without weather |" in markdown
+    assert (
+        "| Smew | 30% | without weather + share of lakes frozen | 2 (0 to 10)"
+        " | weather + share of lakes frozen |" in markdown
+    )
+    assert "| Snowy Owl | 70% | weather |  |  |" in markdown
+
+
 def _species_entry(
-    species: str, chance: float, band: str, model: str, added: str | None = None
+    species: str,
+    chance: float,
+    band: str,
+    model: str,
+    added: str | None = None,
+    number: dict[str, object] | None = None,
 ) -> dict[str, object]:
     return {
         "species": species,
@@ -139,6 +170,7 @@ def _species_entry(
         "band": band,
         "model": model,
         "added_input": added,
+        "number": number,
     }
 
 
@@ -147,14 +179,27 @@ def test_added_inputs_show_their_value_or_that_their_species_went_without() -> N
     markdown = to_markdown(FORECAST)
 
     assert document["added_inputs"] == [
-        {"name": LAKES_FROZEN, "label": "share of lakes frozen", "value": 0.25, "species": 1},
-        {"name": DISCHARGE.name, "label": DISCHARGE.label, "value": None, "species": 2},
+        {
+            "name": LAKES_FROZEN,
+            "label": "share of lakes frozen",
+            "value": 0.25,
+            "species": 1,
+            "number_species": 1,
+        },
+        {
+            "name": DISCHARGE.name,
+            "label": DISCHARGE.label,
+            "value": None,
+            "species": 2,
+            "number_species": 0,
+        },
     ]
-    assert "| Share of lakes frozen | 25% | latest before the count; added for 1 species |" in (
-        markdown
+    assert (
+        "| Share of lakes frozen | 25% | latest before the count; added for 1 species' chances"
+        " and 1 species' numbers |" in markdown
     )
     assert (
-        "| Discharge, Minnesota River | not available | no reading, so its 2 species go"
+        "| Discharge, Minnesota River | not available | no reading, so its 2 species' chances go"
         " without it |" in markdown
     )
     assert "| Smew | 30% | without weather + share of lakes frozen |" in markdown
@@ -164,8 +209,8 @@ def test_added_inputs_show_their_value_or_that_their_species_went_without() -> N
 def test_lake_ice_is_credited_only_when_its_value_was_used() -> None:
     without_lakes = replace(
         FORECAST,
-        species=tuple(replace(s, added_input=None) for s in SPECIES),
-        added_inputs=(AddedInput(DISCHARGE, 3.5, 2),),
+        species=tuple(replace(s, added_input=None, number=None) for s in SPECIES),
+        added_inputs=(AddedInput(DISCHARGE, 3.5, 2, 0),),
     )
 
     assert "| Discharge, Minnesota River | 3,162 ft³/s |" in to_markdown(without_lakes)
@@ -217,7 +262,7 @@ def test_with_ebird_species_are_flagged_and_ebird_is_credited_with_a_link() -> N
     assert flags["Smew"] is True
     assert flags["Snowy Owl"] is False
     assert document["ebird"] == {"unmatched_names": ["gull sp."]}
-    assert "| Smew | 30% | without weather + share of lakes frozen | yes |" in markdown
+    assert "| weather + share of lakes frozen | yes |" in markdown
     assert "Recent sightings from eBird (https://ebird.org)" in markdown
     assert document["attribution"][-1] == "Recent sightings from eBird (https://ebird.org)"
 
@@ -356,7 +401,9 @@ def test_river_discharge_joins_the_weather_discussion_and_credits_usgs() -> None
     )
     with_rivers = replace(
         FORECAST,
-        discussion=discuss_weather(THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}, (jordan,)),
+        discussion=discuss_weather(
+            THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}, (jordan,), (), {}
+        ),
     )
     text = (
         "Minnesota River near Jordan, MN: 4,510 ft³/s on December 18, higher than on 1 of 1"

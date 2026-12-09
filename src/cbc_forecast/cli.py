@@ -54,6 +54,7 @@ from cbc_forecast.forecast.count_day import (
 )
 from cbc_forecast.forecast.data import CenterNotLoadedError, NoParticipantsError, NoSnowDepthError
 from cbc_forecast.forecast.ebird import KEY_VARIABLE, keyed_downloader
+from cbc_forecast.forecast.number_report import write_number_results
 from cbc_forecast.forecast.report import write_forecast
 from cbc_forecast.forecast.run import Sources, run_forecast
 from cbc_forecast.lake_ice.dnr import DnrFormatError, NoIceInError
@@ -567,6 +568,7 @@ def _fit_model(settings: CircleSettings, out: Path) -> None:
         groups,
     )
     write_candidate_results(out, models, counts, groups)
+    write_number_results(out, models.numbers, counts, groups)
     logger.info(
         "fitted %d species on %d years (left out for missing weather: %s)",
         len(model.modeled),
@@ -607,6 +609,14 @@ def _fit_model(settings: CircleSettings, out: Path) -> None:
         )
     for candidate in models.untested:
         logger.info("%s: too few counts with a value to test", candidate.name)
+    numbers = models.numbers
+    logger.info(
+        "numbers: %d species; weather used for %d, in groups %s; measures added for %d",
+        len(numbers.held_out.species),
+        len(numbers.selection.helped),
+        sorted({groups[s] for s in numbers.selection.helped}) or "none",
+        len(numbers.selection.added),
+    )
     logger.info("results in %s", out)
 
 

@@ -2,7 +2,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from enum import StrEnum
-from statistics import fmean
+from statistics import fmean, median
 
 from cbc_forecast.airport_weather.iem import DAYS_BEFORE
 from cbc_forecast.forecast.choose import ChanceSource
@@ -10,6 +10,8 @@ from cbc_forecast.forecast.ebird import DAYS_BACK, RecentSightings
 from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook
 from cbc_forecast.forecast.species import Band, SpeciesForecast
 from cbc_forecast.model.data import CountYear, Inputs
+from cbc_forecast.model.numbers import FREEZING
+from cbc_forecast.model.permutation import WEATHER, MeasureTest
 from cbc_forecast.rivers.load import LatestDischarge
 
 # Validation backs weather only for these groups, through freezing degree-days.
@@ -21,6 +23,7 @@ MOVED_MIN = 0.05
 MOVED_TOP = 5
 LOW_BANDS = frozenset({Band.LONG_SHOT, Band.UNLIKELY})
 NOT_ONE_SPECIES = ("sp.", "/", " x ", "(")
+MEASURE_WORDS = {WEATHER: "weather", FREEZING: "freezing degree-days"}
 
 
 class Third(StrEnum):
@@ -241,11 +244,31 @@ class RiverRank:
 
 
 @dataclass(frozen=True)
+class NumbersFinding:
+    """A water group's total individuals on past counts in this year's freezing third, against
+    the other counts, and the measures that beat chance for that total.
+
+    @param passed: the names of the measures whose group-total test passed.
+    """
+
+    group: str
+    similar_counts: int
+    freezing_degree_days_low: float
+    freezing_degree_days_high: float
+    median_similar: float
+    other_counts: int
+    median_other: float
+    passed: tuple[str, ...]
+    text: str
+
+
+@dataclass(frozen=True)
 class WeatherDiscussion:
     ranks: tuple[Rank, ...]
     rivers: tuple[RiverRank, ...]
     freeze: FreezeFinding | None
     general_context: tuple[GeneralContext, ...]
+    numbers: tuple[NumbersFinding, ...]
 
 
 @dataclass(frozen=True)
@@ -316,10 +339,14 @@ def discuss_weather(
     species: Sequence[SpeciesForecast],
     groups: Mapping[str, str],
     rivers: Sequence[LatestDischarge],
+    group_totals: Sequence[MeasureTest],
+    labels: Mapping[str, str],
 ) -> WeatherDiscussion:
     """@param past: counts before this year with complete weather, in year order.
     @param rivers: each gauge's latest discharge in the count's window; a gauge with no past
         count day to compare is left out.
+    @param group_totals: the group-total tests.
+    @param labels: each measure's words, by name.
     """
     weather = [c.inputs for c in past if c.inputs is not None]
     ranks = tuple(rank(condition, this_year, weather) for condition in CONDITIONS)
@@ -330,6 +357,21 @@ def discuss_weather(
         freeze_finding(this_year.freezing_degree_days, past, species, groups),
         tuple(
             rule.context for rule in GENERAL_CONTEXT if rule.applies(by_input[rule.context.input])
+        ),
+        tuple(
+            finding
+            for group in sorted(WATER_GROUPS)
+            if (
+                finding := numbers_finding(
+                    group,
+                    this_year.freezing_degree_days,
+                    past,
+                    groups,
+                    group_totals,
+                    labels,
+                )
+            )
+            is not None
         ),
     )
 
@@ -428,6 +470,70 @@ def freeze_finding(
         using_weather,
         text,
     )
+
+
+def numbers_finding(
+    group: str,
+    freezing_degree_days: float,
+    past: Sequence[CountYear],
+    groups: Mapping[str, str],
+    group_totals: Sequence[MeasureTest],
+    labels: Mapping[str, str],
+) -> NumbersFinding | None:
+    """None unless past counts fall both in and out of this year's freezing third.
+
+    @param group: a species group; its total adds up the species `groups` lists in it.
+    """
+    members = frozenset(s for s, g in groups.items() if g == group)
+    counts = [
+        (
+            round(c.inputs.freezing_degree_days, 1),
+            sum(n for s, n in c.numbers.items() if s in members),
+        )
+        for c in past
+        if c.inputs is not None
+    ]
+    values = [v for v, _ in counts]
+    if not values:
+        return None
+    this_third = third(round(freezing_degree_days, 1), values)
+    similar = [(v, total) for v, total in counts if third(v, values) is this_third]
+    other = [total for v, total in counts if third(v, values) is not this_third]
+    if not similar or not other:
+        return None
+    low, high = min(v for v, _ in similar), max(v for v, _ in similar)
+    median_similar = float(median(total for _, total in similar))
+    median_other = float(median(other))
+    passed = tuple(t.measure for t in group_totals if t.group == group and t.passes)
+    names = [MEASURE_WORDS.get(m, labels.get(m, m)) for m in passed]
+    verdict = (
+        f"On held-out years, {_joined(names)} beat chance for total {group}."
+        if passed
+        else f"On held-out years, no measure beat chance for total {group}."
+    )
+    text = (
+        f"{_similar_counts(this_third, len(similar), low, high)}, counters tallied a median of"
+        f" {median_similar:,.0f} {group}, against {median_other:,.0f} in the other {len(other)}."
+        f" Counts also changed over the decades, so this is not the weather's effect alone."
+        f" {verdict}"
+    )
+    return NumbersFinding(
+        group,
+        len(similar),
+        low,
+        high,
+        median_similar,
+        len(other),
+        median_other,
+        passed,
+        text,
+    )
+
+
+def _joined(words: Sequence[str]) -> str:
+    if len(words) < 3:
+        return " and ".join(words)
+    return f"{', '.join(words[:-1])}, and {words[-1]}"
 
 
 def _similar_counts(this_third: Third, counts: int, low: float, high: float) -> str:
