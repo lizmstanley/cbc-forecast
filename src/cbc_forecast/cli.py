@@ -30,6 +30,10 @@ from cbc_forecast.land_cover.load import (
     store_land_cover,
     stored_class_shares,
 )
+from cbc_forecast.model.data import load_counts, load_freeze_by_lake_ice
+from cbc_forecast.model.fit import Model
+from cbc_forecast.model.report import load_species_groups, write_results
+from cbc_forecast.model.validate import leave_one_year_out, score
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +44,7 @@ DEFAULT_CACHE_DIR = Path(".cache/moumn")
 DEFAULT_WEATHER_CACHE_DIR = Path(".cache/iem")
 DEFAULT_LAND_COVER_CACHE_DIR = Path(".cache/mrlc")
 DEFAULT_OUTPUT_DIR = Path("output")
+DEFAULT_RESULTS_DIR = Path("results")
 IEM_REQUEST_INTERVAL_S = 2.0
 
 
@@ -57,6 +62,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         _load_land_cover(args.circle, _center(parser, args), args.cache_dir)
     elif args.command == "chart-land-cover":
         _chart_land_cover(args.circle, args.output_dir)
+    elif args.command == "fit-model":
+        _fit_model(args.circle, args.out)
     else:
         _load_cbc(args.circle, args.cache_dir)
     return 0
@@ -72,8 +79,8 @@ def _parser() -> argparse.ArgumentParser:
         default=BLOOMINGTON_CIRCLE_ID,
         help=f"MOU circle id (default {BLOOMINGTON_CIRCLE_ID}, Bloomington)",
     )
-    circle_options = argparse.ArgumentParser(add_help=False, parents=[circle_option])
-    circle_options.add_argument(
+    circle_and_cache_options = argparse.ArgumentParser(add_help=False, parents=[circle_option])
+    circle_and_cache_options.add_argument(
         "--cache-dir",
         type=Path,
         default=DEFAULT_CACHE_DIR,
@@ -81,12 +88,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands.add_parser(
         "load-cbc",
-        parents=[circle_options],
+        parents=[circle_and_cache_options],
         help="load a count circle's published CBC results into the database",
     )
     commands.add_parser(
         "load-weather",
-        parents=[circle_options],
+        parents=[circle_and_cache_options],
         help="load the weather counters recorded on each count day; run load-cbc first",
     )
     load_airport_weather = commands.add_parser(
@@ -131,6 +138,17 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         default=DEFAULT_OUTPUT_DIR,
         help=f"where the chart is written (default {DEFAULT_OUTPUT_DIR})",
+    )
+    fit_model = commands.add_parser(
+        "fit-model",
+        parents=[circle_option],
+        help="fit and validate the per-species weather model and write its results",
+    )
+    fit_model.add_argument(
+        "--out",
+        type=Path,
+        default=DEFAULT_RESULTS_DIR,
+        help=f"where results and figures are written (default {DEFAULT_RESULTS_DIR})",
     )
     return parser
 
@@ -248,6 +266,43 @@ def _lat_lon(text: str) -> LatLon:
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise argparse.ArgumentTypeError(f"lat,lon out of range, got {text}")
     return LatLon(lat=lat, lon=lon)
+
+
+def _fit_model(circle_id: int, out: Path) -> None:
+    with psycopg.connect(database_url()) as conn:
+        counts = load_counts(conn, circle_id)
+        freeze_by_ice = load_freeze_by_lake_ice(conn, circle_id)
+    model = Model(counts)
+    held_out = leave_one_year_out(counts)
+    validation = score(held_out, model.modeled)
+    write_results(out, model, held_out, validation, freeze_by_ice, load_species_groups())
+    logger.info(
+        "fitted %d species on %d years (left out for missing weather: %s)",
+        len(model.modeled),
+        model.years,
+        [c.year for c in counts if c.inputs is None] or "none",
+    )
+    logger.info(
+        "species total, mean absolute error over %d held-out years: model %.2f,"
+        " without weather %.2f, baseline %.2f; actual inside the 80%% range in %.0f%% of years",
+        validation.years_scored,
+        validation.total_mae_model,
+        validation.total_mae_without_weather,
+        validation.total_mae_baseline,
+        100 * validation.total_interval_coverage,
+    )
+    logger.info(
+        "modeled species, mean Brier score: model %.4f, without weather %.4f, baseline %.4f;"
+        " better than baseline for %d and than without weather for %d of %d species."
+        " Results in %s",
+        validation.brier_model,
+        validation.brier_without_weather,
+        validation.brier_baseline,
+        validation.species_beating_baseline,
+        validation.species_helped_by_weather,
+        len(validation.species),
+        out,
+    )
 
 
 def _positive_int(text: str) -> int:

@@ -10,6 +10,8 @@ dependencies = [
   "matplotlib>=3.11.2",
   "numpy>=2.5.5",
   "psycopg[binary]",
+  "scikit-learn>=1.9.1",
+  "threadpoolctl>=3.8.0",
   "tifffile>=2026.11.26",
 ]
 
@@ -40,6 +42,11 @@ select = ["E", "F", "W", "I", "B", "UP", "DTZ", "S", "T20", "N"]
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+# scikit-learn and threadpoolctl ship no type hints.
+module = ["sklearn.*", "threadpoolctl"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

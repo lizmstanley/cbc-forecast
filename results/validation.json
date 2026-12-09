@@ -1,0 +1,35 @@
+{
+  "history_years": 10,
+  "inputs": [
+    "low_f",
+    "high_f",
+    "mean_wind_mph",
+    "precip_in",
+    "snow_depth_in",
+    "freezing_degree_days",
+    "participants",
+    "count_year",
+    "recent_found_rate"
+  ],
+  "modeled_species": {
+    "beating_baseline": 48,
+    "brier_baseline": 0.1562,
+    "brier_model": 0.1486,
+    "brier_without_weather": 0.1461,
+    "count": 75,
+    "weather_helping": 23
+  },
+  "regularization_c": 0.1,
+  "species_thresholds": {
+    "min_years_found": 5,
+    "min_years_missed": 5
+  },
+  "species_total": {
+    "interval_80_coverage": 0.3966,
+    "mae_baseline": 6.2867,
+    "mae_model": 6.694,
+    "mae_without_weather": 6.7001
+  },
+  "years_scored": 58,
+  "years_used": 58
+}
