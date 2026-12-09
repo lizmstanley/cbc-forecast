@@ -10,6 +10,7 @@ GOOSE_CHART = CHART.format(bid=1065)
 MALLARD_CHART = CHART.format(bid=1125)
 WARBLER_CHART = CHART.format(bid=9999)
 COUNT_2025 = "https://moumn.org/CBC/count_data.php?cid=900&cy=126"
+WEATHER_SUMMARY = "https://moumn.org/CBC/weather_locations_summary.php?cid=900"
 NOT_ENOUGH_VALUES_SVG = (
     b'<?xml version="1.0" encoding="UTF-8" standalone="no"?><svg version="1.1" width="400"'
     b' height="450" xmlns="http://www.w3.org/2000/svg"><g font-family="Courier New"'
@@ -22,6 +23,7 @@ FIXTURE_URLS = {
     COUNT_2025: "count_2025.html",
     GOOSE_CHART: "chart_goose.svg",
     MALLARD_CHART: "chart_mallard.svg",
+    WEATHER_SUMMARY: "weather_summary.html",
 }
 
 
