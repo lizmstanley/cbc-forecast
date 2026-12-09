@@ -7,8 +7,10 @@ from cbc_forecast.cbc_results.pages import (
     CountYearLink,
     PageFormatError,
     ReportedSpecies,
+    TableSpecies,
     parse_count_results,
     parse_count_year_links,
+    parse_species_table,
 )
 
 
@@ -69,11 +71,45 @@ def test_unknown_count_date_is_none() -> None:
         ("2025-12-20", "Dec 20", "unexpected count date 'Dec 20'"),
         ("2025 Christmas", "2025 Spring", "unexpected header"),
         ('class="tableBeige"', 'class="other"', "no results table"),
+        (">Gadwall<", ">Mallard<", "species listed more than once: Mallard"),
     ],
-    ids=["count-week", "number", "date", "header", "table"],
+    ids=["count-week", "number", "date", "header", "table", "duplicate"],
 )
 def test_changed_results_page_is_a_format_error(old: str, new: str, message: str) -> None:
     html = read_fixture("count_2025.html").replace(old.encode(), new.encode(), 1)
 
     with pytest.raises(PageFormatError, match=message):
         parse_count_results(html, "url")
+
+
+def test_species_table_maps_each_cell_to_its_header_year() -> None:
+    species = parse_species_table(read_fixture("birds_table.html"), "url")
+
+    # The 2026 column has no count yet, and the totals row is not a species.
+    assert species == (
+        TableSpecies("Canada Goose", {2024: 1250, 2023: 120}),
+        TableSpecies("Redpoll (Hoary)", {2023: 0}),
+        TableSpecies("Mallard", {2025: 7, 2024: 3}),
+        TableSpecies("Redpoll", {2024: 4}),
+        TableSpecies("Gadwall", {2025: 0}),
+        TableSpecies("Example Warbler", {2025: 1}),
+    )
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("<b>", "<i>", "header has no year columns"),
+        ("Mallard</td><td></td>", "Mallard</td>", "row for 'Mallard' has 5 cells, header has 6"),
+        (">1250<", ">1250+<", "unexpected number seen '1250\\+'"),
+        (">Redpoll<", ">Mallard<", "species listed more than once: Mallard"),
+        ("<b>2026</b>", "<b>2025</b>", "header repeats year 2025"),
+        ("<table", "<div", "no species table"),
+    ],
+    ids=["header", "row-width", "number", "duplicate", "repeated-year", "table"],
+)
+def test_changed_species_table_is_a_format_error(old: str, new: str, message: str) -> None:
+    html = read_fixture("birds_table.html").replace(old.encode(), new.encode())
+
+    with pytest.raises(PageFormatError, match=message):
+        parse_species_table(html, "url")

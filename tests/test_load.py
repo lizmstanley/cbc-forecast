@@ -7,6 +7,7 @@ from conftest import (
     GOOSE_CHART,
     MALLARD_CHART,
     NOT_ENOUGH_VALUES_SVG,
+    SPECIES_TABLE,
     WARBLER_CHART,
     WEATHER_SUMMARY,
     FixtureFetcher,
@@ -17,6 +18,7 @@ from cbc_forecast.cbc_results.chart import ChartFormatError
 from cbc_forecast.cbc_results.load import (
     ParticipantMismatchError,
     Participants,
+    SpeciesTableMismatchError,
     fetch_circle_results,
     per_count_participants,
 )
@@ -167,3 +169,57 @@ def test_weather_row_for_another_year_than_its_count_fails() -> None:
 
     with pytest.raises(PageFormatError, match="shows count 126 as 2026, circle page links it"):
         fetch_circle_results(fetcher, CIRCLE_ID, CURRENT_NAMES, WEATHER_CODES)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ('class="count">3<', 'class="count">5<', ("Mallard", 2024, 3, 5)),
+        (
+            '<td class="count occ">0</td><td></td><td></td>',
+            "<td></td><td></td><td></td>",
+            ("Gadwall", 2025, 0, None),
+        ),
+        (
+            '<td>1</td><td class="species">Canada Goose</td><td></td>',
+            '<td>1</td><td class="species">Canada Goose</td><td class="count">9</td>',
+            ("Canada Goose", 2026, None, 9),
+        ),
+    ],
+    ids=["number", "count-week-species-missing", "year-with-no-results-page"],
+)
+def test_species_table_that_disagrees_with_a_results_page_stops_the_load(
+    old: str, new: str, expected: tuple[str, int, int | None, int | None]
+) -> None:
+    table = read_fixture("birds_table.html").replace(old.encode(), new.encode(), 1)
+    fetcher = FixtureFetcher({SPECIES_TABLE: table})
+
+    with pytest.raises(SpeciesTableMismatchError) as error:
+        fetch_circle_results(fetcher, CIRCLE_ID, CURRENT_NAMES, WEATHER_CODES)
+
+    mismatch = error.value
+    assert (
+        mismatch.species,
+        mismatch.year,
+        mismatch.page_number,
+        mismatch.table_number,
+    ) == expected
+    assert not any("count_specific" in url for url in fetcher.requested)
+
+
+def test_earliest_year_mismatch_is_the_one_reported() -> None:
+    table = (
+        read_fixture("birds_table.html")
+        .replace(b'class="count">3<', b'class="count">5<')
+        .replace(
+            b"Canada Goose</td><td></td><td></td>",
+            b'Canada Goose</td><td></td><td class="count">2</td>',
+        )
+    )
+    fetcher = FixtureFetcher({SPECIES_TABLE: table})
+
+    with pytest.raises(SpeciesTableMismatchError) as error:
+        fetch_circle_results(fetcher, CIRCLE_ID, CURRENT_NAMES, WEATHER_CODES)
+
+    # Canada Goose sorts first by name, but Mallard's mismatch is in the earlier year.
+    assert (error.value.species, error.value.year) == ("Mallard", 2024)
