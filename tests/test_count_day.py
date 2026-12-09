@@ -5,7 +5,7 @@ import pytest
 from conftest import CENTRAL
 
 from cbc_forecast.forecast.count_day import (
-    CountDateNotAheadError,
+    CountDatePastError,
     ForecastGapError,
     MissingHoursError,
     Observed,
@@ -89,10 +89,15 @@ def test_snowfall_only_needs_to_reach_the_count_morning() -> None:
         )
 
 
-@pytest.mark.parametrize("count_date", [TODAY, TODAY - timedelta(days=1)], ids=["today", "past"])
-def test_a_count_today_or_past_is_not_forecast(count_date: date) -> None:
-    with pytest.raises(CountDateNotAheadError):
-        check_reaches(_forecast(COUNT_DAY_START + 24 * HOUR), count_date, TODAY, CENTRAL)
+def test_a_count_before_today_is_not_forecast() -> None:
+    with pytest.raises(CountDatePastError, match="2026-12-13 is before today"):
+        check_reaches(
+            _forecast(COUNT_DAY_START + 24 * HOUR), TODAY - timedelta(days=1), TODAY, CENTRAL
+        )
+
+
+def test_a_count_today_is_forecast() -> None:
+    check_reaches(_forecast(COUNT_DAY_START + 24 * HOUR), COUNT_DATE, COUNT_DATE, CENTRAL)
 
 
 def test_freezing_days_mix_observed_hours_with_forecast_hours_where_none_were_observed() -> None:
@@ -142,6 +147,7 @@ def test_count_day_weather_comes_from_the_count_day_hours() -> None:
     forecast = HourlyForecast(temperatures, _hours(FORECAST_START, end, 10.0), precip, snowfall)
     observed = Observed(
         _hours(datetime(2026, 12, 5, 6, tzinfo=UTC), FORECAST_START, 20.0),
+        wind_mph={},
         snow_depth_in=3.0,
         snow_depth_on=date(2026, 12, 13),
     )
@@ -177,8 +183,8 @@ def _long_range() -> HourlyForecast:
 
 
 def test_an_nws_forecast_that_reaches_the_count_needs_no_long_range_forecast() -> None:
-    assert not falls_short(_forecast(COUNT_DAY_START + 24 * HOUR), COUNT_DATE, CENTRAL)
-    assert falls_short(_forecast(COUNT_DAY_START + 23 * HOUR), COUNT_DATE, CENTRAL)
+    assert not falls_short(_forecast(COUNT_DAY_START + 24 * HOUR), _observed(), COUNT_DATE, CENTRAL)
+    assert falls_short(_forecast(COUNT_DAY_START + 23 * HOUR), _observed(), COUNT_DATE, CENTRAL)
 
 
 def test_only_the_layers_nws_ends_short_take_long_range_hours() -> None:
@@ -186,7 +192,7 @@ def test_only_the_layers_nws_ends_short_take_long_range_hours() -> None:
     snow_ends = COUNT_DAY_START + 3 * HOUR
     nws = replace(full, snowfall_in=_hours(FORECAST_START, snow_ends, 0.0))
 
-    extended = extend(nws, _long_range(), COUNT_DATE, CENTRAL)
+    extended = extend(nws, _long_range(), _observed(), COUNT_DATE, CENTRAL)
 
     assert extended.long_range_from == {"snowfall_in": snow_ends}
     assert extended.temperature_f == full.temperature_f
@@ -197,7 +203,7 @@ def test_only_the_layers_nws_ends_short_take_long_range_hours() -> None:
 def test_a_count_day_nws_ends_inside_comes_wholly_from_the_long_range_forecast() -> None:
     nws = _forecast(COUNT_DAY_START + 12 * HOUR)
 
-    extended = extend(nws, _long_range(), COUNT_DATE, CENTRAL)
+    extended = extend(nws, _long_range(), _observed(), COUNT_DATE, CENTRAL)
     check_reaches(extended, COUNT_DATE, TODAY, CENTRAL)
     weather = count_day_weather(extended, _observed(), COUNT_DATE, CENTRAL)
 
@@ -219,7 +225,7 @@ def test_a_count_day_nws_ends_inside_comes_wholly_from_the_long_range_forecast()
 def test_days_past_the_nws_forecast_take_long_range_hours() -> None:
     nws = _forecast(COUNT_DAY_START - 48 * HOUR)
 
-    extended = extend(nws, _long_range(), COUNT_DATE, CENTRAL)
+    extended = extend(nws, _long_range(), _observed(), COUNT_DATE, CENTRAL)
     weather = count_day_weather(extended, _observed(), COUNT_DATE, CENTRAL)
 
     # Observed 20 °F through noon Dec 14, NWS 23 °F to midnight Dec 17, then 10 °F.
@@ -233,7 +239,9 @@ def test_days_past_the_nws_forecast_take_long_range_hours() -> None:
 
 
 def test_a_count_past_the_long_range_forecast_names_the_first_day_it_will_reach() -> None:
-    extended = extend(_forecast(FORECAST_START + HOUR), _long_range(), date(2026, 12, 24), CENTRAL)
+    extended = extend(
+        _forecast(FORECAST_START + HOUR), _long_range(), _observed(), date(2026, 12, 24), CENTRAL
+    )
 
     with pytest.raises(TooFarAheadError) as caught:
         check_reaches(extended, date(2026, 12, 24), TODAY, CENTRAL)
@@ -255,6 +263,7 @@ def test_snowfall_before_the_observed_depth_was_read_is_not_added_again() -> Non
     # Read at 6 AM Central on Dec 15, after the forecast's first six hours of snow.
     observed = Observed(
         _hours(datetime(2026, 12, 5, 6, tzinfo=UTC), FORECAST_START, 20.0),
+        wind_mph={},
         snow_depth_in=4.0,
         snow_depth_on=date(2026, 12, 15),
     )
@@ -267,6 +276,7 @@ def test_snowfall_before_the_observed_depth_was_read_is_not_added_again() -> Non
 def _observed() -> Observed:
     return Observed(
         _hours(datetime(2026, 12, 5, 6, tzinfo=UTC), FORECAST_START, 20.0),
+        wind_mph={},
         snow_depth_in=3.0,
         snow_depth_on=date(2026, 12, 13),
     )
@@ -301,3 +311,94 @@ def test_a_missing_snowfall_hour_before_the_count_morning_stops_the_forecast() -
 )
 def test_a_january_count_belongs_to_the_year_before(count_date: date, year: int) -> None:
     assert count_year(count_date) == year
+
+
+# 5:30 AM Central on count day, when the site's daily run starts: IEM has reported the hours
+# through 4 AM Central (10Z).
+OBSERVED_UNTIL = COUNT_DAY_START + 5 * HOUR
+COUNT_DAY_END = COUNT_DAY_START + 24 * HOUR
+
+
+def _observed_on_count_day() -> Observed:
+    """20 °F and 4 mph from 14 days before the count through 4 AM Central on count day, then
+    -5 °F and 30 mph in the count day's first two hours."""
+    start = datetime(2026, 12, 5, 6, tzinfo=UTC)
+    temperatures = _hours(start, OBSERVED_UNTIL, 20.0)
+    winds = _hours(start, OBSERVED_UNTIL, 4.0)
+    temperatures.update(_hours(COUNT_DAY_START, COUNT_DAY_START + 2 * HOUR, -5.0))
+    winds.update(_hours(COUNT_DAY_START, COUNT_DAY_START + 2 * HOUR, 30.0))
+    return Observed(temperatures, winds, snow_depth_in=3.0, snow_depth_on=date(2026, 12, 18))
+
+
+def _morning_forecast(start: datetime) -> HourlyForecast:
+    """30 °F, 10 mph, a hundredth of an inch of rain an hour, and no snow, from `start`."""
+    return HourlyForecast(
+        temperature_f=_hours(start, COUNT_DAY_END + 48 * HOUR, 30.0),
+        wind_mph=_hours(start, COUNT_DAY_END + 48 * HOUR, 10.0),
+        precip_in=_hours(start, COUNT_DAY_END + 48 * HOUR, 0.01),
+        snowfall_in=_hours(start, COUNT_DAY_END + 48 * HOUR, 0.0),
+    )
+
+
+def test_on_count_day_observed_hours_and_the_forecast_share_the_day() -> None:
+    # NWS starts before count day, so the observed hours overlap it; they win where both exist.
+    nws = _morning_forecast(COUNT_DAY_START - 6 * HOUR)
+    observed = _observed_on_count_day()
+
+    assert not falls_short(nws, observed, COUNT_DATE, CENTRAL)
+    weather = count_day_weather(nws, observed, COUNT_DATE, CENTRAL)
+
+    assert (weather.low_f, weather.high_f) == (-5.0, 30.0)
+    assert weather.mean_wind_mph == pytest.approx((2 * 30 + 3 * 4 + 19 * 10) / 24)
+    assert weather.precip_in == pytest.approx(0.24)
+    assert weather.observed_inputs == {"low_f", "high_f", "mean_wind_mph"}
+    assert weather.forecast_from["low_f"] == (Provider.NWS,)
+    # The 14 days before are all observed.
+    assert (weather.forecast_freezing_days, weather.observed_freezing_days) == (0, 14)
+    assert weather.freezing_degree_days == pytest.approx(14 * 12)
+
+
+def test_on_count_day_snow_depth_adds_snowfall_from_the_reading_before_count_day() -> None:
+    nws = replace(
+        _morning_forecast(COUNT_DAY_START - 6 * HOUR),
+        snowfall_in=_hours(COUNT_DAY_START - 6 * HOUR, COUNT_DAY_END, 0.25),
+    )
+
+    weather = count_day_weather(nws, _observed_on_count_day(), COUNT_DATE, CENTRAL)
+
+    # Read 12Z Dec 18; the forecast starts at midnight UTC, 12 hours before 12Z on count day.
+    assert weather.forecast_snowfall_in == pytest.approx(3.0)
+    assert weather.snow_depth_in == pytest.approx(6.0)
+
+
+def test_an_nws_forecast_starting_after_count_day_began_takes_open_meteo_for_the_day() -> None:
+    # NWS starts at 6 AM Central: no precipitation for the count day's first six hours, and
+    # a gap between the last observed hour and its first hour.
+    nws = _morning_forecast(COUNT_DAY_START + 6 * HOUR)
+    observed = _observed_on_count_day()
+
+    assert falls_short(nws, observed, COUNT_DATE, CENTRAL)
+    extended = extend(nws, _long_range(), observed, COUNT_DATE, CENTRAL)
+    weather = count_day_weather(extended, observed, COUNT_DATE, CENTRAL)
+
+    assert extended.long_range_from == {
+        "temperature_f": COUNT_DAY_START,
+        "wind_mph": COUNT_DAY_START,
+        "precip_in": COUNT_DAY_START,
+    }
+    assert (weather.low_f, weather.high_f) == (-5.0, 20.0)
+    assert weather.precip_in == pytest.approx(0.24)
+    assert weather.forecast_from["low_f"] == (Provider.OPEN_METEO,)
+    assert weather.forecast_from["precip_in"] == (Provider.OPEN_METEO,)
+    assert weather.observed_inputs == {"low_f", "high_f", "mean_wind_mph"}
+
+
+def test_an_nws_forecast_covering_the_hours_after_the_observed_ones_needs_no_open_meteo() -> None:
+    nws = _morning_forecast(COUNT_DAY_START - 6 * HOUR)
+    late_temperature = replace(
+        nws,
+        temperature_f={h: v for h, v in nws.temperature_f.items() if h >= OBSERVED_UNTIL},
+        wind_mph={h: v for h, v in nws.wind_mph.items() if h >= OBSERVED_UNTIL},
+    )
+
+    assert not falls_short(late_temperature, _observed_on_count_day(), COUNT_DATE, CENTRAL)

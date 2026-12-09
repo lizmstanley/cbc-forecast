@@ -1,4 +1,5 @@
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 import psycopg
@@ -242,11 +243,42 @@ def test_observed_hours_keep_the_first_listed_stations_reading(conn: psycopg.Con
         "INSERT INTO public.weather_daily (station, observed_on, snow_depth_in)"
         " VALUES ('MN2248', '2024-12-13', 20.0)"
     )
-    fcm_first = AirportStations(hourly=("FCM", "MSP"), daily="MN2248", daily_network="MNCLIMATE")
+    msp_stations = replace(STATIONS, daily="MN2248")
+    fcm_stations = AirportStations(hourly=("FCM", "MSP"), daily="MN2248", daily_network="MNCLIMATE")
     noon = datetime(2024, 12, 13, 18, tzinfo=UTC)
 
-    msp_first = load_observed(conn, STATIONS, Window(COUNT_DATE, CENTRAL), COUNT_DATE)
-    observed = load_observed(conn, fcm_first, Window(COUNT_DATE, CENTRAL), COUNT_DATE)
+    msp_first = load_observed(conn, msp_stations, Window(COUNT_DATE, CENTRAL), COUNT_DATE)
+    observed = load_observed(conn, fcm_stations, Window(COUNT_DATE, CENTRAL), COUNT_DATE)
 
-    assert (msp_first.temperature_f[noon], msp_first.snow_depth_on) == (40.0, COUNT_DATE)
+    assert msp_first.temperature_f[noon] == 40.0
     assert (observed.temperature_f[noon], observed.snow_depth_in) == (-5.0, 20.0)
+
+
+def test_on_count_day_observed_hours_include_it_and_snow_depth_is_from_the_day_before(
+    conn: psycopg.Connection,
+) -> None:
+    _load(conn, COUNT_DATE)
+    day_before = COUNT_DATE - timedelta(days=1)
+    conn.execute(
+        "UPDATE public.weather_daily SET snow_depth_in = 3.0"
+        " WHERE station = 'MNTMSP' AND observed_on = %s",
+        (day_before,),
+    )
+    # 12:53 AM Central on count day, reported at 20 °F and 10 kt.
+    first_hour = datetime(2024, 12, 14, 6, tzinfo=UTC)
+
+    observed = load_observed(conn, STATIONS, Window(COUNT_DATE, CENTRAL), COUNT_DATE)
+
+    assert observed.temperature_f[first_hour] == 20.0
+    assert observed.wind_mph[first_hour] == pytest.approx(11.5078)
+    # Count day's own reading of 4.0 in is left out.
+    assert (observed.snow_depth_on, observed.snow_depth_in) == (day_before, 3.0)
+
+
+def test_a_count_ahead_takes_snow_depth_through_today(conn: psycopg.Connection) -> None:
+    _load(conn, COUNT_DATE)
+    target = COUNT_DATE + timedelta(days=3)
+
+    observed = load_observed(conn, STATIONS, Window(target, CENTRAL), COUNT_DATE)
+
+    assert (observed.snow_depth_on, observed.snow_depth_in) == (COUNT_DATE, 4.0)

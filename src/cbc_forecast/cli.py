@@ -47,7 +47,7 @@ from cbc_forecast.fetch import CachedFetcher, PoliteDownloader, retrying
 from cbc_forecast.forecast.build import fit_models
 from cbc_forecast.forecast.candidate_report import write_candidate_results
 from cbc_forecast.forecast.count_day import (
-    CountDateNotAheadError,
+    CountDatePastError,
     ForecastGapError,
     MissingHoursError,
     TooFarAheadError,
@@ -661,7 +661,7 @@ def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
             )
     except (
         CenterNotLoadedError,
-        CountDateNotAheadError,
+        CountDatePastError,
         ForecastGapError,
         MissingHoursError,
         NoMouStatusesError,

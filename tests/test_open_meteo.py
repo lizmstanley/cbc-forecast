@@ -18,7 +18,7 @@ URL = (
     "https://api.open-meteo.com/v1/forecast?latitude=44.8127&longitude=-93.2199"
     "&hourly=temperature_2m%2Cwind_speed_10m%2Cprecipitation%2Csnowfall"
     "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch"
-    "&timezone=GMT&forecast_days=16"
+    "&timezone=GMT&forecast_days=16&past_days=1"
 )
 FIRST = datetime(2026, 12, 14, tzinfo=UTC)
 

@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from statistics import fmean
 
 import psycopg
@@ -11,13 +11,14 @@ from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.circle import AirportStations
 from cbc_forecast.forecast.count_day import Observed
 from cbc_forecast.forecast.ebird import Sighting
-from cbc_forecast.forecast.nws import local_midnight
 
 PARTICIPANT_COUNTS = 5
+# The model's mean wind converts the hourly reports' knots with this factor.
+MPH_PER_KNOT = 1.15078
 
 # Stations in the circle's order, so an hour two stations reported keeps the first one's
 # reading, as the model's inputs do.
-OBSERVED_HOURS = """
+OBSERVED_TEMPERATURES = """
 SELECT DISTINCT ON (hour) date_trunc('hour', observed_at) AS hour, temperature_f
 FROM public.weather_hourly
 WHERE station = ANY(%(stations)s::text[])
@@ -27,10 +28,20 @@ WHERE station = ANY(%(stations)s::text[])
 ORDER BY hour, array_position(%(stations)s::text[], station), observed_at DESC
 """
 
+OBSERVED_WINDS = """
+SELECT DISTINCT ON (hour) date_trunc('hour', observed_at) AS hour, wind_speed_kt
+FROM public.weather_hourly
+WHERE station = ANY(%(stations)s::text[])
+    AND wind_speed_kt IS NOT NULL
+    AND observed_at >= %(starts_at)s
+    AND observed_at < %(ends_at)s
+ORDER BY hour, array_position(%(stations)s::text[], station), observed_at DESC
+"""
+
 LATEST_SNOW_DEPTH = """
 SELECT observed_on, snow_depth_in
 FROM public.weather_daily
-WHERE station = %(station)s AND observed_on <= %(today)s AND snow_depth_in IS NOT NULL
+WHERE station = %(station)s AND observed_on <= %(through)s AND snow_depth_in IS NOT NULL
 ORDER BY observed_on DESC
 LIMIT 1
 """
@@ -73,10 +84,10 @@ class CenterNotLoadedError(LookupError):
 
 
 class NoSnowDepthError(LookupError):
-    def __init__(self, station: str, today: date) -> None:
-        super().__init__(f"forecast: no {station} snow depth on or before {today}")
+    def __init__(self, station: str, through: date) -> None:
+        super().__init__(f"forecast: no {station} snow depth on or before {through}")
         self.station = station
-        self.today = today
+        self.through = through
 
 
 class NoParticipantsError(LookupError):
@@ -125,23 +136,25 @@ def load_circle(conn: psycopg.Connection, circle_id: int) -> Circle:
 def load_observed(
     conn: psycopg.Connection, stations: AirportStations, window: Window, today: date
 ) -> Observed:
-    """Hourly readings over the 14 days before the count, and the latest snow depth.
+    """Hourly temperature and wind over the window, count day included, and the latest snow
+    depth on or before today and before count day.
 
-    @raises NoSnowDepthError: the daily record has no snow depth on or before today.
+    @raises NoSnowDepthError: the daily record has no snow depth in that span.
     """
-    hours = conn.execute(
-        OBSERVED_HOURS,
-        {
-            "stations": list(stations.hourly),
-            "starts_at": window.starts_at,
-            "ends_at": local_midnight(window.target, window.zone),
-        },
-    )
-    temperatures = {hour: temperature for hour, temperature in hours}
-    snow = conn.execute(LATEST_SNOW_DEPTH, {"station": stations.daily, "today": today}).fetchone()
+    bounds = {
+        "stations": list(stations.hourly),
+        "starts_at": window.starts_at,
+        "ends_at": window.ends_at,
+    }
+    temperatures = {hour: f for hour, f in conn.execute(OBSERVED_TEMPERATURES, bounds)}
+    winds = {hour: knots * MPH_PER_KNOT for hour, knots in conn.execute(OBSERVED_WINDS, bounds)}
+    through = min(today, window.target - timedelta(days=1))
+    snow = conn.execute(
+        LATEST_SNOW_DEPTH, {"station": stations.daily, "through": through}
+    ).fetchone()
     if snow is None:
-        raise NoSnowDepthError(stations.daily, today)
-    return Observed(temperatures, snow_depth_in=snow[1], snow_depth_on=snow[0])
+        raise NoSnowDepthError(stations.daily, through)
+    return Observed(temperatures, winds, snow_depth_in=snow[1], snow_depth_on=snow[0])
 
 
 def recent_participants(conn: psycopg.Connection, circle_id: int, count_year: int) -> int:

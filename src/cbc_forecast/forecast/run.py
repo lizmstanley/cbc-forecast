@@ -10,12 +10,13 @@ from cbc_forecast.circle import CircleSettings
 from cbc_forecast.forecast import open_meteo
 from cbc_forecast.forecast.build import Participants, build_forecast, fit_models
 from cbc_forecast.forecast.count_day import (
-    check_ahead,
+    check_not_past,
     check_reaches,
     count_day_weather,
     count_year,
     extend,
     falls_short,
+    reaches,
 )
 from cbc_forecast.forecast.data import (
     inside_circle,
@@ -75,7 +76,7 @@ def run_forecast(
     @param participants: None for the mean of the last 5 counts.
     @raises CenterNotLoadedError: the circle has no center.
     @raises NoMouStatusesError: an MOU circle was loaded without status marks.
-    @raises CountDateNotAheadError: the count is today or past.
+    @raises CountDatePastError: the count was before today.
     @raises TooFarAheadError: the NWS forecast, extended by Open-Meteo's, does not reach the
         end of the count day.
     @raises MissingHoursError: a day has too few hourly temperatures, observed or forecast.
@@ -89,18 +90,29 @@ def run_forecast(
     circle = load_circle(conn, circle_id)
     mou_statuses = load_mou_statuses(conn, circle, year)
     hourly = fetch_hourly_forecast(sources.nws, circle.lat, circle.lon)
-    check_ahead(count_date, today)
-    if falls_short(hourly, count_date, zone):
-        logger.info("the NWS forecast ends before %s; extending it with Open-Meteo's", count_date)
+    check_not_past(count_date, today)
+    long_range = None
+    if not reaches(hourly, count_date, zone):
         long_range = open_meteo.fetch_hourly_forecast(sources.open_meteo, circle.lat, circle.lon)
-        hourly = extend(hourly, long_range, count_date, zone)
-    check_reaches(hourly, count_date, today, zone)
+        # Open-Meteo runs past the NWS forecast, so a date it can't reach stops before the
+        # refreshes.
+        check_reaches(long_range, count_date, today, zone)
     sources.refresh_airport_weather(count_date)
     sources.refresh_rivers(count_date)
     sources.refresh_north_snow(count_date)
     sources.refresh_lake_ice()
     window = Window(count_date, zone)
     observed = load_observed(conn, settings.airport, window, today)
+    if falls_short(hourly, observed, count_date, zone):
+        logger.info(
+            "the NWS forecast misses hours %s needs; filling them from Open-Meteo's", count_date
+        )
+        if long_range is None:
+            long_range = open_meteo.fetch_hourly_forecast(
+                sources.open_meteo, circle.lat, circle.lon
+            )
+        hourly = extend(hourly, long_range, observed, count_date, zone)
+    check_reaches(hourly, count_date, today, zone)
     weather = count_day_weather(hourly, observed, count_date, zone)
     turnout = (
         Participants(participants, is_set_by_user=True)
