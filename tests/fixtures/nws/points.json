@@ -1,0 +1,9 @@
+{
+  "type": "Feature",
+  "properties": {
+    "gridId": "XXX",
+    "gridX": 10,
+    "gridY": 20,
+    "forecastGridData": "https://api.weather.gov/gridpoints/XXX/10,20"
+  }
+}

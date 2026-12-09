@@ -1,0 +1,140 @@
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from statistics import fmean
+
+import psycopg
+
+from cbc_forecast.airport_weather.iem import DAILY_STATION, Window
+from cbc_forecast.forecast.count_day import Observed
+from cbc_forecast.forecast.ebird import Sighting
+from cbc_forecast.forecast.nws import local_midnight
+
+PARTICIPANT_COUNTS = 5
+
+# MSP first, so an hour FCM also reported keeps MSP's reading, as the model's inputs do.
+OBSERVED_HOURS = """
+SELECT DISTINCT ON (hour) date_trunc('hour', observed_at) AS hour, temperature_f
+FROM public.weather_hourly
+WHERE station IN ('MSP', 'FCM')
+    AND temperature_f IS NOT NULL
+    AND observed_at >= %(starts_at)s
+    AND observed_at < %(ends_at)s
+ORDER BY hour, station = 'MSP' DESC, observed_at DESC
+"""
+
+LATEST_SNOW_DEPTH = """
+SELECT observed_on, snow_depth_in
+FROM public.weather_daily
+WHERE station = %(station)s AND observed_on <= %(today)s AND snow_depth_in IS NOT NULL
+ORDER BY observed_on DESC
+LIMIT 1
+"""
+
+RECENT_PARTICIPANTS = """
+SELECT participants
+FROM public.cbc_count
+WHERE circle_id = %(circle_id)s AND count_year < %(count_year)s AND participants IS NOT NULL
+ORDER BY count_year DESC
+LIMIT %(counts)s
+"""
+
+INSIDE_CIRCLE = """
+SELECT p.i
+FROM public.cbc_circle AS c,
+    unnest(%(lats)s::double precision[], %(lons)s::double precision[])
+        WITH ORDINALITY AS p (lat, lon, i)
+WHERE c.circle_id = %(circle_id)s
+    AND ST_Covers(c.boundary, ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326))
+ORDER BY p.i
+"""
+
+
+class CenterNotLoadedError(LookupError):
+    def __init__(self, circle_id: int) -> None:
+        super().__init__(
+            f"forecast: circle {circle_id} has no center; run load-cbc, then load-land-cover"
+        )
+        self.circle_id = circle_id
+
+
+class NoSnowDepthError(LookupError):
+    def __init__(self, today: date) -> None:
+        super().__init__(f"forecast: no {DAILY_STATION} snow depth on or before {today}")
+        self.today = today
+
+
+class NoParticipantsError(LookupError):
+    def __init__(self, circle_id: int, count_year: int) -> None:
+        super().__init__(
+            f"forecast: circle {circle_id} has no participants before {count_year};"
+            " pass --participants"
+        )
+        self.circle_id = circle_id
+        self.count_year = count_year
+
+
+@dataclass(frozen=True)
+class Circle:
+    circle_id: int
+    name: str
+    lat: float
+    lon: float
+
+
+def load_circle(conn: psycopg.Connection, circle_id: int) -> Circle:
+    """@raises CenterNotLoadedError: the circle is missing or has no center."""
+    row = conn.execute(
+        "SELECT name, ST_Y(center), ST_X(center) FROM public.cbc_circle"
+        " WHERE circle_id = %s AND center IS NOT NULL",
+        (circle_id,),
+    ).fetchone()
+    if row is None:
+        raise CenterNotLoadedError(circle_id)
+    name, lat, lon = row
+    return Circle(circle_id, name, lat, lon)
+
+
+def load_observed(conn: psycopg.Connection, count_date: date, today: date) -> Observed:
+    """Hourly readings over the 14 days before the count, and the latest snow depth.
+
+    @raises NoSnowDepthError: the daily record has no snow depth on or before today.
+    """
+    hours = conn.execute(
+        OBSERVED_HOURS,
+        {"starts_at": Window(count_date).starts_at, "ends_at": local_midnight(count_date)},
+    )
+    temperatures = {hour: temperature for hour, temperature in hours}
+    snow = conn.execute(LATEST_SNOW_DEPTH, {"station": DAILY_STATION, "today": today}).fetchone()
+    if snow is None:
+        raise NoSnowDepthError(today)
+    return Observed(temperatures, snow_depth_in=snow[1], snow_depth_on=snow[0])
+
+
+def recent_participants(conn: psycopg.Connection, circle_id: int, count_year: int) -> int:
+    """Mean participants over the last 5 counts before the year, rounded.
+
+    @raises NoParticipantsError: no count before the year has participants.
+    """
+    rows = conn.execute(
+        RECENT_PARTICIPANTS,
+        {"circle_id": circle_id, "count_year": count_year, "counts": PARTICIPANT_COUNTS},
+    ).fetchall()
+    if not rows:
+        raise NoParticipantsError(circle_id, count_year)
+    return round(fmean(row[0] for row in rows))
+
+
+def inside_circle(
+    conn: psycopg.Connection, circle_id: int, sightings: Sequence[Sighting]
+) -> list[Sighting]:
+    """The sightings whose point lies inside the circle's boundary."""
+    rows = conn.execute(
+        INSIDE_CIRCLE,
+        {
+            "circle_id": circle_id,
+            "lats": [s.lat for s in sightings],
+            "lons": [s.lon for s in sightings],
+        },
+    )
+    return [sightings[i - 1] for (i,) in rows]

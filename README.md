@@ -4,7 +4,7 @@ How much does count-day weather shape Christmas Bird Count (CBC) results, and wh
 
 A CBC is a one-day bird census inside a fixed circle 15 miles across. Each year's totals swing for many reasons. Weather on count day is one the counters cannot control: snow cover, wind, cold, and open water change both where birds are and how well people find them. This project measures that effect, with habitat held constant, and turns it into the CBC Forecast: before a count, it uses the weather forecast for count day to predict which species the count will likely find and the expected species total.
 
-Status: CBC results, the weather counters recorded on count day, airport weather, and land cover load into PostGIS, and a first per-species weather model is fitted and validated. The forecast comes next.
+Status: CBC results, the weather counters recorded on count day, airport weather, and land cover load into PostGIS, a first per-species weather model is fitted and validated, and `forecast` turns the National Weather Service forecast into a CBC Forecast for an upcoming count.
 
 ## Approach
 
@@ -156,7 +156,7 @@ What that says:
 - Weather doesn't improve the predictions overall. The model beats history for 48 of 75 species, but the version without weather does slightly better still, so that gain comes from participants, the year, and recent found rates.
 - Weather helps for 23 of 75 species. The biggest gains are Ring-billed Gull, Double-crested Cormorant, Snowy Owl, Golden-crowned Kinglet, American Coot, Ring-necked Duck, and American Herring Gull, and 10 of the 23 are waterfowl or gulls. For the other 52, the weather terms add noise.
 - For the species total, neither model beats history. The year-to-year swing in the total is shared across species (a good year is good for many species at once), and per-species chances don't capture that.
-- The 80% range is too narrow: the actual total lands inside it only 40% of the time. Species aren't independent coin flips, for the same reason. Widen it before the forecast leans on it.
+- The 80% range is too narrow: the actual total lands inside it only 40% of the time. Species aren't independent coin flips, for the same reason. The forecast doesn't use it; its range comes from the held-out errors instead (see [Forecast a count](#forecast-a-count)).
 - The fitted weather coefficients are small, half a unit of log-odds per standard deviation at most, and out of sample they mostly don't hold up, so treat their signs as leads to check. The most consistent is freezing: after a cold two weeks, the fits give all 4 gull species and 16 of 21 waterfowl a lower chance, which fits open water freezing over. Ring-billed Gull is also the species weather helps most.
 - Freezing degree-days only roughly track the lake ice counters record ([`freeze_by_lake_ice.csv`](results/freeze_by_lake_ice.csv)). The 2 counts with open lakes averaged 24 and the 1 mostly open count 83; partly open, partly frozen, and frozen all averaged 160 to 175, and the 3 mostly frozen counts 328. Open water does show up as a low value, but the frozen levels overlap too much to read ice from it.
 
@@ -197,6 +197,38 @@ total_range = (prediction.total_low, prediction.expected_total, prediction.total
 `build_model` fits at call time from the database, so there's no saved model file to go stale.
 
 Bird data: the MOU's published CBC results. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
+
+## Forecast a count
+
+```sh
+uv run cbc-forecast forecast --date 2026-12-19
+```
+
+This writes the CBC Forecast for that count date to `forecasts/2026-12-19.json` and `forecasts/2026-12-19.md`: the likely species (70% or more), possible species (30% to 70%), long shots (5% to 30%), and the expected species total with an 80% range and the 10-count average next to it. Species under 5% are left out of the markdown but kept in the JSON. Run `load-cbc`, `load-weather`, `load-airport-weather`, and `load-land-cover` first; the circle's center comes from `load-land-cover`, and the command stops and says so when it's missing. Fitting and validating both model versions takes a few minutes. The command doesn't commit anything, so `forecasts/` goes into git only when you add it.
+
+The NWS forecast reaches about 7 days out. A date past the end of it stops with the first day the command can run, so for a December 19 count that's around December 13.
+
+> [!NOTE]
+> Each run downloads the NWS forecast fresh, since it changes with every update. It also reloads observed airport weather for the count's window (the same as `load-airport-weather --date`), so the days already past are up to date.
+
+**Count-day inputs.** The same definitions the model was fitted on, so the forecast feeds it like any other year:
+
+- Low, high, and mean wind: from the NWS hourly forecast grid for the circle center, converted to °F and mph, over the count day's local hours. The day needs at least 20 forecast hours, the same rule as observed days.
+- Precipitation: the forecast total for the count day. NWS gives amounts over 6-hour blocks, so each block is spread evenly across its hours before summing by local day.
+- Snow depth: NWS forecasts snowfall, not depth, so this is the latest observed depth in the MSP daily climate record plus the snowfall forecast from that reading (6 AM) to 6 AM on count day. It doesn't subtract settling or melt, and snow that fell between the last reading and the start of the forecast isn't counted, so treat it as rough.
+- Freezing degree-days over the 14 days before: each day's mean from the observed hourly readings (MSP, then FCM for an hour MSP missed), with forecast hours filling in where nothing was observed. The output says how many of the 14 days used a forecast hour.
+- Participants: the mean of the last 5 counts, rounded. Pass `--participants 70` when you know turnout better than that.
+- Count year and recent found rates: computed by the model as always. A January count belongs to the year before, like the MOU's count years.
+
+**Which chance each species gets.** Validation found weather helps only some species, so the forecast fits both versions of the model and uses, for each modeled species, the weather version where its held-out Brier score beat the version without weather (23 of 75 on the current data), and the version without weather for the rest. The selection is recomputed on every run from the same leave-one-year-out validation `fit-model` runs, so it follows the data rather than a fixed list. Species found nearly every year or rarely keep their found rate. Each species in the output says which one it got: `weather`, `without_weather`, or `found_rate`.
+
+**The species total.** The expected total is the sum of the chosen chances. The 80% range comes from the same held-out years: the expected total plus the 10th and 90th percentiles of how far each held-out year's actual total landed from its prediction under the same selection rule. So it's as wide as the model's real misses, instead of the Poisson-binomial range that held up only 40% of the time. Note that the weather-helped species are picked on those same years, so the range is probably a little narrow. The 10-count average sits next to it, along with each one's mean error, because history predicts the total about as well as the model does.
+
+**Recent eBird sightings (optional).** Set your own [eBird API key](https://ebird.org/api/keygen) as `EBIRD_API_KEY` and the forecast flags each species reported inside the circle in the last 7 days, next to its chance. The flag doesn't change the chance. It asks eBird for recent observations within 13 km of the center (the API takes whole km, and the circle's radius is 12.07 km), then keeps only the ones inside the circle's boundary. eBird returns the most recent report of each species, so a species whose latest report was just outside the circle isn't flagged even if it was seen inside earlier in the week. Names are matched to the model's species by common name; eBird names that match none (like `gull sp.`) are listed in the JSON. The key is sent in a request header only, never passed on to a redirect, and never logged or written to a file, and eBird responses aren't cached. A failed eBird request (a bad key, or eBird down) stops the run so you notice; unset `EBIRD_API_KEY` to forecast without the flags. Without a key there's no flag column and no eBird credit.
+
+**JSON.** For the site that publishes the forecast: `date`, `generated_at`, `inputs` (each with its value and whether it was forecast, observed, or both), `species` (each with `chance`, `band`, `model`, and `seen_recently` when eBird was used), `total` (`expected`, `range_80`, `history_average`, and the held-out mean errors), `ebird` (null without a key), and `attribution`.
+
+Forecast data from the National Weather Service. Bird data: the MOU's published CBC results. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
 
 ## License
 

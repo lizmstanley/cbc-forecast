@@ -1,0 +1,210 @@
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+
+from cbc_forecast.forecast.count_day import (
+    CountDateNotAheadError,
+    ForecastGapError,
+    MissingHoursError,
+    Observed,
+    TooFarAheadError,
+    check_reaches,
+    count_day_weather,
+    count_year,
+    freezing_degree_days,
+)
+from cbc_forecast.forecast.nws import HourlyForecast
+
+HOUR = timedelta(hours=1)
+COUNT_DATE = date(2026, 12, 19)
+TODAY = date(2026, 12, 14)
+# Midnight Central, which is 06Z in December.
+COUNT_DAY_START = datetime(2026, 12, 19, 6, tzinfo=UTC)
+FORECAST_START = datetime(2026, 12, 14, 18, tzinfo=UTC)
+
+
+def _hours(start: datetime, end: datetime, value: float) -> dict[datetime, float]:
+    count = (end - start) // HOUR
+    return {start + i * HOUR: value for i in range(count)}
+
+
+def _forecast(end: datetime, temperature_f: float = 23.0) -> HourlyForecast:
+    return HourlyForecast(
+        temperature_f=_hours(FORECAST_START, end, temperature_f),
+        wind_mph=_hours(FORECAST_START, end, 10.0),
+        precip_in=_hours(FORECAST_START, end, 0.0),
+        snowfall_in=_hours(FORECAST_START, end, 0.0),
+    )
+
+
+def test_a_forecast_through_the_end_of_the_count_day_reaches_it() -> None:
+    check_reaches(_forecast(COUNT_DAY_START + 24 * HOUR), COUNT_DATE, TODAY)
+
+
+def test_a_forecast_short_of_the_count_day_names_the_first_day_it_will_reach() -> None:
+    # Ends 7 hours short of the count day's end, so tomorrow's forecast reaches it.
+    short = _forecast(COUNT_DAY_START + 17 * HOUR)
+
+    with pytest.raises(TooFarAheadError, match="run on or after 2026-12-15") as caught:
+        check_reaches(short, COUNT_DATE, TODAY)
+
+    assert caught.value.first_run_day == date(2026, 12, 15)
+
+
+def test_a_count_five_days_past_the_forecast_waits_five_days() -> None:
+    with pytest.raises(TooFarAheadError) as caught:
+        check_reaches(_forecast(COUNT_DAY_START + 24 * HOUR), date(2026, 12, 24), TODAY)
+
+    assert caught.value.first_run_day == date(2026, 12, 19)
+
+
+def test_snowfall_only_needs_to_reach_the_count_morning() -> None:
+    forecast = _forecast(COUNT_DAY_START + 24 * HOUR)
+    # 6 AM Central on count day.
+    morning = COUNT_DAY_START + 6 * HOUR
+    shorter = HourlyForecast(
+        forecast.temperature_f,
+        forecast.wind_mph,
+        forecast.precip_in,
+        _hours(FORECAST_START, morning, 0.0),
+    )
+
+    check_reaches(shorter, COUNT_DATE, TODAY)
+    with pytest.raises(TooFarAheadError):
+        check_reaches(
+            HourlyForecast(
+                forecast.temperature_f,
+                forecast.wind_mph,
+                forecast.precip_in,
+                _hours(FORECAST_START, morning - HOUR, 0.0),
+            ),
+            COUNT_DATE,
+            TODAY,
+        )
+
+
+@pytest.mark.parametrize("count_date", [TODAY, TODAY - timedelta(days=1)], ids=["today", "past"])
+def test_a_count_today_or_past_is_not_forecast(count_date: date) -> None:
+    with pytest.raises(CountDateNotAheadError):
+        check_reaches(_forecast(COUNT_DAY_START + 24 * HOUR), count_date, TODAY)
+
+
+def test_freezing_days_mix_observed_hours_with_forecast_hours_where_none_were_observed() -> None:
+    # Observed 20 °F from local midnight 14 days before through noon Central today; the
+    # forecast, 23 °F, starts at noon Central today and overlaps one observed hour at 26 °F.
+    observed = _hours(datetime(2026, 12, 5, 6, tzinfo=UTC), FORECAST_START, 20.0)
+    observed[FORECAST_START] = 26.0
+    forecast = _hours(FORECAST_START, COUNT_DAY_START, 23.0)
+
+    degree_days, forecast_days = freezing_degree_days(observed, forecast, COUNT_DATE)
+
+    # 9 observed days at 12 each; today is 12 hours at 20, one at 26, and 11 at 23;
+    # 4 forecast days at 9 each.
+    today = 32 - (12 * 20 + 26 + 11 * 23) / 24
+    assert degree_days == pytest.approx(9 * 12 + today + 4 * 9)
+    assert forecast_days == 5
+
+
+def test_a_warm_day_adds_no_freezing_degree_days() -> None:
+    hours = _hours(datetime(2026, 12, 5, 6, tzinfo=UTC), COUNT_DAY_START, 40.0)
+
+    assert freezing_degree_days(hours, {}, COUNT_DATE) == (0.0, 0)
+
+
+def test_a_day_before_the_count_with_too_few_hours_stops_the_forecast() -> None:
+    hours = _hours(datetime(2026, 12, 5, 6, tzinfo=UTC), COUNT_DAY_START, 20.0)
+    gap_start = datetime(2026, 12, 10, 6, tzinfo=UTC)
+    for hour in _hours(gap_start, gap_start + 5 * HOUR, 0.0):
+        del hours[hour]
+
+    with pytest.raises(MissingHoursError) as caught:
+        freezing_degree_days(hours, {}, COUNT_DATE)
+
+    assert (caught.value.day, caught.value.hours) == (date(2026, 12, 10), 19)
+
+
+def test_count_day_weather_comes_from_the_count_day_hours() -> None:
+    end = COUNT_DAY_START + 24 * HOUR
+    temperatures = _hours(FORECAST_START, end, 23.0)
+    temperatures.update(_hours(COUNT_DAY_START + 6 * HOUR, end, 32.0))
+    precip = _hours(FORECAST_START, end, 0.0)
+    precip.update(_hours(COUNT_DAY_START, end, 0.5 / 24))
+    snowfall = _hours(FORECAST_START, end, 0.0)
+    # 2 inches the day before, counted; 1 inch on the count day after 6 AM, not counted.
+    snowfall.update(_hours(datetime(2026, 12, 18, 12, tzinfo=UTC), COUNT_DAY_START, 2 / 18))
+    snowfall.update(_hours(COUNT_DAY_START + 6 * HOUR, COUNT_DAY_START + 12 * HOUR, 1 / 6))
+    forecast = HourlyForecast(temperatures, _hours(FORECAST_START, end, 10.0), precip, snowfall)
+    observed = Observed(
+        _hours(datetime(2026, 12, 5, 6, tzinfo=UTC), FORECAST_START, 20.0),
+        snow_depth_in=3.0,
+        snow_depth_on=date(2026, 12, 13),
+    )
+
+    weather = count_day_weather(forecast, observed, COUNT_DATE)
+
+    assert (weather.low_f, weather.high_f) == (23.0, 32.0)
+    assert weather.mean_wind_mph == pytest.approx(10.0)
+    assert weather.precip_in == pytest.approx(0.5)
+    assert weather.forecast_snowfall_in == pytest.approx(2.0)
+    assert weather.snow_depth_in == pytest.approx(5.0)
+    assert weather.forecast_freezing_days == 5
+
+
+def test_snowfall_before_the_observed_depth_was_read_is_not_added_again() -> None:
+    end = COUNT_DAY_START + 24 * HOUR
+    snowfall = _hours(FORECAST_START, end, 0.0)
+    snowfall.update(_hours(FORECAST_START, FORECAST_START + 6 * HOUR, 1 / 6))
+    forecast = HourlyForecast(
+        _hours(FORECAST_START, end, 23.0),
+        _hours(FORECAST_START, end, 10.0),
+        _hours(FORECAST_START, end, 0.0),
+        snowfall,
+    )
+    # Read at 6 AM Central on Dec 15, after the forecast's first six hours of snow.
+    observed = Observed(
+        _hours(datetime(2026, 12, 5, 6, tzinfo=UTC), FORECAST_START, 20.0),
+        snow_depth_in=4.0,
+        snow_depth_on=date(2026, 12, 15),
+    )
+
+    assert count_day_weather(forecast, observed, COUNT_DATE).snow_depth_in == pytest.approx(4.0)
+
+
+def _observed() -> Observed:
+    return Observed(
+        _hours(datetime(2026, 12, 5, 6, tzinfo=UTC), FORECAST_START, 20.0),
+        snow_depth_in=3.0,
+        snow_depth_on=date(2026, 12, 13),
+    )
+
+
+def test_a_missing_precipitation_hour_on_count_day_stops_the_forecast() -> None:
+    full = _forecast(COUNT_DAY_START + 24 * HOUR)
+    gap = COUNT_DAY_START + 7 * HOUR
+    forecast = replace(full, precip_in={h: v for h, v in full.precip_in.items() if h != gap})
+
+    with pytest.raises(ForecastGapError, match="precipitation") as caught:
+        count_day_weather(forecast, _observed(), COUNT_DATE)
+
+    assert caught.value.hour == gap
+
+
+def test_a_missing_snowfall_hour_before_the_count_morning_stops_the_forecast() -> None:
+    full = _forecast(COUNT_DAY_START + 24 * HOUR)
+    gap = datetime(2026, 12, 17, 3, tzinfo=UTC)
+    forecast = replace(full, snowfall_in={h: v for h, v in full.snowfall_in.items() if h != gap})
+
+    with pytest.raises(ForecastGapError, match="snowfall") as caught:
+        count_day_weather(forecast, _observed(), COUNT_DATE)
+
+    assert caught.value.hour == gap
+
+
+@pytest.mark.parametrize(
+    ("count_date", "year"),
+    [(date(2026, 12, 19), 2026), (date(2027, 1, 2), 2026)],
+    ids=["december", "january"],
+)
+def test_a_january_count_belongs_to_the_year_before(count_date: date, year: int) -> None:
+    assert count_year(count_date) == year

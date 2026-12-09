@@ -1,0 +1,80 @@
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime
+
+import psycopg
+
+from cbc_forecast.forecast.build import Participants, build_forecast, fit_models
+from cbc_forecast.forecast.count_day import check_reaches, count_day_weather, count_year
+from cbc_forecast.forecast.data import (
+    inside_circle,
+    load_circle,
+    load_observed,
+    recent_participants,
+)
+from cbc_forecast.forecast.ebird import fetch_recent
+from cbc_forecast.forecast.nws import fetch_hourly_forecast, local_day
+from cbc_forecast.forecast.report import Forecast
+from cbc_forecast.model.data import load_counts
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Sources:
+    """Where a forecast's outside data comes from.
+
+    @param ebird: None when the forecaster has set no eBird key.
+    @param refresh_airport_weather: stores observed airport weather for the count's window.
+    """
+
+    nws: Callable[[str], bytes]
+    ebird: Callable[[str], bytes] | None
+    refresh_airport_weather: Callable[[date], None]
+
+
+def run_forecast(
+    conn: psycopg.Connection,
+    circle_id: int,
+    count_date: date,
+    now: datetime,
+    participants: int | None,
+    sources: Sources,
+) -> Forecast:
+    """A failed eBird request stops the run, so a bad key is noticed instead of quietly
+    leaving the flags out.
+
+    @param participants: None for the mean of the last 5 counts.
+    @raises CenterNotLoadedError: the circle has no center.
+    @raises CountDateNotAheadError: the count is today or past.
+    @raises TooFarAheadError: the NWS forecast does not reach the end of the count day.
+    @raises MissingHoursError: a day has too few hourly temperatures, observed or forecast.
+    @raises ForecastGapError: an hour of count-day precipitation or snowfall is missing.
+    @raises NoSnowDepthError: the daily record has no snow depth yet.
+    @raises NoParticipantsError: no earlier count has participants, and none were given.
+    """
+    today = local_day(now)
+    circle = load_circle(conn, circle_id)
+    hourly = fetch_hourly_forecast(sources.nws, circle.lat, circle.lon)
+    check_reaches(hourly, count_date, today)
+    sources.refresh_airport_weather(count_date)
+    observed = load_observed(conn, count_date, today)
+    weather = count_day_weather(hourly, observed, count_date)
+    turnout = (
+        Participants(participants, is_set_by_user=True)
+        if participants is not None
+        else Participants(
+            recent_participants(conn, circle_id, count_year(count_date)), is_set_by_user=False
+        )
+    )
+    sightings = (
+        None
+        if sources.ebird is None
+        else inside_circle(conn, circle_id, fetch_recent(sources.ebird, circle.lat, circle.lon))
+    )
+    counts = load_counts(conn, circle_id)
+    logger.info("fitting and validating both model versions; this takes a few minutes")
+    return build_forecast(
+        fit_models(counts), circle.name, count_date, now, weather, observed, turnout, sightings
+    )

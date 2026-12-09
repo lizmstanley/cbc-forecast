@@ -1,0 +1,262 @@
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from enum import StrEnum
+from pathlib import Path
+
+from cbc_forecast.airport_weather.iem import DAYS_BEFORE
+from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
+from cbc_forecast.forecast.count_day import CountDayWeather
+from cbc_forecast.forecast.ebird import CREDIT as EBIRD_CREDIT
+from cbc_forecast.forecast.ebird import RecentSightings
+
+ATTRIBUTION = (
+    "Bird data: the MOU's published CBC results (https://moumn.org/CBC/)",
+    "Forecast: National Weather Service (https://www.weather.gov)",
+    "Observed weather courtesy of the Iowa Environmental Mesonet, Iowa State University"
+    " (https://mesonet.agron.iastate.edu)",
+)
+SOURCE_LABELS = {
+    ChanceSource.WEATHER: "weather",
+    ChanceSource.WITHOUT_WEATHER: "without weather",
+    ChanceSource.FOUND_RATE: "found rate",
+}
+
+
+class Band(StrEnum):
+    LIKELY = "likely"
+    POSSIBLE = "possible"
+    LONG_SHOT = "long_shot"
+    UNLIKELY = "unlikely"
+
+
+BAND_FLOORS = ((Band.LIKELY, 0.7), (Band.POSSIBLE, 0.3), (Band.LONG_SHOT, 0.05))
+BAND_HEADINGS = {
+    Band.LIKELY: "Likely (70% or more)",
+    Band.POSSIBLE: "Possible (30% to 70%)",
+    Band.LONG_SHOT: "Long shots (5% to 30%)",
+}
+
+
+@dataclass(frozen=True)
+class SpeciesForecast:
+    species: str
+    chance: float
+    source: ChanceSource
+
+    @property
+    def band(self) -> Band:
+        return next((band for band, floor in BAND_FLOORS if self.chance >= floor), Band.UNLIKELY)
+
+
+@dataclass(frozen=True)
+class Forecast:
+    """A count's forecast, everything the JSON and markdown files say.
+
+    `sightings` is None when no eBird key was set.
+    """
+
+    circle_name: str
+    count_date: date
+    generated_at: datetime
+    weather: CountDayWeather
+    snow_depth_observed_in: float
+    snow_depth_observed_on: date
+    participants: int
+    participants_set: bool
+    count_year: int
+    species: Sequence[SpeciesForecast]
+    expected_total: float
+    total_check: TotalCheck
+    history_average: float
+    sightings: RecentSightings | None
+
+    @property
+    def total_low(self) -> int:
+        return max(0, round(self.expected_total + self.total_check.error_low))
+
+    @property
+    def total_high(self) -> int:
+        return round(self.expected_total + self.total_check.error_high)
+
+    @property
+    def attribution(self) -> tuple[str, ...]:
+        return ATTRIBUTION if self.sightings is None else (*ATTRIBUTION, EBIRD_CREDIT)
+
+
+def write_forecast(out: Path, forecast: Forecast) -> tuple[Path, Path]:
+    """Writes `<date>.json` and `<date>.md` into `out`.
+
+    @returns: the two paths.
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    json_path = out / f"{forecast.count_date}.json"
+    markdown_path = out / f"{forecast.count_date}.md"
+    json_path.write_text(
+        json.dumps(to_json(forecast), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    markdown_path.write_text(to_markdown(forecast), encoding="utf-8")
+    return json_path, markdown_path
+
+
+def to_json(forecast: Forecast) -> dict[str, object]:
+    sightings = forecast.sightings
+    return {
+        "circle": forecast.circle_name,
+        "date": forecast.count_date.isoformat(),
+        "generated_at": forecast.generated_at.isoformat(timespec="seconds"),
+        "inputs": _inputs_json(forecast),
+        "species": [_species_json(s, sightings) for s in forecast.species],
+        "total": _total_json(forecast),
+        "ebird": None if sightings is None else {"unmatched_names": list(sightings.unmatched)},
+        "attribution": list(forecast.attribution),
+    }
+
+
+def to_markdown(forecast: Forecast) -> str:
+    lines = [
+        f"# CBC Forecast: {forecast.circle_name}, {forecast.count_date}",
+        "",
+        f"Generated {forecast.generated_at:%Y-%m-%d %H:%M %Z}.",
+        "",
+        *_total_markdown(forecast),
+        "",
+        "## Count-day inputs",
+        "",
+        "| Input | Value | Source |",
+        "|---|---|---|",
+        *(f"| {name} | {value} | {source} |" for name, value, source in _input_rows(forecast)),
+    ]
+    for band, heading in BAND_HEADINGS.items():
+        lines += ["", f"## {heading}", "", *_species_table(forecast, band)]
+    lines += [
+        "",
+        "Chances under 5% are in the JSON file. Model: *weather* where held-out years showed"
+        " weather improves the species' chance, *without weather* for other modeled species,"
+        " *found rate* for species found nearly every year or rarely.",
+        "",
+        "---",
+        "",
+        *(f"{line}  " for line in forecast.attribution),
+    ]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _inputs_json(forecast: Forecast) -> dict[str, object]:
+    weather = forecast.weather
+    forecast_days = weather.forecast_freezing_days
+    return {
+        "low_f": {"value": round(weather.low_f, 1), "source": "forecast"},
+        "high_f": {"value": round(weather.high_f, 1), "source": "forecast"},
+        "mean_wind_mph": {"value": round(weather.mean_wind_mph, 1), "source": "forecast"},
+        "precip_in": {"value": round(weather.precip_in, 2), "source": "forecast"},
+        "snow_depth_in": {
+            "value": round(weather.snow_depth_in, 1),
+            "source": "observed and forecast",
+            "observed_in": forecast.snow_depth_observed_in,
+            "observed_on": forecast.snow_depth_observed_on.isoformat(),
+            "forecast_snowfall_in": round(weather.forecast_snowfall_in, 1),
+        },
+        "freezing_degree_days": {
+            "value": round(weather.freezing_degree_days, 1),
+            "source": _freezing_source(forecast_days),
+            "forecast_days": forecast_days,
+        },
+        "participants": {
+            "value": forecast.participants,
+            "source": _participants_source(forecast),
+        },
+        "count_year": forecast.count_year,
+    }
+
+
+def _species_json(species: SpeciesForecast, sightings: RecentSightings | None) -> dict[str, object]:
+    entry: dict[str, object] = {
+        "species": species.species,
+        "chance": round(species.chance, 3),
+        "band": species.band,
+        "model": species.source,
+    }
+    if sightings is not None:
+        entry["seen_recently"] = species.species in sightings.species
+    return entry
+
+
+def _total_json(forecast: Forecast) -> dict[str, object]:
+    check = forecast.total_check
+    return {
+        "expected": round(forecast.expected_total, 1),
+        "range_80": [forecast.total_low, forecast.total_high],
+        "history_average": round(forecast.history_average, 1),
+        "held_out_years": check.years,
+        "mean_absolute_error": {
+            "forecast": round(check.mae, 2),
+            "history": round(check.mae_history, 2),
+        },
+    }
+
+
+def _total_markdown(forecast: Forecast) -> list[str]:
+    check = forecast.total_check
+    return [
+        f"**Expected species total: {forecast.expected_total:.0f}**, 80% range"
+        f" {forecast.total_low} to {forecast.total_high}."
+        f" The average of the last 10 counts is {forecast.history_average:.0f}.",
+        "",
+        f"History predicts the total about as well as the model: over {check.years} held-out"
+        f" years, the model was off by {check.mae:.1f} species on average and the 10-count"
+        f" average by {check.mae_history:.1f}.",
+    ]
+
+
+def _input_rows(forecast: Forecast) -> list[tuple[str, str, str]]:
+    weather = forecast.weather
+    return [
+        ("Low", f"{weather.low_f:.0f} °F", "forecast"),
+        ("High", f"{weather.high_f:.0f} °F", "forecast"),
+        ("Mean wind", f"{weather.mean_wind_mph:.0f} mph", "forecast"),
+        ("Precipitation", f"{weather.precip_in:.2f} in", "forecast"),
+        (
+            "Snow depth",
+            f"{weather.snow_depth_in:.1f} in",
+            f"{forecast.snow_depth_observed_in:.1f} in observed"
+            f" {forecast.snow_depth_observed_on}, plus {weather.forecast_snowfall_in:.1f} in"
+            " forecast snowfall",
+        ),
+        (
+            f"Freezing degree-days, {DAYS_BEFORE} days before",
+            f"{weather.freezing_degree_days:.0f}",
+            f"{_freezing_source(weather.forecast_freezing_days)}"
+            f" ({weather.forecast_freezing_days} of {DAYS_BEFORE} days forecast)",
+        ),
+        ("Participants", str(forecast.participants), _participants_source(forecast)),
+    ]
+
+
+def _species_table(forecast: Forecast, band: Band) -> list[str]:
+    members = [s for s in forecast.species if s.band is band]
+    if not members:
+        return ["None."]
+    flagged = forecast.sightings
+    header = ["Species", "Chance", "Model"] + ([] if flagged is None else ["Seen last 7 days"])
+    rows = [
+        [s.species, f"{s.chance:.0%}", SOURCE_LABELS[s.source]]
+        + ([] if flagged is None else ["yes" if s.species in flagged.species else ""])
+        for s in sorted(members, key=lambda s: (-s.chance, s.species))
+    ]
+    return [_row(header), _row(["---"] * len(header)), *map(_row, rows)]
+
+
+def _row(cells: Sequence[str]) -> str:
+    return f"| {' | '.join(cells)} |"
+
+
+def _freezing_source(forecast_days: int) -> str:
+    if forecast_days == 0:
+        return "observed"
+    return "forecast" if forecast_days == DAYS_BEFORE else "observed and forecast"
+
+
+def _participants_source(forecast: Forecast) -> str:
+    return "set by --participants" if forecast.participants_set else "mean of the last 5 counts"
