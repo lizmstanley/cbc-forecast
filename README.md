@@ -1,21 +1,30 @@
 # CBC Forecast
 
-How much does count-day weather shape Christmas Bird Count (CBC) results, and what will this year's count likely find?
+**What will this year's Christmas Bird Count find, and does the weather change it?**
 
-A CBC is a one-day bird census inside a fixed circle 15 miles across. Each year's totals swing for many reasons. Weather on count day is one the counters cannot control: snow cover, wind, cold, and open water change both where birds are and how well people find them. This project measures that effect, with habitat held constant, and turns it into the CBC Forecast: before a count, it uses the weather forecast for count day to predict which species the count will likely find, how many of each it will likely see, and the expected species total.
+A Christmas Bird Count (CBC) is a one-day bird census inside a fixed circle 15 miles across, run every winter since 1900. CBC Forecast takes a circle's count history, decades of weather, river, lake ice, snow, and land-cover records, and the forecast for count day, and predicts which species the count will likely find, how many of each, and the species total. Then it tests whether the weather earns its place in that prediction.
 
-Status: CBC results, the weather counters recorded on count day, airport weather, snow depth up north, river flow and temperature, land cover, and metro lake freeze-up dates load into PostGIS, a first per-species weather model is fitted and validated, a second per-species model predicts the number seen, snow depth up north, lake ice, and river discharge are tested as extra inputs to both, and `forecast` turns the National Weather Service forecast, extended by Open-Meteo's past the NWS range, into a CBC Forecast for an upcoming count.
+**Live:** the [Bloomington, Minnesota CBC Forecast](https://bloomingtoncbc.org/cbc-forecast/) updates every morning for the two weeks before count day, through count day itself.
 
-For how the forecast is made and tested, with the numbers behind each choice and its known limits, see [`docs/method.md`](docs/method.md).
+## What it found
 
-## Approach
+From 60 Bloomington counts, 1967 to 2025:
 
-1. Load each year's published results for one count circle: species, individuals, count week, and the number of participants.
-2. Load count-day weather from the nearest airport weather stations (ASOS): temperature, wind, and precipitation.
-3. Summarize land cover inside the circle, so habitat stays a fixed control when more circles are added.
-4. Model, per species, the chance it is found under the day's weather and the number seen, plus species totals, in PostGIS and Python.
-5. Before each count, run the CBC Forecast: feed the National Weather Service forecast for count day through the model, or Open-Meteo's longer-range forecast for days past the NWS range.
-6. Map the circle, stations, and land cover in QGIS and publish the write-up.
+- **Cold sends gulls away.** The median gull total is 405 on the mildest third of counts, 21 on the middle third, and 6 on the coldest. Freezing degree-days before the count carry it. It's the reverse of gulls crowding onto the last open water.
+- **Open lakes keep ground feeders around.** In counts where some metro lakes were still open, counters found about 2 more ground-feeding species (13.6 against 11.6), with more lingering blackbirds and sparrows and about twice the juncos. That holds after allowing for the cold, but rests on 8 such counts: a lead, not a finding.
+- **Weather barely moves whether a species is found.** For found or not, weather passes the tests for no species group. Most of the skill comes from turnout, the long-term trend, and each species' recent history.
+- **The numbers forecast beats a species' own 10-count average for 71 of 80 species**, and its 80% range held the real number in 77% of held-out years.
+- **The species total is hard to beat.** A plain 10-count average predicts it about as well as the full model (mean miss 6.3 against 6.7 species), so the forecast shows both.
+
+## How it works
+
+- **Data:** CBC results, airport and climate-station weather, river flow, lake ice, northern snow depth, and 41 years of land cover clipped to the circle, all in PostGIS.
+- **Model:** for each species, a ridge logistic regression for found or not, and a ridge regression on log(number + 1) for how many.
+- **Testing:** every score comes from held-out years, each count predicted by a model that never saw it. An input stays only if it beats the same input shuffled across years (shuffled within decades), with a false discovery rate correction across the 40 tests.
+- **Forecast:** the National Weather Service forecast within 7 days, Open-Meteo out to 16, plus recent eBird sightings in the circle and the Finch Research Network's winter outlook. A daily GitHub Action builds it and publishes it to the site.
+- **Stack:** Python 3.14, PostGIS, NumPy, scikit-learn, uv, ruff, strict mypy, and pytest.
+
+The full method, with the numbers behind each choice and its known limits, is in [`docs/method.md`](docs/method.md).
 
 ## Data sources
 
