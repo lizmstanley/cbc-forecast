@@ -13,6 +13,7 @@ from cbc_forecast.cbc_results.chart import ChartFormatError, decode_participants
 from cbc_forecast.cbc_results.pages import (
     CountResults,
     CountYearLink,
+    MouStatus,
     PageFormatError,
     ReportedSpecies,
     TableSpecies,
@@ -90,7 +91,9 @@ class AudubonCircle:
 
 @dataclass(frozen=True)
 class SpeciesCount:
-    """@param mou_bird_id: None for a species from an Audubon file."""
+    """@param mou_bird_id: None for a species from an Audubon file.
+    @param mou_status: None for a species from an Audubon file.
+    """
 
     reported_name: str
     scientific_name: str | None
@@ -98,6 +101,7 @@ class SpeciesCount:
     number_seen: int | None
     is_count_week: bool
     mou_bird_id: int | None
+    mou_status: MouStatus | None
 
 
 @dataclass(frozen=True)
@@ -145,11 +149,14 @@ def fetch_circle_results(
     links = parse_count_year_links(fetcher.get_bytes(circle_url(circle_id)), circle_id)
     results = [(link, _fetch_count(fetcher, circle_id, link)) for link in links]
     table_url = species_table_url(circle_id)
-    _check_species_table(
-        parse_species_table(fetcher.get_bytes(table_url), table_url),
-        [count for _, count in results],
-        table_url,
-    )
+    table = parse_species_table(fetcher.get_bytes(table_url), table_url)
+    _check_species_table(table, [count for _, count in results], table_url)
+    # The check above leaves every reported species with a cell for its year.
+    statuses = {
+        (year, row.common_name): status
+        for row in table
+        for year, status in row.status_by_year.items()
+    }
     participants = per_count_participants(
         participants_by_year(
             fetcher, circle_id, {link.year: count.species for link, count in results}
@@ -163,7 +170,10 @@ def fetch_circle_results(
             count_date=count.count_date,
             participants=participants.by_year[link.year],
             party_hours=None,
-            species=tuple(_species_count(reported, current_names) for reported in count.species),
+            species=tuple(
+                _species_count(reported, current_names, statuses[(link.year, reported.common_name)])
+                for reported in count.species
+            ),
         )
         for link, count in results
     )
@@ -271,8 +281,8 @@ def store_circle(conn: psycopg.Connection, results: CircleResults) -> int:
         cur.executemany(
             "INSERT INTO public.cbc_species_count"
             " (circle_id, count_number, mou_bird_id, reported_name, scientific_name, species,"
-            "  number_seen, is_count_week)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            "  number_seen, is_count_week, mou_status)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
             [
                 (
                     circle_id,
@@ -283,6 +293,7 @@ def store_circle(conn: psycopg.Connection, results: CircleResults) -> int:
                     s.species,
                     s.number_seen,
                     s.is_count_week,
+                    s.mou_status,
                 )
                 for count in results.counts
                 for s in count.species
@@ -320,7 +331,9 @@ def _circle_id(cur: psycopg.Cursor[TupleRow], circle: MouCircle | AudubonCircle)
     return int(circle_id)
 
 
-def _species_count(reported: ReportedSpecies, current_names: Mapping[str, str]) -> SpeciesCount:
+def _species_count(
+    reported: ReportedSpecies, current_names: Mapping[str, str], status: MouStatus
+) -> SpeciesCount:
     return SpeciesCount(
         reported_name=reported.common_name,
         scientific_name=reported.scientific_name,
@@ -328,6 +341,7 @@ def _species_count(reported: ReportedSpecies, current_names: Mapping[str, str]) 
         number_seen=reported.number_seen,
         is_count_week=reported.is_count_week,
         mou_bird_id=reported.mou_bird_id,
+        mou_status=status,
     )
 
 

@@ -7,6 +7,7 @@ import psycopg
 
 from cbc_forecast.airport_weather.iem import Window
 from cbc_forecast.cbc_results.load import ResultsSource
+from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.circle import AirportStations
 from cbc_forecast.forecast.count_day import Observed
 from cbc_forecast.forecast.ebird import Sighting
@@ -40,6 +41,16 @@ FROM public.cbc_count
 WHERE circle_id = %(circle_id)s AND count_year < %(count_year)s AND participants IS NOT NULL
 ORDER BY count_year DESC
 LIMIT %(counts)s
+"""
+
+# A year that reports a species under two names takes the rarer mark.
+LATEST_MOU_STATUSES = """
+SELECT DISTINCT ON (s.species) s.species, s.mou_status
+FROM public.cbc_species_count AS s
+JOIN public.cbc_count AS c ON c.circle_id = s.circle_id AND c.count_number = s.count_number
+WHERE s.circle_id = %(circle_id)s AND c.count_year < %(count_year)s AND s.mou_status IS NOT NULL
+ORDER BY s.species, c.count_year DESC,
+    array_position(ARRAY['first', 'rare', 'occasional', 'plain'], s.mou_status)
 """
 
 INSIDE_CIRCLE = """
@@ -76,6 +87,17 @@ class NoParticipantsError(LookupError):
         )
         self.circle_id = circle_id
         self.count_year = count_year
+
+
+class NoMouStatusesError(LookupError):
+    """An MOU circle's species rows carry no status marks, as rows loaded before marks were
+    stored do."""
+
+    def __init__(self, circle_id: int) -> None:
+        super().__init__(
+            f"forecast: circle {circle_id} has no MOU status marks; run load-cbc again"
+        )
+        self.circle_id = circle_id
 
 
 @dataclass(frozen=True)
@@ -149,3 +171,20 @@ def inside_circle(
         },
     )
     return [sightings[i - 1] for (i,) in rows]
+
+
+def load_mou_statuses(
+    conn: psycopg.Connection, circle: Circle, count_year: int
+) -> dict[str, MouStatus]:
+    """Each species' MOU mark on the latest count before the year that recorded it, by
+    current name; empty for a circle loaded from Audubon files.
+
+    @raises NoMouStatusesError: an MOU circle has no marks stored.
+    """
+    rows = conn.execute(
+        LATEST_MOU_STATUSES, {"circle_id": circle.circle_id, "count_year": count_year}
+    )
+    statuses = {species: MouStatus(status) for species, status in rows}
+    if circle.results_source is ResultsSource.MOU and not statuses:
+        raise NoMouStatusesError(circle.circle_id)
+    return statuses

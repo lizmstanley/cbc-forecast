@@ -5,6 +5,7 @@ from conftest import CIRCLE_ID, read_fixture
 
 from cbc_forecast.cbc_results.pages import (
     CountYearLink,
+    MouStatus,
     PageFormatError,
     ReportedSpecies,
     TableSpecies,
@@ -87,12 +88,16 @@ def test_species_table_maps_each_cell_to_its_header_year() -> None:
 
     # The 2026 column has no count yet, and the totals row is not a species.
     assert species == (
-        TableSpecies("Canada Goose", {2024: 1250, 2023: 120}),
-        TableSpecies("Redpoll (Hoary)", {2023: 0}),
-        TableSpecies("Mallard", {2025: 7, 2024: 3}),
-        TableSpecies("Redpoll", {2024: 4}),
-        TableSpecies("Gadwall", {2025: 0}),
-        TableSpecies("Example Warbler", {2025: 1}),
+        TableSpecies(
+            "Canada Goose",
+            {2024: 1250, 2023: 120},
+            {2024: MouStatus.PLAIN, 2023: MouStatus.PLAIN},
+        ),
+        TableSpecies("Redpoll (Hoary)", {2023: 0}, {2023: MouStatus.OCCASIONAL}),
+        TableSpecies("Mallard", {2025: 7, 2024: 3}, {2025: MouStatus.PLAIN, 2024: MouStatus.PLAIN}),
+        TableSpecies("Redpoll", {2024: 4}, {2024: MouStatus.RARE}),
+        TableSpecies("Gadwall", {2025: 0}, {2025: MouStatus.OCCASIONAL}),
+        TableSpecies("Example Warbler", {2025: 1}, {2025: MouStatus.FIRST}),
     )
 
 
@@ -105,8 +110,19 @@ def test_species_table_maps_each_cell_to_its_header_year() -> None:
         (">Redpoll<", ">Mallard<", "species listed more than once: Mallard"),
         ("<b>2026</b>", "<b>2025</b>", "header repeats year 2025"),
         ("<table", "<div", "no species table"),
+        ('"count first"', '"count vagrant"', "unexpected species cell class"),
+        ('class="count">1250', 'class="total">1250', "unexpected species cell class"),
     ],
-    ids=["header", "row-width", "number", "duplicate", "repeated-year", "table"],
+    ids=[
+        "header",
+        "row-width",
+        "number",
+        "duplicate",
+        "repeated-year",
+        "table",
+        "unknown-mark",
+        "no-count-class",
+    ],
 )
 def test_changed_species_table_is_a_format_error(old: str, new: str, message: str) -> None:
     html = read_fixture("birds_table.html").replace(old.encode(), new.encode())

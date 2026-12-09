@@ -52,7 +52,12 @@ from cbc_forecast.forecast.count_day import (
     MissingHoursError,
     TooFarAheadError,
 )
-from cbc_forecast.forecast.data import CenterNotLoadedError, NoParticipantsError, NoSnowDepthError
+from cbc_forecast.forecast.data import (
+    CenterNotLoadedError,
+    NoMouStatusesError,
+    NoParticipantsError,
+    NoSnowDepthError,
+)
 from cbc_forecast.forecast.ebird import KEY_VARIABLE, keyed_downloader
 from cbc_forecast.forecast.number_report import write_number_results
 from cbc_forecast.forecast.report import write_forecast
@@ -656,6 +661,7 @@ def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
         CountDateNotAheadError,
         ForecastGapError,
         MissingHoursError,
+        NoMouStatusesError,
         NoParticipantsError,
         NoSnowDepthError,
         TooFarAheadError,

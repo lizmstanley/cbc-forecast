@@ -11,15 +11,22 @@ from conftest import CIRCLE_ID, FixtureFetcher
 from cbc_forecast.cbc_results.audubon import read_audubon_files
 from cbc_forecast.cbc_results.load import (
     ResultsSource,
+    SpeciesCount,
     fetch_circle_results,
     store_circle,
     stored_audubon_circle_id,
     stored_source,
 )
 from cbc_forecast.cbc_results.names import load_current_names
+from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.db import database_url, migrate
-from cbc_forecast.forecast.data import load_circle
+from cbc_forecast.forecast.data import (
+    Circle,
+    NoMouStatusesError,
+    load_circle,
+    load_mou_statuses,
+)
 
 COUNT_ROWS = (
     "SELECT count_number, count_year, count_date, participants"
@@ -96,10 +103,72 @@ def test_stored_rows_keep_count_week_and_mapped_names(conn: psycopg.Connection) 
     assert counts[0][2:] == (None, None)
 
 
+def test_latest_mou_status_is_the_last_count_before_the_year_rarest_name_first(
+    conn: psycopg.Connection,
+) -> None:
+    results = fetch_circle_results(
+        FixtureFetcher(), CIRCLE_ID, load_current_names(), load_weather_codes()
+    )
+    count_2024 = results.counts[1]
+    hoary_2024 = SpeciesCount(
+        "Redpoll (Hoary)",
+        "Acanthis flammea hornemanni",
+        "Redpoll",
+        1,
+        False,
+        80070,
+        MouStatus.FIRST,
+    )
+    with_hoary = replace(count_2024, species=(*count_2024.species, hoary_2024))
+    store_circle(conn, replace(results, counts=(results.counts[0], with_hoary, results.counts[2])))
+
+    circle = _circle(CIRCLE_ID, ResultsSource.MOU)
+    # Redpoll is occasional in 2023, then rare and first under its two 2024 names. Gadwall and
+    # Example Warbler are 2025 only, which a 2025 forecast does not see yet.
+    assert load_mou_statuses(conn, circle, 2025) == {
+        "Canada Goose": MouStatus.PLAIN,
+        "Mallard": MouStatus.PLAIN,
+        "Redpoll": MouStatus.FIRST,
+    }
+    # Gadwall was seen only in count week.
+    assert load_mou_statuses(conn, circle, 2026) == {
+        "Canada Goose": MouStatus.PLAIN,
+        "Example Warbler": MouStatus.FIRST,
+        "Gadwall": MouStatus.OCCASIONAL,
+        "Mallard": MouStatus.PLAIN,
+        "Redpoll": MouStatus.FIRST,
+    }
+
+
+def test_audubon_circle_has_no_mou_statuses(conn: psycopg.Connection) -> None:
+    circle_id = store_circle(conn, read_audubon_files([COUNT_REPORT], load_current_names()))
+
+    assert load_mou_statuses(conn, _circle(circle_id, ResultsSource.AUDUBON), 2026) == {}
+
+
+def test_mou_circle_loaded_without_marks_says_to_load_again(conn: psycopg.Connection) -> None:
+    store_circle(
+        conn,
+        fetch_circle_results(
+            FixtureFetcher(), CIRCLE_ID, load_current_names(), load_weather_codes()
+        ),
+    )
+    conn.execute(
+        "UPDATE public.cbc_species_count SET mou_status = NULL WHERE circle_id = %s", (CIRCLE_ID,)
+    )
+
+    with pytest.raises(NoMouStatusesError, match="run load-cbc again"):
+        load_mou_statuses(conn, _circle(CIRCLE_ID, ResultsSource.MOU), 2026)
+
+
+def _circle(circle_id: int, source: ResultsSource) -> Circle:
+    return Circle(circle_id, "Example Lake", 44.8, -93.2, source)
+
+
 def test_migrate_applies_each_migration_once(conn: psycopg.Connection) -> None:
     assert migrate(conn) == []
     row = conn.execute("SELECT max(version) FROM public.schema_migration").fetchone()
-    assert row == (9,)
+    assert row == (11,)
 
 
 def test_audubon_circle_keeps_its_id_and_rows_across_reloads(conn: psycopg.Connection) -> None:

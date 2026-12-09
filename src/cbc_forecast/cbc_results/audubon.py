@@ -348,6 +348,7 @@ def _species_count(row: SpeciesRow, current_names: Mapping[str, str]) -> Species
         number_seen=None if is_count_week else row.number,
         is_count_week=is_count_week,
         mou_bird_id=None,
+        mou_status=None,
     )
 
 

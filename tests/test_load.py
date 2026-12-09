@@ -23,7 +23,7 @@ from cbc_forecast.cbc_results.load import (
     per_count_participants,
 )
 from cbc_forecast.cbc_results.names import load_current_names
-from cbc_forecast.cbc_results.pages import PageFormatError
+from cbc_forecast.cbc_results.pages import MouStatus, PageFormatError
 from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.count_weather.page import Measurements
 
@@ -124,6 +124,25 @@ def test_results_page_for_another_year_than_its_link_fails() -> None:
 
     with pytest.raises(PageFormatError, match="shows year 2024, circle page links it as 2025"):
         fetch_circle_results(fetcher, CIRCLE_ID, CURRENT_NAMES, WEATHER_CODES)
+
+
+def test_each_species_row_takes_its_years_mark_from_the_species_table(
+    fixture_fetcher: FixtureFetcher,
+) -> None:
+    results = fetch_circle_results(fixture_fetcher, CIRCLE_ID, CURRENT_NAMES, WEATHER_CODES)
+
+    assert {
+        (c.count_year, s.reported_name): s.mou_status for c in results.counts for s in c.species
+    } == {
+        (2023, "Canada Goose"): MouStatus.PLAIN,
+        (2023, "Redpoll (Hoary)"): MouStatus.OCCASIONAL,
+        (2024, "Canada Goose"): MouStatus.PLAIN,
+        (2024, "Mallard"): MouStatus.PLAIN,
+        (2024, "Redpoll"): MouStatus.RARE,
+        (2025, "Mallard"): MouStatus.PLAIN,
+        (2025, "Gadwall"): MouStatus.OCCASIONAL,
+        (2025, "Example Warbler"): MouStatus.FIRST,
+    }
 
 
 @pytest.mark.parametrize(

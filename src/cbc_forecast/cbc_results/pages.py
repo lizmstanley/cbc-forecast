@@ -2,6 +2,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
+from enum import StrEnum
 from urllib.parse import parse_qs, urlsplit
 
 from bs4 import BeautifulSoup, Tag
@@ -12,6 +13,24 @@ HEADER_PATTERN = re.compile(r"(?P<year>\d{4}) Christmas Bird Count - (?P<circle>
 BIRD_ID_PATTERN = re.compile(r"birds\.php\?bid=(?P<bid>[0-9]+)$")
 NUMBER_PATTERN = re.compile(r"[0-9]{1,3}(,[0-9]{3})*|[0-9]+")
 YEAR_PATTERN = re.compile(r"[0-9]{4}")
+COUNT_CELL = "count"
+
+
+class MouStatus(StrEnum):
+    """How the MOU's species table marks a species in a count year, as its legend names them."""
+
+    PLAIN = "plain"
+    OCCASIONAL = "occasional"
+    RARE = "rare"
+    FIRST = "first"
+
+
+STATUS_CLASSES = {
+    frozenset(): MouStatus.PLAIN,
+    frozenset({"occ"}): MouStatus.OCCASIONAL,
+    frozenset({"rare"}): MouStatus.RARE,
+    frozenset({"first"}): MouStatus.FIRST,
+}
 
 
 class PageFormatError(ValueError):
@@ -44,10 +63,12 @@ class TableSpecies:
 
     @param number_by_year: every count year with a value; a species the count week found
         shows 0.
+    @param status_by_year: the MOU's mark for each year in `number_by_year`.
     """
 
     common_name: str
     number_by_year: Mapping[int, int]
+    status_by_year: Mapping[int, MouStatus]
 
 
 @dataclass(frozen=True)
@@ -163,14 +184,24 @@ def _parse_table_row(
         raise PageFormatError(
             url, f"species table row for {name!r} has {len(cells)} cells, header has {width}"
         )
+    recorded = {
+        year: cells[column] for column, year in years.items() if cells[column].get_text(strip=True)
+    }
     return TableSpecies(
         common_name=name,
         number_by_year={
-            year: _parse_number(text, url)
-            for column, year in years.items()
-            if (text := cells[column].get_text(strip=True))
+            year: _parse_number(cell.get_text(strip=True), url) for year, cell in recorded.items()
         },
+        status_by_year={year: _parse_status(cell, url) for year, cell in recorded.items()},
     )
+
+
+def _parse_status(cell: Tag, url: str) -> MouStatus:
+    classes = frozenset(cell.get("class") or [])
+    status = STATUS_CLASSES.get(classes - {COUNT_CELL}) if COUNT_CELL in classes else None
+    if status is None:
+        raise PageFormatError(url, f"unexpected species cell class {sorted(classes)}")
+    return status
 
 
 def _parse_count_date(text: str, url: str) -> date | None:

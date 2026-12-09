@@ -112,8 +112,8 @@ def _counts(conn: psycopg.Connection) -> None:
     )
     conn.execute(
         "INSERT INTO public.cbc_species_count (circle_id, count_number, mou_bird_id,"
-        " reported_name, scientific_name, species, number_seen, is_count_week)"
-        " SELECT %(c)s, y - 1900, b.id, b.name, b.name, b.name, 1, false"
+        " reported_name, scientific_name, species, number_seen, is_count_week, mou_status)"
+        " SELECT %(c)s, y - 1900, b.id, b.name, b.name, b.name, 1, false, 'plain'"
         " FROM generate_series(2010, 2023) AS y"
         " JOIN (VALUES (1, 'Mallard'), (2, 'Snowy Owl'), (3, 'Smew')) AS b (id, name)"
         "   ON b.name = 'Mallard'"
