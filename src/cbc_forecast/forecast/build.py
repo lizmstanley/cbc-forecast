@@ -5,6 +5,7 @@ from statistics import fmean
 
 from cbc_forecast.forecast.choose import Selection, TotalCheck, check_total, select
 from cbc_forecast.forecast.count_day import CountDayWeather, Observed, count_year
+from cbc_forecast.forecast.data import Circle
 from cbc_forecast.forecast.discussion import discuss_weather, note
 from cbc_forecast.forecast.ebird import Sighting, match
 from cbc_forecast.forecast.report import Forecast
@@ -48,7 +49,7 @@ def build_forecast(
     counts: Sequence[CountYear],
     found: Mapping[int, frozenset[str]],
     groups: Mapping[str, str],
-    circle_name: str,
+    circle: Circle,
     count_date: date,
     generated_at: datetime,
     weather: CountDayWeather,
@@ -91,7 +92,8 @@ def build_forecast(
     past = [c for c in counts if c.year < year]
     sightings = None if inside_circle is None else match(inside_circle, with_weather.chances)
     return Forecast(
-        circle_name=circle_name,
+        circle_name=circle.name,
+        results_source=circle.results_source,
         count_date=count_date,
         generated_at=generated_at,
         weather=weather,

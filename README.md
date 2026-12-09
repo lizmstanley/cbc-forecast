@@ -17,7 +17,7 @@ Status: CBC results, the weather counters recorded on count day, airport weather
 
 ## Data sources
 
-- **CBC results:** the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)) for the Bloomington count circle.
+- **CBC results:** the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)) for the Bloomington count circle, or, for any circle, the compiler's own [Audubon CBC data](https://www.audubon.org/community-science/christmas-bird-count/access-christmas-bird-count-results) files.
 - **Forecast:** the [National Weather Service](https://www.weather.gov/documentation/services-web-api) forecast for count day.
 - **Weather:** hourly airport observations (ASOS) and the daily climate records for Minneapolis-St. Paul, Duluth, Grand Rapids, and International Falls from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM) at Iowa State University.
 - **Land cover:** [Annual National Land Cover Database](https://www.mrlc.gov/data) (Annual NLCD) from the Multi-Resolution Land Characteristics Consortium (MRLC).
@@ -53,9 +53,44 @@ This loads every count year for Bloomington from the MOU's published CBC results
 
 - **Polite fetching.** It waits at least one second between requests, retries HTTP 429 and 503 with growing waits, and keeps each page it fetches in `.cache/moumn/` (gitignored, since the MOU's pages are All Rights Reserved). A rerun reads the cache, so it makes no requests and stores the same rows. Delete the cache to pick up a new count year.
 - **Participants.** The MOU publishes no turnout table, but each species chart on a circle's results has a second line for the number of participants per year. The loader reads that line, using the chart's own axis labels, from the species seen in the most years, and adds more species until every year has a value. When two charts disagree on a year, the load stops. The chart adds one participant value for each time the MOU's published weather summary lists a count, so the loader divides a year's value by the number of real entries for that year: Bloomington's 2018 chart shows 142 for two identical entries, which loads as 71. All-zero placeholder entries add an amount no public page shows, so a year with placeholders, with entries that differ, or with a value that doesn't divide evenly keeps its best estimate and is listed at the end of the run as approximate. The weather summary's codes go through the same mapping file as `load-weather`, so an unknown code stops this load too. A year no chart covers, or that shows 0, loads with no participant count. Party hours are only on the compiler login page, so they're not loaded.
-- **Species names.** The MOU already shows each species under its current name. [`species_names.csv`](src/cbc_forecast/cbc_results/species_names.csv) maps every name reported so far to the species it counts as, which folds forms like `Redpoll (Hoary)` into `Redpoll`. A name not in the file loads as reported and is listed at the end of the run, so it can be added.
+- **Species names.** The MOU already shows each species under its current name, and Audubon files use names as of the early 2010s. [`species_names.csv`](src/cbc_forecast/cbc_results/species_names.csv) maps every name reported so far to the species it counts as, which folds forms like `Redpoll (Hoary)` into `Redpoll` and renames older names like `Herring Gull` to `American Herring Gull`. A split whose current name depends on where the circle is, like Marsh Wren, isn't mapped. A name not in the file loads as reported and is listed at the end of the run, so it can be added.
 
-Tables: `cbc_circle`, `cbc_count` (one row per count year), and `cbc_species_count` (one row per species reported, with `reported_name` and the mapped `species`). Two reported forms can map to the same species in a year, so sum by `species` when counting individuals. Migrations in `src/cbc_forecast/migrations/` run in order at the start of each load. Set `DATABASE_URL` to load somewhere other than the local PostGIS.
+### From your own Audubon CBC data
+
+```sh
+uv run cbc-forecast load-cbc --audubon-file audubon/count_report.csv
+uv run cbc-forecast load-cbc --audubon-file audubon/species.csv --audubon-file audubon/effort.csv
+```
+
+A compiler of any circle can load its history from Audubon's CBC data instead of the MOU's pages. The command reads only the files you pass and never contacts Audubon.
+
+1. Get your circle's results from [Audubon's CBC results page](https://www.audubon.org/community-science/christmas-bird-count/access-christmas-bird-count-results): the historical results for your count from the online portal (the count report), or the species and effort reports from a raw data request. Audubon's [terms of use](https://www.audubon.org/content/policy-regarding-use-christmas-bird-count-data) forbid automated access to the portal, so download them by hand.
+2. Save each report as CSV (from Excel, save each sheet as its own CSV file) in `audubon/` in this folder. `audubon/` is gitignored, so the files stay on your machine.
+3. Run `load-cbc` with `--audubon-file` for each file. It prints the circle id to pass as `--circle` to the other commands. Reloading the same circle keeps its id and replaces its rows.
+
+Loading works for any circle. `load-land-cover` and `forecast` need a circle in the contiguous US, the area Annual NLCD and the NWS forecast cover. `fit-model` stops and names any modeled species missing from [`species_groups.csv`](src/cbc_forecast/model/species_groups.csv), which lists Bloomington's species; add them and rerun.
+
+The loader finds each file's header row (title lines above it are skipped) and reads only these columns, matched without case or punctuation:
+
+| Report | Columns |
+|---|---|
+| Count report | `COUNT NAME`, `COUNT CODE`, `YEAR` (like `2023 [124]`), `COUNT DATE`, `NUM. PARTICIPANTS`, `NUM. HOURS`, `SPECIES` (like `American Coot [Fulica americana]`), `NUMBER` |
+| Raw data species report | `ABBREV`, `NAME`, `COUNT_YR`, `CNT_DT`, `COM_NAME`, `HOW_MANY` |
+| Raw data effort report (optional) | `ABBREV`, `COUNT_YR`, `FIELD_COUNTERS`, `HOURS` |
+
+- **Count year.** Audubon numbers counts from the 1900-1901 season, so count 124 is the 2023 count year.
+- **Count week.** A number of 0 means seen in count week but not on count day, and loads with the count week flag. A blank number means not found, so no row.
+- **Participants and party hours.** Participants are `NUM. PARTICIPANTS` or `FIELD_COUNTERS`, the field observers, without feeder watchers. Party hours are `NUM. HOURS`, or the sum of the effort report's `HOURS` over each way parties traveled. With only the raw data species report, both are blank, and a 0 loads as blank. The model leaves out a count with no participants.
+- **Checks.** The load stops and says why when a file is passed twice, the files hold more than one circle, effort for a count comes from more than one file, the files mix the count report with raw data reports, list a species twice in a count, or give one count different dates or efforts. A count whose rows all lack a number isn't loaded.
+- **Not loaded.** Audubon's weather report, editor flags, and feeder and nocturnal effort. Compiler and participant names are never read. `load-weather` reads the MOU's pages, so it stops for an Audubon circle; the model and forecast don't need it. For `load-land-cover`, pass the circle's `LATITUDE` and `LONGITUDE` from the file as `--center`. Airport weather still comes from the Minneapolis-St. Paul stations, so for a circle far from them the model's weather inputs don't describe its count days yet.
+
+Audubon's terms of use apply to the files and to anything you publish from them. Raw data is for your own use and isn't shared, and keeping it in a permanent, queryable database needs Audubon's written permission, so check with Audubon (cbcadmin@audubon.org) that your use fits before loading. Published results such as the forecast carry Audubon's required credit line:
+
+> CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
+
+### Tables
+
+`cbc_circle` (with its results `source`, `mou` or `audubon`, and the Audubon circle code), `cbc_count` (one row per count year, with `party_hours` when the source gives them), and `cbc_species_count` (one row per species reported, with `reported_name` and the mapped `species`; Audubon rows have no `mou_bird_id`). Two reported forms can map to the same species in a year, so sum by `species` when counting individuals. Migrations in `src/cbc_forecast/migrations/` run in order at the start of each load. Set `DATABASE_URL` to load somewhere other than the local PostGIS.
 
 ## Load count-day weather
 
@@ -261,7 +296,7 @@ total_range = (prediction.total_low, prediction.expected_total, prediction.total
 
 `build_model` fits at call time from the database, so there's no saved model file to go stale.
 
-Bird data: the MOU's published CBC results. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
+Bird data: the MOU's published CBC results, or for a circle loaded from Audubon files, Audubon's CBC data with its credit line above. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
 
 ## Forecast a count
 
@@ -301,7 +336,7 @@ General birding knowledge comes from a fixed table, labeled as such and not draw
 
 **JSON.** For the site that publishes the forecast: `date`, `generated_at`, `inputs` (each with its value and whether it was forecast, observed, or both), `species` (each with `chance`, `band`, `model`, and `seen_recently` when eBird was used), `total` (`expected`, `range_80`, `history_average`, and the held-out mean errors), `ebird` (null without a key), `weather_discussion` (`conditions`, each with its value, the past counts below, the same, and above, `as_extreme_since`, its third, and its sentence; `what_the_counts_show`, null when no sentence applies; `general_context`), `worth_noting` (`items`, the sentences in order, and the numbers behind each), and `attribution`.
 
-Forecast data from the National Weather Service. Bird data: the MOU's published CBC results. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
+Forecast data from the National Weather Service. Bird data: the MOU's published CBC results, or for a circle loaded from Audubon files, Audubon's CBC data with its credit line above. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
 
 ## License
 

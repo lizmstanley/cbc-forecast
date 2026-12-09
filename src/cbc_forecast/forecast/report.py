@@ -5,6 +5,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from cbc_forecast.airport_weather.iem import DAYS_BEFORE
+from cbc_forecast.cbc_results.load import ResultsSource
 from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
 from cbc_forecast.forecast.count_day import CountDayWeather
 from cbc_forecast.forecast.discussion import WeatherDiscussion, WorthNoting
@@ -12,8 +13,15 @@ from cbc_forecast.forecast.ebird import CREDIT as EBIRD_CREDIT
 from cbc_forecast.forecast.ebird import RecentSightings
 from cbc_forecast.forecast.species import Band, SpeciesForecast
 
-ATTRIBUTION = (
-    "Bird data: the MOU's published CBC results (https://moumn.org/CBC/)",
+BIRD_DATA_CREDITS = {
+    ResultsSource.MOU: "Bird data: the MOU's published CBC results (https://moumn.org/CBC/)",
+    # Audubon's terms of use require this credit line wherever its CBC data is published.
+    ResultsSource.AUDUBON: "Bird data: Audubon Christmas Bird Count results"
+    " (https://www.christmasbirdcount.org). CBC data assets are provided by the National"
+    " Audubon Society and through the generous efforts of Birds Canada and countless"
+    " volunteers across the Western Hemisphere.",
+}
+WEATHER_CREDITS = (
     "Forecast: National Weather Service (https://www.weather.gov)",
     "Observed weather courtesy of the Iowa Environmental Mesonet, Iowa State University"
     " (https://mesonet.agron.iastate.edu)",
@@ -40,6 +48,7 @@ class Forecast:
     """
 
     circle_name: str
+    results_source: ResultsSource
     count_date: date
     generated_at: datetime
     weather: CountDayWeather
@@ -66,7 +75,8 @@ class Forecast:
 
     @property
     def attribution(self) -> tuple[str, ...]:
-        return ATTRIBUTION if self.sightings is None else (*ATTRIBUTION, EBIRD_CREDIT)
+        credits = (BIRD_DATA_CREDITS[self.results_source], *WEATHER_CREDITS)
+        return credits if self.sightings is None else (*credits, EBIRD_CREDIT)
 
 
 def write_forecast(out: Path, forecast: Forecast) -> tuple[Path, Path]:

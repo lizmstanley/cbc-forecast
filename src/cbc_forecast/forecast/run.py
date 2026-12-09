@@ -81,7 +81,7 @@ def run_forecast(
         counts,
         load_found_species(conn, circle_id),
         load_species_groups(),
-        circle.name,
+        circle,
         count_date,
         now,
         weather,

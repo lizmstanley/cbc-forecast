@@ -19,6 +19,7 @@ Barred Owl,Barred Owl
 Belted Kingfisher,Belted Kingfisher
 Black-capped Chickadee,Black-capped Chickadee
 Black-crowned Night Heron,Black-crowned Night Heron
+Black-crowned Night-Heron,Black-crowned Night Heron
 Black-legged Kittiwake,Black-legged Kittiwake
 blackbird sp.,blackbird sp.
 Blue Jay,Blue Jay
@@ -42,6 +43,8 @@ Common Goldeneye,Common Goldeneye
 Common Grackle,Common Grackle
 Common Loon,Common Loon
 Common Merganser,Common Merganser
+Common Moorhen,Common Gallinule
+Common Redpoll,Redpoll
 Common Yellowthroat,Common Yellowthroat
 Cooper's Hawk,Cooper's Hawk
 Dark-eyed Junco,Dark-eyed Junco
@@ -65,9 +68,11 @@ Glaucous-winged Gull,Glaucous-winged Gull
 Golden Eagle,Golden Eagle
 Golden-crowned Kinglet,Golden-crowned Kinglet
 Gray Catbird,Gray Catbird
+Gray Jay,Canada Jay
 Gray Partridge,Gray Partridge
 Great Black-backed Gull,Great Black-backed Gull
 Great Blue Heron,Great Blue Heron
+Great Egret,American Egret
 Great Horned Owl,Great Horned Owl
 Greater Scaup,Greater Scaup
 Greater White-fronted Goose,Greater White-fronted Goose
@@ -78,6 +83,8 @@ Hairy Woodpecker,Hairy Woodpecker
 Harris's Sparrow,Harris's Sparrow
 hawk sp.,hawk sp.
 Hermit Thrush,Hermit Thrush
+Herring Gull,American Herring Gull
+Hoary Redpoll,Redpoll
 Hooded Merganser,Hooded Merganser
 Horned Lark,Horned Lark
 House Finch,House Finch
@@ -85,6 +92,7 @@ House Sparrow,House Sparrow
 Iceland Gull,Iceland Gull
 Iceland Gull (Thayer's),Iceland Gull
 Lapland Longspur,Lapland Longspur
+Le Conte's Sparrow,LeConte's Sparrow
 LeConte's Sparrow,LeConte's Sparrow
 Lesser Black-backed Gull,Lesser Black-backed Gull
 Lesser Scaup,Lesser Scaup
@@ -93,10 +101,12 @@ Long-tailed Duck,Long-tailed Duck
 Mallard,Mallard
 meadowlark sp.,meadowlark sp.
 Merlin,Merlin
+Mew Gull,Short-billed Gull
 Mourning Dove,Mourning Dove
 Mute Swan,Mute Swan
 Northern Cardinal,Northern Cardinal
 Northern Flicker,Northern Flicker
+Northern Goshawk,American Goshawk
 Northern Harrier,Northern Harrier
 Northern Pintail,Northern Pintail
 Northern Saw-whet Owl,Northern Saw-whet Owl
@@ -144,6 +154,7 @@ sparrow sp.,sparrow sp.
 Spotted Towhee,Spotted Towhee
 Swamp Sparrow,Swamp Sparrow
 swan sp.,swan sp.
+Thayer's Gull,Iceland Gull
 Townsend's Solitaire,Townsend's Solitaire
 Trumpeter Swan,Trumpeter Swan
 Tufted Titmouse,Tufted Titmouse
@@ -161,5 +172,6 @@ Wilson's Snipe,Wilson's Snipe
 Winter Wren,Winter Wren
 Wood Duck,Wood Duck
 Yellow-bellied Sapsucker,Yellow-bellied Sapsucker
+Yellow-crowned Night-Heron,Yellow-crowned Night Heron
 Yellow-headed Blackbird,Yellow-headed Blackbird
 Yellow-rumped Warbler,Yellow-rumped Warbler

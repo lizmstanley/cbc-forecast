@@ -3,8 +3,11 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
+from enum import StrEnum
 
 import psycopg
+from psycopg.rows import TupleRow
 
 from cbc_forecast.cbc_results.chart import ChartFormatError, decode_participants, species_chart_url
 from cbc_forecast.cbc_results.pages import (
@@ -44,10 +47,33 @@ class ParticipantMismatchError(ValueError):
         self.url = url
 
 
+class ResultsSource(StrEnum):
+    MOU = "mou"
+    AUDUBON = "audubon"
+
+
+@dataclass(frozen=True)
+class MouCircle:
+    circle_id: int
+
+
+@dataclass(frozen=True)
+class AudubonCircle:
+    """A circle by its Audubon code; its id is assigned when first stored."""
+
+    code: str
+
+
 @dataclass(frozen=True)
 class SpeciesCount:
-    reported: ReportedSpecies
+    """@param mou_bird_id: None for a species from an Audubon file."""
+
+    reported_name: str
+    scientific_name: str | None
     species: str
+    number_seen: int | None
+    is_count_week: bool
+    mou_bird_id: int | None
 
 
 @dataclass(frozen=True)
@@ -56,12 +82,13 @@ class CountRecord:
     count_year: int
     count_date: date | None
     participants: int | None
+    party_hours: Decimal | None
     species: tuple[SpeciesCount, ...]
 
 
 @dataclass(frozen=True)
 class CircleResults:
-    circle_id: int
+    circle: MouCircle | AudubonCircle
     name: str
     counts: tuple[CountRecord, ...]
     unmapped_names: frozenset[str]
@@ -103,17 +130,13 @@ def fetch_circle_results(
             count_year=link.year,
             count_date=count.count_date,
             participants=participants.by_year[link.year],
-            species=tuple(
-                SpeciesCount(
-                    reported, current_names.get(reported.common_name, reported.common_name)
-                )
-                for reported in count.species
-            ),
+            party_hours=None,
+            species=tuple(_species_count(reported, current_names) for reported in count.species),
         )
         for link, count in results
     )
     return CircleResults(
-        circle_id=circle_id,
+        circle=MouCircle(circle_id),
         name=results[-1][1].circle_name,
         counts=counts,
         unmapped_names=frozenset(
@@ -180,21 +203,36 @@ def per_count_participants(
     return Participants(by_year, frozenset(approximate))
 
 
-def store_circle(conn: psycopg.Connection, results: CircleResults) -> None:
-    """Replaces everything stored for the circle with these results, in one transaction."""
+def store_circle(conn: psycopg.Connection, results: CircleResults) -> int:
+    """Replaces everything stored for the circle with these results, in one transaction.
+
+    @returns: the circle's id, which an Audubon circle keeps across reloads.
+    """
     with conn.transaction(), conn.cursor() as cur:
-        cur.execute("DELETE FROM public.cbc_count WHERE circle_id = %s", (results.circle_id,))
+        circle_id = _circle_id(cur, results.circle)
+        audubon_code = results.circle.code if isinstance(results.circle, AudubonCircle) else None
+        source = ResultsSource.MOU if audubon_code is None else ResultsSource.AUDUBON
+        cur.execute("DELETE FROM public.cbc_count WHERE circle_id = %s", (circle_id,))
         cur.execute(
-            "INSERT INTO public.cbc_circle (circle_id, name) VALUES (%s, %s)"
-            " ON CONFLICT (circle_id) DO UPDATE SET name = EXCLUDED.name",
-            (results.circle_id, results.name),
+            "INSERT INTO public.cbc_circle (circle_id, name, source, audubon_code)"
+            " VALUES (%s, %s, %s, %s)"
+            " ON CONFLICT (circle_id) DO UPDATE SET name = EXCLUDED.name,"
+            "  source = EXCLUDED.source, audubon_code = EXCLUDED.audubon_code",
+            (circle_id, results.name, source.value, audubon_code),
         )
         cur.executemany(
             "INSERT INTO public.cbc_count"
-            " (circle_id, count_number, count_year, count_date, participants)"
-            " VALUES (%s, %s, %s, %s, %s)",
+            " (circle_id, count_number, count_year, count_date, participants, party_hours)"
+            " VALUES (%s, %s, %s, %s, %s, %s)",
             [
-                (results.circle_id, c.count_number, c.count_year, c.count_date, c.participants)
+                (
+                    circle_id,
+                    c.count_number,
+                    c.count_year,
+                    c.count_date,
+                    c.participants,
+                    c.party_hours,
+                )
                 for c in results.counts
             ],
         )
@@ -205,19 +243,52 @@ def store_circle(conn: psycopg.Connection, results: CircleResults) -> None:
             " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
             [
                 (
-                    results.circle_id,
+                    circle_id,
                     count.count_number,
-                    s.reported.mou_bird_id,
-                    s.reported.common_name,
-                    s.reported.scientific_name,
+                    s.mou_bird_id,
+                    s.reported_name,
+                    s.scientific_name,
                     s.species,
-                    s.reported.number_seen,
-                    s.reported.is_count_week,
+                    s.number_seen,
+                    s.is_count_week,
                 )
                 for count in results.counts
                 for s in count.species
             ],
         )
+    return circle_id
+
+
+def stored_source(conn: psycopg.Connection, circle_id: int) -> ResultsSource | None:
+    """Where the circle's stored results came from; None when the circle is not stored."""
+    row = conn.execute(
+        "SELECT source FROM public.cbc_circle WHERE circle_id = %s", (circle_id,)
+    ).fetchone()
+    return None if row is None else ResultsSource(row[0])
+
+
+def _circle_id(cur: psycopg.Cursor[TupleRow], circle: MouCircle | AudubonCircle) -> int:
+    if isinstance(circle, MouCircle):
+        return circle.circle_id
+    # coalesce evaluates nextval only when the code has no circle yet.
+    [(circle_id,)] = cur.execute(
+        "SELECT coalesce("
+        " (SELECT circle_id FROM public.cbc_circle WHERE audubon_code = %s),"
+        " nextval('public.audubon_circle_id'))",
+        (circle.code,),
+    ).fetchall()
+    return int(circle_id)
+
+
+def _species_count(reported: ReportedSpecies, current_names: Mapping[str, str]) -> SpeciesCount:
+    return SpeciesCount(
+        reported_name=reported.common_name,
+        scientific_name=reported.scientific_name,
+        species=current_names.get(reported.common_name, reported.common_name),
+        number_seen=reported.number_seen,
+        is_count_week=reported.is_count_week,
+        mou_bird_id=reported.mou_bird_id,
+    )
 
 
 def _fetch_count(fetcher: Fetcher, circle_id: int, link: CountYearLink) -> CountResults:

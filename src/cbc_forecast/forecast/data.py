@@ -6,6 +6,7 @@ from statistics import fmean
 import psycopg
 
 from cbc_forecast.airport_weather.iem import DAILY_STATION, Window
+from cbc_forecast.cbc_results.load import ResultsSource
 from cbc_forecast.forecast.count_day import Observed
 from cbc_forecast.forecast.ebird import Sighting
 from cbc_forecast.forecast.nws import local_midnight
@@ -80,19 +81,20 @@ class Circle:
     name: str
     lat: float
     lon: float
+    results_source: ResultsSource
 
 
 def load_circle(conn: psycopg.Connection, circle_id: int) -> Circle:
     """@raises CenterNotLoadedError: the circle is missing or has no center."""
     row = conn.execute(
-        "SELECT name, ST_Y(center), ST_X(center) FROM public.cbc_circle"
+        "SELECT name, ST_Y(center), ST_X(center), source FROM public.cbc_circle"
         " WHERE circle_id = %s AND center IS NOT NULL",
         (circle_id,),
     ).fetchone()
     if row is None:
         raise CenterNotLoadedError(circle_id)
-    name, lat, lon = row
-    return Circle(circle_id, name, lat, lon)
+    name, lat, lon, source = row
+    return Circle(circle_id, name, lat, lon, ResultsSource(source))
 
 
 def load_observed(conn: psycopg.Connection, count_date: date, today: date) -> Observed:

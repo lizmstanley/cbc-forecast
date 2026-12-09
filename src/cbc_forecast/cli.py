@@ -14,7 +14,18 @@ from cbc_forecast.airport_weather.load import (
     is_settled,
     store_windows,
 )
-from cbc_forecast.cbc_results.load import fetch_circle_results, store_circle
+from cbc_forecast.cbc_results.audubon import (
+    AudubonFileError,
+    AudubonResultsError,
+    read_audubon_files,
+)
+from cbc_forecast.cbc_results.load import (
+    CircleResults,
+    ResultsSource,
+    fetch_circle_results,
+    store_circle,
+    stored_source,
+)
 from cbc_forecast.cbc_results.names import NAMES_FILE, load_current_names
 from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.count_weather.load import load_circle_weather
@@ -96,6 +107,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         _fit_model(args.circle, args.out)
     elif args.command == "forecast":
         _forecast(args)
+    elif args.audubon_file:
+        _load_audubon(args.audubon_file)
     else:
         _load_cbc(args.circle, args.cache_dir)
     return 0
@@ -105,23 +118,32 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cbc-forecast")
     commands = parser.add_subparsers(dest="command", required=True)
     circle_option = argparse.ArgumentParser(add_help=False)
-    circle_option.add_argument(
-        "--circle",
-        type=_positive_int,
-        default=BLOOMINGTON_CIRCLE_ID,
-        help=f"MOU circle id (default {BLOOMINGTON_CIRCLE_ID}, Bloomington)",
-    )
-    circle_and_cache_options = argparse.ArgumentParser(add_help=False, parents=[circle_option])
-    circle_and_cache_options.add_argument(
+    _add_circle_argument(circle_option)
+    cache_option = argparse.ArgumentParser(add_help=False)
+    cache_option.add_argument(
         "--cache-dir",
         type=Path,
         default=DEFAULT_CACHE_DIR,
         help=f"where fetched pages are kept (default {DEFAULT_CACHE_DIR})",
     )
-    commands.add_parser(
+    circle_and_cache_options = argparse.ArgumentParser(
+        add_help=False, parents=[circle_option, cache_option]
+    )
+    load_cbc = commands.add_parser(
         "load-cbc",
-        parents=[circle_and_cache_options],
-        help="load a count circle's published CBC results into the database",
+        parents=[cache_option],
+        help="load a count circle's CBC results into the database, from the MOU's published"
+        " results or your own Audubon CBC data files",
+    )
+    results_source = load_cbc.add_mutually_exclusive_group()
+    _add_circle_argument(results_source)
+    results_source.add_argument(
+        "--audubon-file",
+        type=Path,
+        action="append",
+        metavar="CSV",
+        help="a CSV file of your circle's Audubon CBC data, instead of the MOU's results;"
+        " repeat for each report",
     )
     commands.add_parser(
         "load-weather",
@@ -228,6 +250,16 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _add_circle_argument(container: argparse._ActionsContainer) -> None:
+    container.add_argument(
+        "--circle",
+        type=_positive_int,
+        default=BLOOMINGTON_CIRCLE_ID,
+        help=f"circle id: the MOU's, or the one load-cbc printed for an Audubon file"
+        f" (default {BLOOMINGTON_CIRCLE_ID}, Bloomington)",
+    )
+
+
 def _center(parser: argparse.ArgumentParser, args: argparse.Namespace) -> LatLon:
     if args.center is not None:
         center: LatLon = args.center
@@ -243,6 +275,30 @@ def _load_cbc(circle_id: int, cache_dir: Path) -> None:
     with psycopg.connect(database_url()) as conn:
         migrate(conn)
         store_circle(conn, results)
+    _log_loaded(results)
+    if results.approximate_participants:
+        logger.warning(
+            "participants approximate for %s: the weather summary lists placeholder or"
+            " differing entries, or the count does not divide evenly",
+            ", ".join(str(year) for year in sorted(results.approximate_participants)),
+        )
+    _log_unmapped(results)
+
+
+def _load_audubon(paths: list[Path]) -> None:
+    try:
+        results = read_audubon_files(paths, load_current_names())
+    except (AudubonFileError, AudubonResultsError, OSError) as err:
+        raise SystemExit(f"load-cbc: {err}") from err
+    with psycopg.connect(database_url()) as conn:
+        migrate(conn)
+        circle_id = store_circle(conn, results)
+    _log_loaded(results)
+    logger.info("pass --circle %d to the other commands for this circle", circle_id)
+    _log_unmapped(results)
+
+
+def _log_loaded(results: CircleResults) -> None:
     missing_participants = [c.count_year for c in results.counts if c.participants is None]
     logger.info(
         "loaded %s: %d counts, %d species rows; no participant count for %s",
@@ -251,12 +307,9 @@ def _load_cbc(circle_id: int, cache_dir: Path) -> None:
         sum(len(c.species) for c in results.counts),
         missing_participants or "no years",
     )
-    if results.approximate_participants:
-        logger.warning(
-            "participants approximate for %s: the weather summary lists placeholder or"
-            " differing entries, or the count does not divide evenly",
-            ", ".join(str(year) for year in sorted(results.approximate_participants)),
-        )
+
+
+def _log_unmapped(results: CircleResults) -> None:
     if results.unmapped_names:
         logger.warning(
             "names not in %s, loaded as reported: %s",
@@ -266,11 +319,16 @@ def _load_cbc(circle_id: int, cache_dir: Path) -> None:
 
 
 def _load_weather(circle_id: int, cache_dir: Path) -> None:
-    fetcher = CachedFetcher(cache_dir, PoliteDownloader())
-    url = weather_summary_url(circle_id)
-    published = parse_weather_summary(fetcher.get_bytes(url), url, load_weather_codes())
     with psycopg.connect(database_url()) as conn:
         migrate(conn)
+        if stored_source(conn, circle_id) is ResultsSource.AUDUBON:
+            raise SystemExit(
+                f"load-weather: circle {circle_id} was loaded from Audubon files, and"
+                " load-weather reads the MOU's published weather summary"
+            )
+        fetcher = CachedFetcher(cache_dir, PoliteDownloader())
+        url = weather_summary_url(circle_id)
+        published = parse_weather_summary(fetcher.get_bytes(url), url, load_weather_codes())
         weather = load_circle_weather(conn, circle_id, published)
     logger.info(
         "loaded weather for circle %d: %d count days from %d published rows",

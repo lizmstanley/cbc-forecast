@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from cbc_forecast.cbc_results.load import ResultsSource
 from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
 from cbc_forecast.forecast.count_day import CountDayWeather
 from cbc_forecast.forecast.discussion import discuss_weather, note
@@ -29,6 +30,7 @@ PAST = tuple(
 )
 FORECAST = Forecast(
     circle_name="Example Lake",
+    results_source=ResultsSource.MOU,
     count_date=date(2026, 12, 19),
     generated_at=datetime(2026, 12, 17, 15, 30, tzinfo=UTC),
     weather=CountDayWeather(
@@ -214,3 +216,20 @@ def test_markdown_keeps_general_birding_knowledge_apart_from_the_counts() -> Non
     assert "**General birding knowledge**, not from this circle's counts:" in weather
     assert "- Snow on the ground covers seeds" in weather
     assert "- Expected species total 2, against the record of 2 in 2024" in markdown
+
+
+def test_output_credits_audubon_instead_of_the_mou_for_an_audubon_circle() -> None:
+    audubon = replace(FORECAST, results_source=ResultsSource.AUDUBON)
+
+    markdown = to_markdown(audubon)
+    attribution = _document(audubon)["attribution"]
+
+    assert "MOU" not in markdown
+    assert attribution[0] == (
+        "Bird data: Audubon Christmas Bird Count results (https://www.christmasbirdcount.org)."
+        " CBC data assets are provided by the National Audubon Society and through the"
+        " generous efforts of Birds Canada and countless volunteers across the Western"
+        " Hemisphere."
+    )
+    assert f"{attribution[0]}  " in markdown
+    assert "National Weather Service" in markdown
