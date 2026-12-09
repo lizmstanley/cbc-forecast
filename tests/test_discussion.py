@@ -1,0 +1,260 @@
+import pytest
+
+from cbc_forecast.forecast.choose import ChanceSource
+from cbc_forecast.forecast.discussion import (
+    CONDITIONS,
+    PastTotal,
+    Third,
+    discuss_weather,
+    freeze_finding,
+    note,
+    rank,
+    third,
+)
+from cbc_forecast.forecast.ebird import RecentSightings
+from cbc_forecast.forecast.species import SpeciesForecast
+from cbc_forecast.model.data import CountYear, Inputs
+
+CONDITION = {c.name: c for c in CONDITIONS}
+GROUPS = {
+    "Mallard": "waterfowl",
+    "Canvasback": "waterfowl",
+    "Ring-billed Gull": "gulls",
+    "Snowy Owl": "owls",
+}
+
+
+def _inputs(
+    year: int = 2026,
+    *,
+    low: float = 20,
+    precip: float = 0,
+    snow: float = 2,
+    freezing: float = 100,
+) -> Inputs:
+    return Inputs(low, low + 10, 10, precip, snow, freezing, 50, year)
+
+
+def _count(year: int, found: frozenset[str] = frozenset(), **weather: float) -> CountYear:
+    return CountYear(year, found, _inputs(year, **weather))
+
+
+def _species(
+    name: str, chance: float, source: ChanceSource, without: float | None = None
+) -> SpeciesForecast:
+    return SpeciesForecast(name, chance, source, chance if without is None else without)
+
+
+def test_a_zero_value_counts_the_past_counts_that_also_had_none() -> None:
+    past = [_inputs(2000 + i, snow=s) for i, s in enumerate((0, 0, 3, 5))]
+
+    ranked = rank(CONDITION["snow_depth_in"], _inputs(snow=0), past)
+
+    assert (ranked.below, ranked.same, ranked.above) == (0, 2, 2)
+    assert ranked.text == "No snow on the ground, as in 2 of 4 past counts."
+
+
+def test_a_zero_value_no_past_count_had_says_so() -> None:
+    past = [_inputs(2000 + i, freezing=f) for i, f in enumerate((40, 90))]
+
+    ranked = rank(CONDITION["freezing_degree_days"], _inputs(freezing=0), past)
+
+    assert (
+        ranked.text == "No freezing degree-days in the 14 days before, unlike any of 2 past counts."
+    )
+
+
+def test_values_tie_as_the_json_rounds_them() -> None:
+    past = [_inputs(2000, precip=0), _inputs(2001, precip=0.3)]
+
+    ranked = rank(CONDITION["precip_in"], _inputs(precip=0.004), past)
+
+    assert (ranked.value, ranked.same) == (0, 1)
+    assert ranked.text == "No precipitation forecast, as in 1 of 2 past counts."
+
+
+def test_a_value_past_every_count_is_the_most_extreme_of_any() -> None:
+    past = [_inputs(2000 + i, low=v) for i, v in enumerate((10, 15, 5))]
+
+    ranked = rank(CONDITION["low_f"], _inputs(low=25), past)
+
+    assert ranked.as_extreme_since is None
+    assert ranked.third is Third.HIGH
+    assert (
+        ranked.text == "Low 25 °F: milder than 3 of 3 past counts, the mildest of any past count."
+    )
+
+
+@pytest.mark.parametrize(
+    ("mild_year", "text"),
+    [
+        (2010, "Low 25 °F: milder than 7 of 8 past counts, the mildest since 2010."),
+        (2014, "Low 25 °F: milder than 7 of 8 past counts."),
+    ],
+    ids=["seven counts since", "three counts since"],
+)
+def test_the_since_year_shows_only_when_five_counts_came_after(mild_year: int, text: str) -> None:
+    past = [_inputs(y, low=30 if y == mild_year else 10) for y in range(2010, 2018)]
+
+    ranked = rank(CONDITION["low_f"], _inputs(low=25), past)
+
+    assert ranked.as_extreme_since == mild_year
+    assert ranked.text == text
+
+
+def test_a_low_value_counts_the_past_counts_above_it() -> None:
+    past = [_inputs(2000 + i, freezing=v) for i, v in enumerate((50, 150, 200, 250))]
+
+    ranked = rank(CONDITION["freezing_degree_days"], _inputs(freezing=100), past)
+
+    assert ranked.as_extreme_since == 2000
+    assert ranked.text.startswith("Freezing degree-days 100 over the 14 days before: milder than 3")
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(1, Third.LOW), (3, Third.MIDDLE), (5, Third.HIGH), (2, Third.MIDDLE)],
+)
+def test_thirds_go_by_mid_rank(value: float, expected: Third) -> None:
+    # 2 sits at 1/3 by mid-rank: one below and two ties, (1 + 2 / 2) / 6.
+    assert third(value, [1, 2, 2, 3, 4, 5]) is expected
+
+
+def test_general_context_follows_snow_cover_and_the_outer_thirds() -> None:
+    past = [_count(2000 + i, low=10 + i, freezing=100 + 50 * i) for i in range(6)]
+    species = [_species("Mallard", 0.5, ChanceSource.WITHOUT_WEATHER)]
+
+    mild = discuss_weather(_inputs(low=9, snow=0, freezing=0), past, species, GROUPS)
+    cold = discuss_weather(_inputs(low=13, snow=1, freezing=500), past, species, GROUPS)
+
+    assert [(c.input, c.direction) for c in mild.general_context] == [
+        ("snow_depth_in", "none"),
+        ("freezing_degree_days", "low"),
+        ("low_f", "low"),
+    ]
+    assert [(c.input, c.direction) for c in cold.general_context] == [
+        ("snow_depth_in", "cover"),
+        ("freezing_degree_days", "high"),
+    ]
+
+
+def test_the_freeze_finding_needs_a_waterfowl_or_gull_species_on_the_weather_model() -> None:
+    past = [_count(2000 + i, freezing=100 * i) for i in range(6)]
+    species = [
+        _species("Mallard", 0.5, ChanceSource.WITHOUT_WEATHER),
+        _species("Snowy Owl", 0.5, ChanceSource.WEATHER),
+    ]
+
+    assert freeze_finding(0, past, species, GROUPS) is None
+
+
+def test_the_freeze_finding_compares_waterfowl_and_gulls_found_in_like_counts() -> None:
+    water = frozenset({"Mallard", "Ring-billed Gull"})
+    past = [
+        # Canvasback is waterfowl but not fitted, so it is not counted.
+        _count(2000, water | {"Snowy Owl", "Canvasback"}, freezing=10),
+        _count(2001, water, freezing=20),
+        _count(2002, frozenset({"Mallard"}), freezing=200),
+        _count(2003, frozenset(), freezing=300),
+        _count(2004, frozenset({"Mallard"}), freezing=400),
+        _count(2005, frozenset(), freezing=500),
+    ]
+    species = [
+        _species("Mallard", 0.9, ChanceSource.WITHOUT_WEATHER),
+        _species("Ring-billed Gull", 0.6, ChanceSource.WEATHER, 0.4),
+        _species("Snowy Owl", 0.3, ChanceSource.WEATHER, 0.2),
+    ]
+
+    finding = freeze_finding(0, past, species, GROUPS)
+
+    assert finding is not None
+    assert (finding.similar_counts, finding.similar_low, finding.similar_high) == (2, 10, 20)
+    assert (finding.found_similar, finding.other_counts, finding.found_other) == (2, 4, 0.5)
+    assert (finding.species_fitted, finding.species_using_weather) == (2, 1)
+    assert finding.text == (
+        "In the 2 past counts with freezing degree-days like this year's (10 to 20), counters"
+        " found 2.0 of the 2 waterfowl and gull species the model fits on average, against"
+        " 0.5 in the other 4. Counts also changed over the decades, so this is not the"
+        " weather's effect alone. On held-out years, the weather model predicted 1 of the 2"
+        " better than the version without weather, so their chances here use this year's"
+        " weather."
+    )
+
+
+def test_worth_noting_lists_unlikely_species_seen_and_species_new_to_the_count() -> None:
+    species = [
+        _species("Mallard", 0.9, ChanceSource.FOUND_RATE),
+        _species("Snowy Owl", 0.2, ChanceSource.WITHOUT_WEATHER),
+        _species("Smew", 0.01, ChanceSource.FOUND_RATE),
+        _species("Gadwall", 0.1, ChanceSource.WITHOUT_WEATHER),
+    ]
+    sightings = RecentSightings(
+        frozenset({"Mallard", "Snowy Owl", "Smew"}),
+        (
+            "Ross's Goose",
+            "Smew",
+            "gull sp.",
+            "Cackling/Canada Goose",
+            "Mallard x American Black Duck (hybrid)",
+            "Mallard (Domestic type)",
+        ),
+    )
+
+    noted = note(species, sightings, {2000: frozenset({"Mallard", "Smew"})}, 3.2)
+
+    assert [s.species for s in noted.seen_but_unlikely or ()] == ["Snowy Owl", "Smew"]
+    assert noted.not_on_past_counts == ("Ross's Goose",)
+    assert noted.items[:2] == (
+        "Seen in the circle in the last 7 days but a long shot or unlikely on count day:"
+        " Snowy Owl (20%), Smew (1%).",
+        "Seen in the circle in the last 7 days under a name not found on any past count day:"
+        " Ross's Goose.",
+    )
+
+
+def test_without_ebird_worth_noting_leaves_the_sightings_out() -> None:
+    noted = note([_species("Mallard", 0.9, ChanceSource.FOUND_RATE)], None, {2000: frozenset()}, 1)
+
+    assert (noted.seen_but_unlikely, noted.not_on_past_counts) == (None, None)
+    assert noted.items == (
+        "Expected species total 1, against the record of 0 in 2000 and 0 on the last count,"
+        " in 2000.",
+    )
+
+
+def test_weather_moved_keeps_the_five_largest_weather_model_changes_of_5_points_or_more() -> None:
+    species = [
+        _species("A", 0.50, ChanceSource.WEATHER, 0.10),
+        _species("B", 0.50, ChanceSource.WEATHER, 0.80),
+        _species("C", 0.50, ChanceSource.WEATHER, 0.45),
+        _species("D", 0.50, ChanceSource.WEATHER, 0.46),
+        _species("E", 0.50, ChanceSource.WEATHER, 0.60),
+        _species("F", 0.50, ChanceSource.WEATHER, 0.65),
+        _species("G", 0.50, ChanceSource.WEATHER, 0.30),
+        _species("H", 0.50, ChanceSource.WITHOUT_WEATHER, 0.50),
+    ]
+
+    noted = note(species, None, {2000: frozenset()}, 4)
+
+    assert [s.species for s in noted.weather_moved] == ["A", "B", "G", "F", "E"]
+    assert noted.items[0].startswith(
+        "Chances that differ most between the weather model and the version without it:"
+        " A 50% (10% without weather), B 50%"
+    )
+
+
+def test_the_record_is_the_first_count_to_reach_it_and_last_count_the_latest() -> None:
+    past = {
+        2003: frozenset({"A"}),
+        2001: frozenset({"A", "B", "C"}),
+        2000: frozenset({"A", "B"}),
+        2002: frozenset({"A", "C", "D"}),
+    }
+
+    noted = note([], None, past, 2.6)
+
+    assert (noted.record, noted.last_count) == (PastTotal(2001, 3), PastTotal(2003, 1))
+    assert noted.items == (
+        "Expected species total 3, against the record of 3 in 2001 and 1 on the last count,"
+        " in 2003.",
+    )

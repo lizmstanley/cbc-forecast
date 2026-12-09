@@ -149,18 +149,23 @@ class FreezeByDnrIce:
 
 def load_counts(conn: psycopg.Connection, circle_id: int) -> tuple[CountYear, ...]:
     """Counts with a date and participants, in year order, with the species found on count day."""
-    params = {"circle_id": circle_id}
-    found: defaultdict[int, set[str]] = defaultdict(set)
-    for year, species in conn.execute(FOUND_SPECIES, params):
-        found[year].add(species)
+    found = load_found_species(conn, circle_id)
     counts = []
     for year, low, high, wind, precip, snow, freeze, participants in conn.execute(
-        COUNT_INPUTS, params
+        COUNT_INPUTS, {"circle_id": circle_id}
     ):
         weather = (low, high, wind, precip, snow, freeze)
         inputs = None if None in weather else Inputs(*weather, participants, year)
-        counts.append(CountYear(year, frozenset(found[year]), inputs))
+        counts.append(CountYear(year, found.get(year, frozenset()), inputs))
     return tuple(counts)
+
+
+def load_found_species(conn: psycopg.Connection, circle_id: int) -> dict[int, frozenset[str]]:
+    """Species found on count day by count year, for every count, dated or not."""
+    found: defaultdict[int, set[str]] = defaultdict(set)
+    for year, species in conn.execute(FOUND_SPECIES, {"circle_id": circle_id}):
+        found[year].add(species)
+    return {year: frozenset(names) for year, names in found.items()}
 
 
 def load_freeze_by_lake_ice(conn: psycopg.Connection, circle_id: int) -> list[FreezeByIce]:

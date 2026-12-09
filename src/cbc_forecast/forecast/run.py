@@ -16,7 +16,8 @@ from cbc_forecast.forecast.data import (
 from cbc_forecast.forecast.ebird import fetch_recent
 from cbc_forecast.forecast.nws import fetch_hourly_forecast, local_day
 from cbc_forecast.forecast.report import Forecast
-from cbc_forecast.model.data import load_counts
+from cbc_forecast.model.data import load_counts, load_found_species
+from cbc_forecast.model.report import load_species_groups
 
 logger = logging.getLogger(__name__)
 
@@ -76,5 +77,15 @@ def run_forecast(
     counts = load_counts(conn, circle_id)
     logger.info("fitting and validating both model versions; this takes a few minutes")
     return build_forecast(
-        fit_models(counts), circle.name, count_date, now, weather, observed, turnout, sightings
+        fit_models(counts),
+        counts,
+        load_found_species(conn, circle_id),
+        load_species_groups(),
+        circle.name,
+        count_date,
+        now,
+        weather,
+        observed,
+        turnout,
+        sightings,
     )
