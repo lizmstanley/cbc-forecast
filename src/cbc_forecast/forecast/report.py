@@ -11,6 +11,9 @@ from cbc_forecast.forecast.count_day import CountDayWeather
 from cbc_forecast.forecast.discussion import WeatherDiscussion, WorthNoting
 from cbc_forecast.forecast.ebird import CREDIT as EBIRD_CREDIT
 from cbc_forecast.forecast.ebird import RecentSightings
+from cbc_forecast.forecast.outlook import CREDIT as OUTLOOK_CREDIT
+from cbc_forecast.forecast.outlook import SOURCE as OUTLOOK_SOURCE
+from cbc_forecast.forecast.outlook import IrruptionOutlook
 from cbc_forecast.forecast.species import Band, SpeciesForecast
 
 BIRD_DATA_CREDITS = {
@@ -44,7 +47,8 @@ BAND_HEADINGS = {
 class Forecast:
     """A count's forecast, everything the JSON and markdown files say.
 
-    `sightings` is None when no eBird key was set.
+    `sightings` is None when no eBird key was set; `outlook` is None when the season has no
+    irruption outlook.
     """
 
     circle_name: str
@@ -63,6 +67,7 @@ class Forecast:
     history_average: float
     sightings: RecentSightings | None
     discussion: WeatherDiscussion
+    outlook: IrruptionOutlook | None
     worth_noting: WorthNoting
 
     @property
@@ -76,7 +81,9 @@ class Forecast:
     @property
     def attribution(self) -> tuple[str, ...]:
         credits = (BIRD_DATA_CREDITS[self.results_source], *WEATHER_CREDITS)
-        return credits if self.sightings is None else (*credits, EBIRD_CREDIT)
+        ebird = () if self.sightings is None else (EBIRD_CREDIT,)
+        outlook = () if self.outlook is None else (OUTLOOK_CREDIT,)
+        return (*credits, *ebird, *outlook)
 
 
 def write_forecast(out: Path, forecast: Forecast) -> tuple[Path, Path]:
@@ -104,6 +111,7 @@ def to_json(forecast: Forecast) -> dict[str, object]:
         "species": [_species_json(s, sightings) for s in forecast.species],
         "total": _total_json(forecast),
         "weather_discussion": _discussion_json(forecast.discussion),
+        "irruption_outlook": None if forecast.outlook is None else _outlook_json(forecast.outlook),
         "worth_noting": _worth_noting_json(forecast.worth_noting),
         "ebird": None if sightings is None else {"unmatched_names": list(sightings.unmatched)},
         "attribution": list(forecast.attribution),
@@ -126,6 +134,7 @@ def to_markdown(forecast: Forecast) -> str:
         "",
         *_discussion_markdown(forecast.discussion),
         "",
+        *_outlook_markdown(forecast.outlook),
         "## Worth noting",
         "",
         *(f"- {item}" for item in forecast.worth_noting.items),
@@ -208,8 +217,18 @@ def _discussion_json(discussion: WeatherDiscussion) -> dict[str, object]:
     }
 
 
+def _outlook_json(outlook: IrruptionOutlook) -> dict[str, object]:
+    return {
+        "source": OUTLOOK_SOURCE,
+        "links": [asdict(link) for link in outlook.links],
+        "summary": outlook.summary,
+        "species": dict(outlook.directions),
+    }
+
+
 def _worth_noting_json(worth_noting: WorthNoting) -> dict[str, object]:
     seen = worth_noting.seen_but_unlikely
+    marks = worth_noting.outlook_marks
     return {
         "items": list(worth_noting.items),
         "seen_but_unlikely": None
@@ -225,6 +244,16 @@ def _worth_noting_json(worth_noting: WorthNoting) -> dict[str, object]:
                 "chance_without_weather": round(s.chance_without_weather, 3),
             }
             for s in worth_noting.weather_moved
+        ],
+        "irruption_outlook": None
+        if marks is None
+        else [
+            {
+                "species": m.species.species,
+                "chance": round(m.species.chance, 3),
+                "direction": m.direction,
+            }
+            for m in marks
         ],
         "total": {
             "expected": round(worth_noting.expected_total, 1),
@@ -246,6 +275,20 @@ def _discussion_markdown(discussion: WeatherDiscussion) -> list[str]:
             *(f"- {c.text}" for c in discussion.general_context),
         ]
     return lines
+
+
+def _outlook_markdown(outlook: IrruptionOutlook | None) -> list[str]:
+    if outlook is None:
+        return []
+    links = " and ".join(f"[{link.title}]({link.url})" for link in outlook.links)
+    return [
+        "## Irruption outlook",
+        "",
+        outlook.summary,
+        "",
+        f"Our summary of the {OUTLOOK_SOURCE}'s {links}.",
+        "",
+    ]
 
 
 def _total_markdown(forecast: Forecast) -> list[str]:
