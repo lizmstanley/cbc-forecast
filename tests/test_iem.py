@@ -3,6 +3,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from conftest import CENTRAL
 
 from cbc_forecast.airport_weather.iem import (
     DailyObservation,
@@ -17,7 +18,7 @@ from cbc_forecast.airport_weather.iem import (
 from cbc_forecast.airport_weather.load import is_settled
 
 FIXTURES = Path(__file__).parent / "fixtures" / "iem"
-WINDOW = Window(date(2024, 12, 14))
+WINDOW = Window(date(2024, 12, 14), CENTRAL)
 
 
 def _fixture(name: str) -> bytes:
@@ -40,7 +41,7 @@ def test_hourly_url_asks_one_station_for_routine_reports_across_the_window() -> 
 
 
 def test_daily_url_asks_for_each_station_across_the_window_days_inclusive() -> None:
-    query = parse_qs(urlsplit(daily_url(("MNTDLH", "MN3303"), WINDOW)).query)
+    query = parse_qs(urlsplit(daily_url(("MNTDLH", "MN3303"), "MNCLIMATE", WINDOW)).query)
 
     assert query["stations"] == ["MNTDLH", "MN3303"]
     assert [query[k][0] for k in ("year1", "month1", "day1")] == ["2024", "11", "30"]

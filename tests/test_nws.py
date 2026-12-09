@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
+from conftest import CENTRAL
 
 from cbc_forecast.forecast.nws import (
     NwsFormatError,
@@ -84,8 +85,8 @@ def test_an_amount_spanning_local_midnight_splits_between_the_two_days() -> None
 
     precip = parse_grid_data(body, GRID_URL).precip_in
 
-    assert sum(hours_on(precip, date(2026, 12, 18))) == pytest.approx(2.0)
-    assert sum(hours_on(precip, date(2026, 12, 19))) == pytest.approx(2.0)
+    assert sum(hours_on(precip, date(2026, 12, 18), CENTRAL)) == pytest.approx(2.0)
+    assert sum(hours_on(precip, date(2026, 12, 19), CENTRAL)) == pytest.approx(2.0)
 
 
 def test_a_layer_in_another_unit_stops_the_parse() -> None:

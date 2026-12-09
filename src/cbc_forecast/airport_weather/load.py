@@ -5,8 +5,6 @@ from datetime import date, datetime, timedelta
 import psycopg
 
 from cbc_forecast.airport_weather.iem import (
-    DAILY_STATION,
-    HOURLY_STATIONS,
     DailyObservation,
     HourlyObservation,
     Window,
@@ -15,6 +13,7 @@ from cbc_forecast.airport_weather.iem import (
     parse_daily,
     parse_hourly,
 )
+from cbc_forecast.circle import AirportStations
 
 # IEM's daily climate record fills in a day or two after the day ends.
 SETTLED_AFTER = timedelta(days=3)
@@ -32,43 +31,48 @@ def is_settled(window: Window, now: datetime) -> bool:
     return now >= window.ends_at + SETTLED_AFTER
 
 
-def fetch_window(get_bytes: Callable[[str], bytes], window: Window) -> WindowWeather:
+def fetch_window(
+    get_bytes: Callable[[str], bytes], stations: AirportStations, window: Window
+) -> WindowWeather:
     """Hourly reports for each station and the daily climate record, one request each.
 
     @raises IemFormatError: a download does not parse.
     """
     hourly = tuple(
         observation
-        for station in HOURLY_STATIONS
+        for station in stations.hourly
         for observation in _hourly(get_bytes, station, window)
     )
-    stations = (DAILY_STATION,)
-    url = daily_url(stations, window)
-    return WindowWeather(window, hourly, parse_daily(get_bytes(url), url, stations, window))
+    daily = (stations.daily,)
+    url = daily_url(daily, stations.daily_network, window)
+    return WindowWeather(window, hourly, parse_daily(get_bytes(url), url, daily, window))
 
 
-def count_dates(conn: psycopg.Connection) -> list[date]:
+def count_dates(conn: psycopg.Connection, circle_id: int) -> list[date]:
     rows = conn.execute(
         "SELECT DISTINCT count_date FROM public.cbc_count"
-        " WHERE count_date IS NOT NULL ORDER BY count_date"
+        " WHERE circle_id = %s AND count_date IS NOT NULL ORDER BY count_date",
+        (circle_id,),
     ).fetchall()
     return [row[0] for row in rows]
 
 
-def store_windows(conn: psycopg.Connection, windows: Sequence[WindowWeather]) -> None:
-    """Replaces everything stored inside each window with these readings, in one transaction."""
+def store_windows(
+    conn: psycopg.Connection, stations: AirportStations, windows: Sequence[WindowWeather]
+) -> None:
+    """Replaces the stations' readings inside each window with these, in one transaction."""
     with conn.transaction(), conn.cursor() as cur:
         for weather in windows:
             window = weather.window
             cur.execute(
                 "DELETE FROM public.weather_hourly WHERE station = ANY(%s)"
                 " AND observed_at >= %s AND observed_at < %s",
-                (list(HOURLY_STATIONS), window.starts_at, window.ends_at),
+                (list(stations.hourly), window.starts_at, window.ends_at),
             )
             cur.execute(
                 "DELETE FROM public.weather_daily WHERE station = %s"
                 " AND observed_on BETWEEN %s AND %s",
-                (DAILY_STATION, window.first_day, window.target),
+                (stations.daily, window.first_day, window.target),
             )
             cur.executemany(
                 "INSERT INTO public.weather_hourly"

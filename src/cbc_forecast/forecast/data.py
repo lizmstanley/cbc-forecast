@@ -5,23 +5,25 @@ from statistics import fmean
 
 import psycopg
 
-from cbc_forecast.airport_weather.iem import DAILY_STATION, Window
+from cbc_forecast.airport_weather.iem import Window
 from cbc_forecast.cbc_results.load import ResultsSource
+from cbc_forecast.circle import AirportStations
 from cbc_forecast.forecast.count_day import Observed
 from cbc_forecast.forecast.ebird import Sighting
 from cbc_forecast.forecast.nws import local_midnight
 
 PARTICIPANT_COUNTS = 5
 
-# MSP first, so an hour FCM also reported keeps MSP's reading, as the model's inputs do.
+# Stations in the circle's order, so an hour two stations reported keeps the first one's
+# reading, as the model's inputs do.
 OBSERVED_HOURS = """
 SELECT DISTINCT ON (hour) date_trunc('hour', observed_at) AS hour, temperature_f
 FROM public.weather_hourly
-WHERE station IN ('MSP', 'FCM')
+WHERE station = ANY(%(stations)s::text[])
     AND temperature_f IS NOT NULL
     AND observed_at >= %(starts_at)s
     AND observed_at < %(ends_at)s
-ORDER BY hour, station = 'MSP' DESC, observed_at DESC
+ORDER BY hour, array_position(%(stations)s::text[], station), observed_at DESC
 """
 
 LATEST_SNOW_DEPTH = """
@@ -60,8 +62,9 @@ class CenterNotLoadedError(LookupError):
 
 
 class NoSnowDepthError(LookupError):
-    def __init__(self, today: date) -> None:
-        super().__init__(f"forecast: no {DAILY_STATION} snow depth on or before {today}")
+    def __init__(self, station: str, today: date) -> None:
+        super().__init__(f"forecast: no {station} snow depth on or before {today}")
+        self.station = station
         self.today = today
 
 
@@ -97,19 +100,25 @@ def load_circle(conn: psycopg.Connection, circle_id: int) -> Circle:
     return Circle(circle_id, name, lat, lon, ResultsSource(source))
 
 
-def load_observed(conn: psycopg.Connection, count_date: date, today: date) -> Observed:
+def load_observed(
+    conn: psycopg.Connection, stations: AirportStations, window: Window, today: date
+) -> Observed:
     """Hourly readings over the 14 days before the count, and the latest snow depth.
 
     @raises NoSnowDepthError: the daily record has no snow depth on or before today.
     """
     hours = conn.execute(
         OBSERVED_HOURS,
-        {"starts_at": Window(count_date).starts_at, "ends_at": local_midnight(count_date)},
+        {
+            "stations": list(stations.hourly),
+            "starts_at": window.starts_at,
+            "ends_at": local_midnight(window.target, window.zone),
+        },
     )
     temperatures = {hour: temperature for hour, temperature in hours}
-    snow = conn.execute(LATEST_SNOW_DEPTH, {"station": DAILY_STATION, "today": today}).fetchone()
+    snow = conn.execute(LATEST_SNOW_DEPTH, {"station": stations.daily, "today": today}).fetchone()
     if snow is None:
-        raise NoSnowDepthError(today)
+        raise NoSnowDepthError(stations.daily, today)
     return Observed(temperatures, snow_depth_in=snow[1], snow_depth_on=snow[0])
 
 

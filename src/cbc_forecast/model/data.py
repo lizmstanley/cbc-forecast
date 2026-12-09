@@ -6,26 +6,37 @@ from statistics import fmean
 import psycopg
 from sklearn.metrics import roc_auc_score
 
-# MSP is the long-running station near the circle; FCM fills a value only where MSP has none.
-COUNT_INPUTS = """
-WITH weather AS (
+from cbc_forecast.circle import CircleSettings
+
+# One row per count: each measure from the circle's first hourly station that has it. Snow
+# depth and precipitation come from the daily record, the same for every station.
+AIRPORT_WEATHER = """
+WITH station_weather AS (
+    SELECT c.count_number, array_position(%(stations)s::text[], w.station) AS preference, w.*
+    FROM public.cbc_count AS c
+    CROSS JOIN LATERAL public.airport_weather_on(
+        c.count_date, %(daily_station)s, %(time_zone)s) AS w
+    WHERE c.circle_id = %(circle_id)s AND w.station = ANY(%(stations)s::text[])
+),
+weather AS (
     SELECT
         count_number,
-        coalesce(max(low_f) FILTER (WHERE station = 'MSP'),
-                 max(low_f) FILTER (WHERE station = 'FCM')) AS low_f,
-        coalesce(max(high_f) FILTER (WHERE station = 'MSP'),
-                 max(high_f) FILTER (WHERE station = 'FCM')) AS high_f,
-        coalesce(max(mean_wind_mph) FILTER (WHERE station = 'MSP'),
-                 max(mean_wind_mph) FILTER (WHERE station = 'FCM')) AS mean_wind_mph,
+        (array_agg(low_f ORDER BY preference) FILTER (WHERE low_f IS NOT NULL))[1] AS low_f,
+        (array_agg(high_f ORDER BY preference) FILTER (WHERE high_f IS NOT NULL))[1] AS high_f,
+        (array_agg(mean_wind_mph ORDER BY preference)
+            FILTER (WHERE mean_wind_mph IS NOT NULL))[1] AS mean_wind_mph,
         max(precip_in) AS precip_in,
         max(snow_depth_in) AS snow_depth_in,
-        coalesce(max(freezing_degree_days) FILTER (WHERE station = 'MSP'),
-                 max(freezing_degree_days) FILTER (WHERE station = 'FCM'))
-            AS freezing_degree_days
-    FROM public.cbc_count_airport_weather
-    WHERE circle_id = %(circle_id)s AND station IN ('MSP', 'FCM')
+        (array_agg(freezing_degree_days ORDER BY preference)
+            FILTER (WHERE freezing_degree_days IS NOT NULL))[1] AS freezing_degree_days
+    FROM station_weather
     GROUP BY count_number
 )
+"""
+
+COUNT_INPUTS = (
+    AIRPORT_WEATHER
+    + """
 SELECT
     c.count_year,
     w.low_f,
@@ -40,6 +51,7 @@ LEFT JOIN weather AS w ON w.count_number = c.count_number
 WHERE c.circle_id = %(circle_id)s AND c.count_date IS NOT NULL AND c.participants IS NOT NULL
 ORDER BY c.count_year
 """
+)
 
 # An entry like "gull sp." is a bird not identified to species, so it adds no species.
 FOUND_SPECIES = """
@@ -51,42 +63,29 @@ WHERE c.circle_id = %(circle_id)s AND s.number_seen > 0 AND s.species NOT LIKE '
 ORDER BY c.count_year, s.species
 """
 
-FREEZING = """
-WITH freezing AS (
-    SELECT
-        count_number,
-        coalesce(max(freezing_degree_days) FILTER (WHERE station = 'MSP'),
-                 max(freezing_degree_days) FILTER (WHERE station = 'FCM'))
-            AS freezing_degree_days
-    FROM public.cbc_count_airport_weather
-    WHERE circle_id = %(circle_id)s AND station IN ('MSP', 'FCM')
-    GROUP BY count_number
-)
-"""
-
 FREEZE_BY_LAKE_ICE = (
-    FREEZING
+    AIRPORT_WEATHER
     + """
-SELECT cw.lake_ice::text, count(*), avg(f.freezing_degree_days)
+SELECT cw.lake_ice::text, count(*), avg(w.freezing_degree_days)
 FROM public.cbc_count_weather AS cw
-JOIN freezing AS f ON f.count_number = cw.count_number
+JOIN weather AS w ON w.count_number = cw.count_number
 WHERE cw.circle_id = %(circle_id)s
     AND cw.lake_ice IS NOT NULL
-    AND f.freezing_degree_days IS NOT NULL
+    AND w.freezing_degree_days IS NOT NULL
 GROUP BY cw.lake_ice
 ORDER BY cw.lake_ice
 """
 )
 
 FREEZE_BY_DNR_LAKE_ICE = (
-    FREEZING
+    AIRPORT_WEATHER
     + """
-SELECT li.name, li.frozen, f.freezing_degree_days
+SELECT li.name, li.frozen, w.freezing_degree_days
 FROM public.cbc_count_lake_ice AS li
-JOIN freezing AS f ON f.count_number = li.count_number
+JOIN weather AS w ON w.count_number = li.count_number
 WHERE li.circle_id = %(circle_id)s
     AND li.frozen IS NOT NULL
-    AND f.freezing_degree_days IS NOT NULL
+    AND w.freezing_degree_days IS NOT NULL
 ORDER BY li.name, li.count_number
 """
 )
@@ -147,12 +146,14 @@ class FreezeByDnrIce:
     chance_frozen_had_more_freezing: float | None
 
 
-def load_counts(conn: psycopg.Connection, circle_id: int) -> tuple[CountYear, ...]:
+def load_counts(
+    conn: psycopg.Connection, circle_id: int, circle: CircleSettings
+) -> tuple[CountYear, ...]:
     """Counts with a date and participants, in year order, with the species found on count day."""
     found = load_found_species(conn, circle_id)
     counts = []
     for year, low, high, wind, precip, snow, freeze, participants in conn.execute(
-        COUNT_INPUTS, {"circle_id": circle_id}
+        COUNT_INPUTS, _query_params(circle_id, circle)
     ):
         weather = (low, high, wind, precip, snow, freeze)
         inputs = None if None in weather else Inputs(*weather, participants, year)
@@ -168,16 +169,22 @@ def load_found_species(conn: psycopg.Connection, circle_id: int) -> dict[int, fr
     return {year: frozenset(names) for year, names in found.items()}
 
 
-def load_freeze_by_lake_ice(conn: psycopg.Connection, circle_id: int) -> list[FreezeByIce]:
+def load_freeze_by_lake_ice(
+    conn: psycopg.Connection, circle_id: int, circle: CircleSettings
+) -> list[FreezeByIce]:
     """Mean freezing degree-days for each lake ice level counters recorded, open to frozen."""
-    rows = conn.execute(FREEZE_BY_LAKE_ICE, {"circle_id": circle_id})
+    rows = conn.execute(FREEZE_BY_LAKE_ICE, _query_params(circle_id, circle))
     return [FreezeByIce(ice, n, float(mean)) for ice, n, mean in rows]
 
 
-def load_freeze_by_dnr_lake_ice(conn: psycopg.Connection, circle_id: int) -> list[FreezeByDnrIce]:
+def load_freeze_by_dnr_lake_ice(
+    conn: psycopg.Connection, circle_id: int, circle: CircleSettings
+) -> list[FreezeByDnrIce]:
     """Per tracked lake, then all lakes pooled, over counts where DNR says frozen or open."""
     by_lake: defaultdict[str, list[tuple[bool, float]]] = defaultdict(list)
-    for lake, frozen, freezing in conn.execute(FREEZE_BY_DNR_LAKE_ICE, {"circle_id": circle_id}):
+    for lake, frozen, freezing in conn.execute(
+        FREEZE_BY_DNR_LAKE_ICE, _query_params(circle_id, circle)
+    ):
         by_lake[lake].append((frozen, freezing))
     pooled = [pair for pairs in by_lake.values() for pair in pairs]
     return [freeze_by_dnr_ice(lake, pairs) for lake, pairs in by_lake.items()] + (
@@ -201,3 +208,12 @@ def freeze_by_dnr_ice(lake: str, pairs: Sequence[tuple[bool, float]]) -> FreezeB
         fmean(open_) if open_ else None,
         None if separation is None else float(separation),
     )
+
+
+def _query_params(circle_id: int, circle: CircleSettings) -> dict[str, object]:
+    return {
+        "circle_id": circle_id,
+        "stations": list(circle.airport.hourly),
+        "daily_station": circle.airport.daily,
+        "time_zone": circle.time_zone.key,
+    }

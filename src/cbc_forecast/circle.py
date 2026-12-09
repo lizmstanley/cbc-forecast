@@ -1,0 +1,256 @@
+import re
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from cbc_forecast.lake_ice.dnr import LAKE_ID
+from cbc_forecast.lake_ice.load import TrackedLake
+from cbc_forecast.land_cover.load import LatLon
+
+CIRCLES_DIR = Path("circles")
+DEFAULT_CIRCLE = "bloomington"
+CIRCLE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+RESULTS_SOURCES = ("mou", "audubon")
+LAKE_ICE_SOURCES = ("mn_dnr",)
+# The same shapes the weather tables accept, so a typo stops here instead of at insert.
+HOURLY_STATION = re.compile(r"[A-Z0-9]{3,4}")
+DAILY_STATION = re.compile(r"[A-Z0-9]{3,6}")
+DAILY_NETWORK = re.compile(r"[A-Z0-9_]+")
+AUDUBON_CODE = re.compile(r"[A-Z0-9]{2,6}")
+NON_EMPTY = re.compile(r".+")
+
+
+class CircleSettingsError(ValueError):
+    """A circle's settings file is missing, unreadable, or has a missing or invalid field."""
+
+    def __init__(self, path: Path, detail: str) -> None:
+        super().__init__(f"circle settings {path}: {detail}")
+        self.path = path
+        self.detail = detail
+
+
+class CircleNameError(ValueError):
+    """A circle name that is not a plain file name, so it could reach outside the folder."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"circle name must be lowercase letters, digits, - and _, got {name!r}")
+        self.name = name
+
+
+@dataclass(frozen=True)
+class MouResults:
+    """The MOU's published results; `circle_id` is the cid in the circle's MOU page URL."""
+
+    circle_id: int
+
+
+@dataclass(frozen=True)
+class AudubonResults:
+    """The compiler's own Audubon CBC data files.
+
+    @param code: the circle's Audubon count code; the files must be for this circle.
+    @param files: CSV reports, relative to the working directory.
+    """
+
+    code: str
+    files: tuple[Path, ...]
+
+
+@dataclass(frozen=True)
+class AirportStations:
+    """IEM stations for a circle's airport weather.
+
+    @param hourly: ASOS stations, most preferred first; a later station fills only a value the
+        ones before it lack.
+    @param daily: the daily climate record for snow depth and precipitation.
+    @param daily_network: the IEM network the daily record belongs to.
+    """
+
+    hourly: tuple[str, ...]
+    daily: str
+    daily_network: str
+
+
+@dataclass(frozen=True)
+class NorthSnowStations:
+    """IEM daily climate records for snow depth north of a circle.
+
+    @param daily_network: the IEM network every one of the records belongs to.
+    """
+
+    daily: tuple[str, ...]
+    daily_network: str
+
+
+@dataclass(frozen=True)
+class LakeIceSettings:
+    """@param source: where ice-in and ice-out dates come from; `mn_dnr` is the Minnesota DNR."""
+
+    source: str
+    lakes: tuple[TrackedLake, ...]
+
+
+@dataclass(frozen=True)
+class CircleSettings:
+    """Where each of a circle's data sources comes from.
+
+    @param time_zone: the zone a count day and its weather window are local days in.
+    @param north_snow: None when the circle has no snow depth stations up north.
+    @param lake_ice: None when the circle has no lake ice source.
+    """
+
+    results: MouResults | AudubonResults
+    center: LatLon
+    time_zone: ZoneInfo
+    airport: AirportStations
+    north_snow: NorthSnowStations | None
+    lake_ice: LakeIceSettings | None
+
+
+def circle_settings_path(name: str, circles_dir: Path = CIRCLES_DIR) -> Path:
+    """@raises CircleNameError: the name is not lowercase letters, digits, `-`, and `_`."""
+    if not CIRCLE_NAME.fullmatch(name):
+        raise CircleNameError(name)
+    return circles_dir / f"{name}.toml"
+
+
+def load_circle_settings(path: Path) -> CircleSettings:
+    """@raises CircleSettingsError: the file is missing or unreadable, or a field is invalid."""
+    try:
+        document = tomllib.loads(path.read_text(encoding="utf-8"))
+    except OSError as err:
+        raise CircleSettingsError(path, f"cannot read: {err.strerror}") from err
+    except UnicodeDecodeError as err:
+        raise CircleSettingsError(path, "not UTF-8 text") from err
+    except tomllib.TOMLDecodeError as err:
+        raise CircleSettingsError(path, f"not valid TOML: {err}") from err
+    fields = _Fields(path, document)
+    return CircleSettings(
+        results=_results(fields.section("results")),
+        center=_center(fields.section("center")),
+        time_zone=_zone(path, fields.text("time_zone")),
+        airport=_airport(fields.section("airport_weather")),
+        north_snow=_north_snow(fields.section("north_snow")) if "north_snow" in document else None,
+        lake_ice=_lake_ice(fields.section("lake_ice")) if "lake_ice" in document else None,
+    )
+
+
+class _Fields:
+    """Typed reads of one table in a settings file, naming the field on any error."""
+
+    def __init__(self, path: Path, table: Mapping[str, object], prefix: str = "") -> None:
+        self._path = path
+        self._table = table
+        self._prefix = prefix
+
+    def section(self, key: str) -> _Fields:
+        value = self._get(key)
+        if not isinstance(value, dict):
+            raise self.error(key, "must be a table")
+        return _Fields(self._path, value, f"{self._prefix}{key}.")
+
+    def integer(self, key: str) -> int:
+        value = self._get(key)
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise self.error(key, f"must be an integer, got {value!r}")
+        return value
+
+    def number(self, key: str) -> float:
+        value = self._get(key)
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise self.error(key, f"must be a number, got {value!r}")
+        return float(value)
+
+    def text(self, key: str, pattern: re.Pattern[str] | None = None) -> str:
+        value = self._get(key)
+        if not isinstance(value, str) or (pattern is not None and not pattern.fullmatch(value)):
+            raise self.error(key, f"invalid value {value!r}")
+        return value
+
+    def choice(self, key: str, allowed: tuple[str, ...]) -> str:
+        value = self.text(key)
+        if value not in allowed:
+            raise self.error(key, f"must be one of {', '.join(allowed)}, got {value!r}")
+        return value
+
+    def texts(self, key: str, pattern: re.Pattern[str]) -> tuple[str, ...]:
+        value = self._get(key)
+        if not isinstance(value, list) or not value:
+            raise self.error(key, "must be a non-empty list")
+        if not all(isinstance(item, str) and pattern.fullmatch(item) for item in value):
+            raise self.error(key, f"invalid value in {value!r}")
+        if len(set(value)) != len(value):
+            raise self.error(key, f"lists a value twice: {value!r}")
+        return tuple(value)
+
+    def tables(self, key: str) -> tuple[_Fields, ...]:
+        value = self._get(key)
+        if not isinstance(value, list) or not value:
+            raise self.error(key, "must be a non-empty list")
+        if not all(isinstance(item, dict) for item in value):
+            raise self.error(key, "must be a list of tables")
+        return tuple(
+            _Fields(self._path, item, f"{self._prefix}{key}[{i}].") for i, item in enumerate(value)
+        )
+
+    def _get(self, key: str) -> object:
+        if key not in self._table:
+            raise self.error(key, "is missing")
+        return self._table[key]
+
+    def error(self, key: str, detail: str) -> CircleSettingsError:
+        return CircleSettingsError(self._path, f"{self._prefix}{key} {detail}")
+
+
+def _results(fields: _Fields) -> MouResults | AudubonResults:
+    if fields.choice("source", RESULTS_SOURCES) == "audubon":
+        return AudubonResults(
+            code=fields.text("audubon_code", AUDUBON_CODE),
+            files=tuple(Path(name) for name in fields.texts("files", NON_EMPTY)),
+        )
+    circle_id = fields.integer("circle_id")
+    if circle_id <= 0:
+        raise fields.error("circle_id", f"must be positive, got {circle_id}")
+    return MouResults(circle_id)
+
+
+def _center(fields: _Fields) -> LatLon:
+    lat, lon = fields.number("lat"), fields.number("lon")
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise fields.error("lat", f"and lon out of range: {lat},{lon}")
+    return LatLon(lat=lat, lon=lon)
+
+
+def _zone(path: Path, key: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(key)
+    except (ZoneInfoNotFoundError, ValueError) as err:
+        raise CircleSettingsError(path, f"time_zone {key!r} is not a known time zone") from err
+
+
+def _airport(fields: _Fields) -> AirportStations:
+    return AirportStations(
+        hourly=fields.texts("hourly_stations", HOURLY_STATION),
+        daily=fields.text("daily_station", DAILY_STATION),
+        daily_network=fields.text("daily_network", DAILY_NETWORK),
+    )
+
+
+def _north_snow(fields: _Fields) -> NorthSnowStations:
+    return NorthSnowStations(
+        daily=fields.texts("daily_stations", DAILY_STATION),
+        daily_network=fields.text("daily_network", DAILY_NETWORK),
+    )
+
+
+def _lake_ice(fields: _Fields) -> LakeIceSettings:
+    lakes = tuple(
+        TrackedLake(lake.text("dnr_lake_id", LAKE_ID), lake.text("name"))
+        for lake in fields.tables("lakes")
+    )
+    ids = [lake.dnr_lake_id for lake in lakes]
+    if len(set(ids)) != len(ids):
+        raise fields.error("lakes", f"lists a lake twice: {ids}")
+    return LakeIceSettings(source=fields.choice("source", LAKE_ICE_SOURCES), lakes=lakes)

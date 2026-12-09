@@ -20,13 +20,24 @@ from cbc_forecast.cbc_results.audubon import (
     read_audubon_files,
 )
 from cbc_forecast.cbc_results.load import (
+    AudubonCircle,
     CircleResults,
-    ResultsSource,
     fetch_circle_results,
     store_circle,
-    stored_source,
+    stored_audubon_circle_id,
 )
 from cbc_forecast.cbc_results.names import NAMES_FILE, load_current_names
+from cbc_forecast.circle import (
+    CIRCLES_DIR,
+    DEFAULT_CIRCLE,
+    AudubonResults,
+    CircleNameError,
+    CircleSettings,
+    CircleSettingsError,
+    MouResults,
+    circle_settings_path,
+    load_circle_settings,
+)
 from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.count_weather.load import load_circle_weather
 from cbc_forecast.count_weather.page import parse_weather_summary, weather_summary_url
@@ -44,13 +55,11 @@ from cbc_forecast.forecast.report import write_forecast
 from cbc_forecast.forecast.run import Sources, run_forecast
 from cbc_forecast.lake_ice.load import (
     fetch_lake_ice,
-    load_tracked_lakes,
     store_lake_ice,
     stored_ice_in_records,
 )
 from cbc_forecast.land_cover.chart import group_shares, write_chart
 from cbc_forecast.land_cover.load import (
-    LatLon,
     circle_name,
     fetch_class_shares,
     mrlc_fetcher,
@@ -70,9 +79,6 @@ from cbc_forecast.north_snow import load as north_snow
 
 logger = logging.getLogger(__name__)
 
-BLOOMINGTON_CIRCLE_ID = 157
-# The junction of MN Highway 77 and Old Highway 13, as the MOU's circle page gives it.
-BLOOMINGTON_CENTER = LatLon(lat=44.8127, lon=-93.2199)
 DEFAULT_CACHE_DIR = Path(".cache/moumn")
 DEFAULT_WEATHER_CACHE_DIR = Path(".cache/iem")
 DEFAULT_LAND_COVER_CACHE_DIR = Path(".cache/mrlc")
@@ -91,34 +97,64 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     # tifffile warns on every MRLC GeoTIFF that its no-data tag is "250.0", not an integer.
     logging.getLogger("tifffile").setLevel(logging.ERROR)
+    settings = _circle_settings(args.circle)
     if args.command == "load-weather":
-        _load_weather(args.circle, args.cache_dir)
+        _load_weather(settings.results, args.cache_dir)
     elif args.command == "load-airport-weather":
-        _load_airport_weather(args.date, args.cache_dir)
+        _load_airport_weather(settings, args.date, args.cache_dir)
     elif args.command == "load-north-snow":
-        _load_north_snow(args.date, args.cache_dir)
+        _load_north_snow(settings, args.date, args.cache_dir)
     elif args.command == "load-lake-ice":
-        _load_lake_ice(args.cache_dir)
+        _load_lake_ice(settings, args.cache_dir)
     elif args.command == "load-land-cover":
-        _load_land_cover(args.circle, _center(parser, args), args.cache_dir)
+        _load_land_cover(settings, args.cache_dir)
     elif args.command == "chart-land-cover":
-        _chart_land_cover(args.circle, args.output_dir)
+        _chart_land_cover(settings.results, args.output_dir)
     elif args.command == "fit-model":
-        _fit_model(args.circle, args.out)
+        _fit_model(settings, args.out)
     elif args.command == "forecast":
-        _forecast(args)
-    elif args.audubon_file:
-        _load_audubon(args.audubon_file)
+        _forecast(settings, args)
+    elif isinstance(settings.results, AudubonResults):
+        _load_audubon(settings.results)
     else:
-        _load_cbc(args.circle, args.cache_dir)
+        _load_cbc(settings.results.circle_id, args.cache_dir)
     return 0
+
+
+def _circle_settings(path: Path) -> CircleSettings:
+    try:
+        return load_circle_settings(path)
+    except CircleSettingsError as err:
+        raise SystemExit(str(err)) from err
+
+
+def _circle_id(conn: psycopg.Connection, results: MouResults | AudubonResults) -> int:
+    """An Audubon circle's id is the one load-cbc gave it, so it must be loaded first."""
+    if isinstance(results, MouResults):
+        return results.circle_id
+    circle_id = stored_audubon_circle_id(conn, results.code)
+    if circle_id is None:
+        raise SystemExit(f"Audubon circle {results.code} is not loaded; run load-cbc first")
+    return circle_id
+
+
+def _circle_path(name: str) -> Path:
+    try:
+        return circle_settings_path(name)
+    except CircleNameError as err:
+        raise argparse.ArgumentTypeError(str(err)) from err
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cbc-forecast")
     commands = parser.add_subparsers(dest="command", required=True)
     circle_option = argparse.ArgumentParser(add_help=False)
-    _add_circle_argument(circle_option)
+    circle_option.add_argument(
+        "--circle",
+        type=_circle_path,
+        default=DEFAULT_CIRCLE,
+        help=f"the circle's settings, {CIRCLES_DIR}/<name>.toml (default {DEFAULT_CIRCLE})",
+    )
     cache_option = argparse.ArgumentParser(add_help=False)
     cache_option.add_argument(
         "--cache-dir",
@@ -129,28 +165,18 @@ def _parser() -> argparse.ArgumentParser:
     circle_and_cache_options = argparse.ArgumentParser(
         add_help=False, parents=[circle_option, cache_option]
     )
-    load_cbc = commands.add_parser(
+    commands.add_parser(
         "load-cbc",
-        parents=[cache_option],
+        parents=[circle_and_cache_options],
         help="load a count circle's CBC results into the database, from the MOU's published"
-        " results or your own Audubon CBC data files",
-    )
-    results_source = load_cbc.add_mutually_exclusive_group()
-    _add_circle_argument(results_source)
-    results_source.add_argument(
-        "--audubon-file",
-        type=Path,
-        action="append",
-        metavar="CSV",
-        help="a CSV file of your circle's Audubon CBC data, instead of the MOU's results;"
-        " repeat for each report",
+        " results or your own Audubon CBC data files, as the circle's settings say",
     )
     commands.add_parser(
         "load-weather",
         parents=[circle_and_cache_options],
         help="load the weather counters recorded on each count day; run load-cbc first",
     )
-    iem_options = argparse.ArgumentParser(add_help=False)
+    iem_options = argparse.ArgumentParser(add_help=False, parents=[circle_option])
     iem_options.add_argument(
         "--date",
         type=date.fromisoformat,
@@ -170,11 +196,12 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "load-north-snow",
         parents=[iem_options],
-        help="load snow depth north of the Twin Cities for each count date and the 14 days"
-        " before it",
+        help="load snow depth at the circle's north_snow stations for each count date and the"
+        " 14 days before it",
     )
     load_lake_ice = commands.add_parser(
         "load-lake-ice",
+        parents=[circle_option],
         help="load the Minnesota DNR's ice-in and ice-out dates for lakes near the circle",
     )
     load_lake_ice.add_argument(
@@ -188,11 +215,6 @@ def _parser() -> argparse.ArgumentParser:
         parents=[circle_option],
         help="store a count circle's boundary and each year's land cover shares; run load-cbc"
         " first",
-    )
-    load_land_cover.add_argument(
-        "--center",
-        type=_lat_lon,
-        help="circle center as lat,lon (required unless the circle is Bloomington)",
     )
     load_land_cover.add_argument(
         "--cache-dir",
@@ -250,25 +272,6 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _add_circle_argument(container: argparse._ActionsContainer) -> None:
-    container.add_argument(
-        "--circle",
-        type=_positive_int,
-        default=BLOOMINGTON_CIRCLE_ID,
-        help=f"circle id: the MOU's, or the one load-cbc printed for an Audubon file"
-        f" (default {BLOOMINGTON_CIRCLE_ID}, Bloomington)",
-    )
-
-
-def _center(parser: argparse.ArgumentParser, args: argparse.Namespace) -> LatLon:
-    if args.center is not None:
-        center: LatLon = args.center
-        return center
-    if args.circle != BLOOMINGTON_CIRCLE_ID:
-        parser.error(f"load-land-cover: --center is required for circle {args.circle}")
-    return BLOOMINGTON_CENTER
-
-
 def _load_cbc(circle_id: int, cache_dir: Path) -> None:
     fetcher = CachedFetcher(cache_dir, PoliteDownloader())
     results = fetch_circle_results(fetcher, circle_id, load_current_names(), load_weather_codes())
@@ -285,16 +288,22 @@ def _load_cbc(circle_id: int, cache_dir: Path) -> None:
     _log_unmapped(results)
 
 
-def _load_audubon(paths: list[Path]) -> None:
+def _load_audubon(source: AudubonResults) -> None:
     try:
-        results = read_audubon_files(paths, load_current_names())
+        results = read_audubon_files(source.files, load_current_names())
     except (AudubonFileError, AudubonResultsError, OSError) as err:
         raise SystemExit(f"load-cbc: {err}") from err
+    code = results.circle.code if isinstance(results.circle, AudubonCircle) else None
+    if code != source.code:
+        raise SystemExit(
+            f"load-cbc: the Audubon files are for circle {code}, but the settings name"
+            f" {source.code}"
+        )
     with psycopg.connect(database_url()) as conn:
         migrate(conn)
         circle_id = store_circle(conn, results)
     _log_loaded(results)
-    logger.info("pass --circle %d to the other commands for this circle", circle_id)
+    logger.info("stored as circle %d", circle_id)
     _log_unmapped(results)
 
 
@@ -318,14 +327,15 @@ def _log_unmapped(results: CircleResults) -> None:
         )
 
 
-def _load_weather(circle_id: int, cache_dir: Path) -> None:
+def _load_weather(results: MouResults | AudubonResults, cache_dir: Path) -> None:
+    if isinstance(results, AudubonResults):
+        raise SystemExit(
+            f"load-weather: circle {results.code} loads from Audubon files, and"
+            " load-weather reads the MOU's published weather summary"
+        )
+    circle_id = results.circle_id
     with psycopg.connect(database_url()) as conn:
         migrate(conn)
-        if stored_source(conn, circle_id) is ResultsSource.AUDUBON:
-            raise SystemExit(
-                f"load-weather: circle {circle_id} was loaded from Audubon files, and"
-                " load-weather reads the MOU's published weather summary"
-            )
         fetcher = CachedFetcher(cache_dir, PoliteDownloader())
         url = weather_summary_url(circle_id)
         published = parse_weather_summary(fetcher.get_bytes(url), url, load_weather_codes())
@@ -339,28 +349,39 @@ def _load_weather(circle_id: int, cache_dir: Path) -> None:
 
 
 def _fetch_iem_windows[T](
-    target: date | None, cache_dir: Path, fetch: Callable[[Callable[[str], bytes], Window], T]
+    settings: CircleSettings,
+    target: date | None,
+    cache_dir: Path,
+    fetch: Callable[[Callable[[str], bytes], Window], T],
 ) -> list[T]:
-    """Fetches the target's window, or every count date's when no target is given."""
+    """Fetches the target's window, or every count date's of the circle when no target is
+    given."""
     # IEM answers 429 to requests a bare second apart.
     download = PoliteDownloader(min_interval_s=IEM_REQUEST_INTERVAL_S)
     cached = CachedFetcher(cache_dir, download)
     now = datetime.now(UTC)
     with psycopg.connect(database_url()) as conn:
         migrate(conn)
-        targets = [target] if target is not None else count_dates(conn)
+        targets = (
+            [target]
+            if target is not None
+            else count_dates(conn, _circle_id(conn, settings.results))
+        )
     # An unsettled window is downloaded fresh each run, so a saved copy never hides
     # days observed since.
     return [
         fetch(cached.get_bytes if is_settled(w, now) else download, w)
-        for w in (Window(t) for t in targets)
+        for w in (Window(t, settings.time_zone) for t in targets)
     ]
 
 
-def _load_airport_weather(target: date | None, cache_dir: Path) -> None:
-    weather = _fetch_iem_windows(target, cache_dir, fetch_window)
+def _load_airport_weather(settings: CircleSettings, target: date | None, cache_dir: Path) -> None:
+    stations = settings.airport
+    weather = _fetch_iem_windows(
+        settings, target, cache_dir, lambda get, w: fetch_window(get, stations, w)
+    )
     with psycopg.connect(database_url()) as conn:
-        store_windows(conn, weather)
+        store_windows(conn, stations, weather)
     logger.info(
         "loaded airport weather for %d dates: %d hourly reports, %d daily records",
         len(weather),
@@ -369,25 +390,33 @@ def _load_airport_weather(target: date | None, cache_dir: Path) -> None:
     )
 
 
-def _load_north_snow(target: date | None, cache_dir: Path) -> None:
-    snow = _fetch_iem_windows(target, cache_dir, north_snow.fetch_window)
+def _load_north_snow(settings: CircleSettings, target: date | None, cache_dir: Path) -> None:
+    stations = settings.north_snow
+    if stations is None:
+        logger.info("no north_snow stations in the circle's settings, so nothing to load")
+        return
+    snow = _fetch_iem_windows(
+        settings, target, cache_dir, lambda get, w: north_snow.fetch_window(get, stations, w)
+    )
     with psycopg.connect(database_url()) as conn:
-        north_snow.store_windows(conn, snow)
+        north_snow.store_windows(conn, stations, snow)
     missing = sum(1 for s in snow for d in s.depths if d.snow_depth_in is None)
     logger.info(
-        "loaded snow depth north of the Twin Cities for %d dates: %d daily records, %d with"
-        " no depth",
+        "loaded snow depth up north for %d dates: %d daily records, %d with no depth",
         len(snow),
         sum(len(s.depths) for s in snow),
         missing,
     )
 
 
-def _load_lake_ice(cache_dir: Path) -> None:
+def _load_lake_ice(settings: CircleSettings, cache_dir: Path) -> None:
+    if settings.lake_ice is None:
+        logger.info("no lake_ice source in the circle's settings, so nothing to load")
+        return
     # DNR adds each winter's dates to the same URLs as they come in, so every run downloads
     # them fresh; the saved copy is for inspecting a download that fails to parse.
     fetcher = CachedFetcher(cache_dir, PoliteDownloader(), is_refreshed=True)
-    lakes = [fetch_lake_ice(fetcher.get_bytes, lake) for lake in load_tracked_lakes()]
+    lakes = [fetch_lake_ice(fetcher.get_bytes, lake) for lake in settings.lake_ice.lakes]
     with psycopg.connect(database_url()) as conn:
         migrate(conn)
         store_lake_ice(conn, lakes)
@@ -402,10 +431,12 @@ def _load_lake_ice(cache_dir: Path) -> None:
         )
 
 
-def _load_land_cover(circle_id: int, center: LatLon, cache_dir: Path) -> None:
+def _load_land_cover(settings: CircleSettings, cache_dir: Path) -> None:
+    center = settings.center
     fetcher = mrlc_fetcher(cache_dir)
     with psycopg.connect(database_url(), autocommit=True) as conn:
         migrate(conn)
+        circle_id = _circle_id(conn, settings.results)
         circle = projected_circle(conn, circle_id, center)
         shares = fetch_class_shares(fetcher, circle)
         store_land_cover(conn, circle_id, center, shares)
@@ -420,8 +451,9 @@ def _load_land_cover(circle_id: int, center: LatLon, cache_dir: Path) -> None:
     )
 
 
-def _chart_land_cover(circle_id: int, output_dir: Path) -> None:
+def _chart_land_cover(results: MouResults | AudubonResults, output_dir: Path) -> None:
     with psycopg.connect(database_url()) as conn:
+        circle_id = _circle_id(conn, results)
         name = circle_name(conn, circle_id)
         shares = stored_class_shares(conn, circle_id)
     if not shares:
@@ -431,22 +463,13 @@ def _chart_land_cover(circle_id: int, output_dir: Path) -> None:
     logger.info("wrote %s", path)
 
 
-def _lat_lon(text: str) -> LatLon:
-    try:
-        lat, lon = (float(part) for part in text.split(","))
-    except ValueError as err:
-        raise argparse.ArgumentTypeError(f"must be lat,lon in degrees, got {text}") from err
-    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-        raise argparse.ArgumentTypeError(f"lat,lon out of range, got {text}")
-    return LatLon(lat=lat, lon=lon)
-
-
-def _fit_model(circle_id: int, out: Path) -> None:
+def _fit_model(settings: CircleSettings, out: Path) -> None:
     with psycopg.connect(database_url()) as conn:
         migrate(conn)
-        counts = load_counts(conn, circle_id)
-        freeze_by_ice = load_freeze_by_lake_ice(conn, circle_id)
-        freeze_by_dnr_ice = load_freeze_by_dnr_lake_ice(conn, circle_id)
+        circle_id = _circle_id(conn, settings.results)
+        counts = load_counts(conn, circle_id, settings)
+        freeze_by_ice = load_freeze_by_lake_ice(conn, circle_id, settings)
+        freeze_by_dnr_ice = load_freeze_by_dnr_lake_ice(conn, circle_id, settings)
     model = Model(counts)
     held_out = leave_one_year_out(counts)
     validation = score(held_out, model.modeled)
@@ -495,12 +518,12 @@ def _positive_int(text: str) -> int:
     return value
 
 
-def _forecast(args: argparse.Namespace) -> None:
+def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
     sources = Sources(
         # Forecasts change with each NWS update, so each run downloads them fresh.
         nws=retrying(PoliteDownloader(), attempts=NWS_ATTEMPTS, wait_s=NWS_RETRY_WAIT_S),
         ebird=keyed_downloader(os.environ),
-        refresh_airport_weather=lambda day: _load_airport_weather(day, args.cache_dir),
+        refresh_airport_weather=lambda day: _load_airport_weather(settings, day, args.cache_dir),
     )
     if sources.ebird is None:
         logger.info("no %s set, so no eBird sightings", KEY_VARIABLE)
@@ -508,7 +531,13 @@ def _forecast(args: argparse.Namespace) -> None:
         with psycopg.connect(database_url()) as conn:
             migrate(conn)
             forecast = run_forecast(
-                conn, args.circle, args.date, datetime.now(UTC), args.participants, sources
+                conn,
+                _circle_id(conn, settings.results),
+                settings,
+                args.date,
+                datetime.now(UTC),
+                args.participants,
+                sources,
             )
     except (
         CenterNotLoadedError,

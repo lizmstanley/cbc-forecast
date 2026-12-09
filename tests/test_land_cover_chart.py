@@ -34,19 +34,16 @@ def test_write_chart_writes_a_png(tmp_path: Path) -> None:
     assert path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 
 
-def test_load_land_cover_requires_a_center_for_circles_other_than_bloomington(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_a_command_for_a_circle_with_no_settings_file_names_the_file() -> None:
     with pytest.raises(SystemExit) as caught:
-        main(["load-land-cover", "--circle", "158"])
+        main(["load-land-cover", "--circle", "nowhere"])
+
+    assert str(caught.value.code).startswith("circle settings circles/nowhere.toml: cannot read")
+
+
+def test_a_circle_name_with_a_path_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as caught:
+        main(["load-land-cover", "--circle", "../secrets"])
 
     assert caught.value.code == 2
-    assert "--center is required for circle 158" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize("center", ["44.8", "44.8,-93.2,1", "95,-93.2", "nan,-93.2"])
-def test_load_land_cover_rejects_a_malformed_center(center: str) -> None:
-    with pytest.raises(SystemExit) as caught:
-        main(["load-land-cover", "--center", center])
-
-    assert caught.value.code == 2
+    assert "circle name must be lowercase letters" in capsys.readouterr().err

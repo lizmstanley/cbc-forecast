@@ -43,13 +43,56 @@ uv run mypy
 uv run pytest
 ```
 
+## Circle settings
+
+Each count circle has one settings file in [`circles/`](circles/), and every command reads it. [`circles/bloomington.toml`](circles/bloomington.toml) is the default; pass `--circle <name>` to any command to use `circles/<name>.toml` instead.
+
+```toml
+time_zone = "America/Chicago"   # count days and weather windows are local days here
+
+[center]                        # the circle's center, from its compiler or the MOU's circle page
+lat = 44.8127
+lon = -93.2199
+
+[results]
+source = "mou"                  # the MOU's published results
+circle_id = 157                 # the cid in the circle's page URL on the MOU site
+
+[airport_weather]
+hourly_stations = ["MSP", "FCM"]  # IEM ASOS ids; the first is preferred, the rest fill gaps
+daily_station = "MNTMSP"          # IEM daily climate record for snow depth and precipitation
+daily_network = "MNCLIMATE"       # the IEM network that record belongs to
+
+[north_snow]                      # optional: daily climate records up north
+daily_stations = ["MNTDLH", "MN3303", "MNTINL"]
+daily_network = "MNCLIMATE"
+
+[lake_ice]                        # optional: lake ice-in and ice-out dates
+source = "mn_dnr"                 # the Minnesota DNR, the only source so far
+lakes = [
+    { dnr_lake_id = "19002100", name = "Alimagnet" },
+    # ...
+]
+```
+
+Every field is required except the `[north_snow]` and `[lake_ice]` tables: a circle without one skips `load-north-snow` or `load-lake-ice`. A missing field, or one with the wrong type or shape, stops the command and names the file and field. Commands look for `circles/` in the current directory, so run them from the repository root.
+
+### Add a circle
+
+1. Copy `circles/bloomington.toml` to `circles/<name>.toml`, with `<name>` in lowercase letters, digits, `-`, and `_`.
+2. Set `center` to the circle's center, and `[results]` to where its history comes from: for an MOU circle, `circle_id` is the `cid` in the circle's page URL on the [MOU site](https://moumn.org/CBC/); for any other circle, see [From your own Audubon CBC data](#from-your-own-audubon-cbc-data).
+3. Set `time_zone` to the circle's [IANA time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), such as `America/New_York`.
+4. Pick airport stations near the circle with IEM's [ASOS download service](https://mesonet.agron.iastate.edu/request/download.phtml) station picker: the long-running one first. Pick the daily climate record from IEM's [daily climate data](https://mesonet.agron.iastate.edu/request/coop/fe.phtml) for the circle's state; `daily_network` is the state's climate network, such as `WICLIMATE`, and `daily_station` a station in it with snow depth for every count year.
+5. For snow depth up north, add a `[north_snow]` table with daily climate records north of the circle in one IEM network. For a Minnesota circle, add a `[lake_ice]` table with nearby lakes from the DNR's [lake ice data](https://www.dnr.state.mn.us/ice_out/index.html), using each lake's 8-digit DNR id. Leave out either table the circle has no source for.
+6. Run the loaders and the forecast with `--circle <name>`.
+
 ## Load CBC results
 
 ```sh
 uv run cbc-forecast load-cbc
 ```
 
-This loads every count year for Bloomington from the MOU's published CBC results: the count date, each species with the number seen and the count week flag, and the number of participants. Pass `--circle <id>` for another MOU circle; the id is the `cid` in the circle's page URL on the MOU site.
+This loads every count year for the circle from the MOU's published CBC results: the count date, each species with the number seen and the count week flag, and the number of participants.
 
 - **Polite fetching.** It waits at least one second between requests, retries HTTP 429 and 503 with growing waits, and keeps each page it fetches in `.cache/moumn/` (gitignored, since the MOU's pages are All Rights Reserved). A rerun reads the cache, so it makes no requests and stores the same rows. Delete the cache to pick up a new count year.
 - **Participants.** The MOU publishes no turnout table, but each species chart on a circle's results has a second line for the number of participants per year. The loader reads that line, using the chart's own axis labels, from the species seen in the most years, and adds more species until every year has a value. When two charts disagree on a year, the load stops. The chart adds one participant value for each time the MOU's published weather summary lists a count, so the loader divides a year's value by the number of real entries for that year: Bloomington's 2018 chart shows 142 for two identical entries, which loads as 71. All-zero placeholder entries add an amount no public page shows, so a year with placeholders, with entries that differ, or with a value that doesn't divide evenly keeps its best estimate and is listed at the end of the run as approximate. The weather summary's codes go through the same mapping file as `load-weather`, so an unknown code stops this load too. A year no chart covers, or that shows 0, loads with no participant count. Party hours are only on the compiler login page, so they're not loaded.
@@ -57,16 +100,19 @@ This loads every count year for Bloomington from the MOU's published CBC results
 
 ### From your own Audubon CBC data
 
-```sh
-uv run cbc-forecast load-cbc --audubon-file audubon/count_report.csv
-uv run cbc-forecast load-cbc --audubon-file audubon/species.csv --audubon-file audubon/effort.csv
+```toml
+[results]
+source = "audubon"
+audubon_code = "MNBL"           # the circle's Audubon count code, as the files give it
+files = ["audubon/count_report.csv"]
+# or the raw data reports: files = ["audubon/species.csv", "audubon/effort.csv"]
 ```
 
 A compiler of any circle can load its history from Audubon's CBC data instead of the MOU's pages. The command reads only the files you pass and never contacts Audubon.
 
 1. Get your circle's results from [Audubon's CBC results page](https://www.audubon.org/community-science/christmas-bird-count/access-christmas-bird-count-results): the historical results for your count from the online portal (the count report), or the species and effort reports from a raw data request. Audubon's [terms of use](https://www.audubon.org/content/policy-regarding-use-christmas-bird-count-data) forbid automated access to the portal, so download them by hand.
 2. Save each report as CSV (from Excel, save each sheet as its own CSV file) in `audubon/` in this folder. `audubon/` is gitignored, so the files stay on your machine.
-3. Run `load-cbc` with `--audubon-file` for each file. It prints the circle id to pass as `--circle` to the other commands. Reloading the same circle keeps its id and replaces its rows.
+3. In the circle's settings, set `[results]` as above, with each file's path from the repository root, and run `load-cbc --circle <name>`. The load stops when the files are for a different circle code than the settings name. The database gives the circle an id the first time, and the other commands find it by the code, so run `load-cbc` first. Reloading the same circle keeps its id and replaces its rows.
 
 Loading works for any circle. `load-land-cover` and `forecast` need a circle in the contiguous US, the area Annual NLCD and the NWS forecast cover. `fit-model` stops and names any modeled species missing from [`species_groups.csv`](src/cbc_forecast/model/species_groups.csv), which lists Bloomington's species; add them and rerun.
 
@@ -82,7 +128,7 @@ The loader finds each file's header row (title lines above it are skipped) and r
 - **Count week.** A number of 0 means seen in count week but not on count day, and loads with the count week flag. A blank number means not found, so no row.
 - **Participants and party hours.** Participants are `NUM. PARTICIPANTS` or `FIELD_COUNTERS`, the field observers, without feeder watchers. Party hours are `NUM. HOURS`, or the sum of the effort report's `HOURS` over each way parties traveled. With only the raw data species report, both are blank, and a 0 loads as blank. The model leaves out a count with no participants.
 - **Checks.** The load stops and says why when a file is passed twice, the files hold more than one circle, effort for a count comes from more than one file, the files mix the count report with raw data reports, list a species twice in a count, or give one count different dates or efforts. A count whose rows all lack a number isn't loaded.
-- **Not loaded.** Audubon's weather report, editor flags, and feeder and nocturnal effort. Compiler and participant names are never read. `load-weather` reads the MOU's pages, so it stops for an Audubon circle; the model and forecast don't need it. For `load-land-cover`, pass the circle's `LATITUDE` and `LONGITUDE` from the file as `--center`. Airport weather still comes from the Minneapolis-St. Paul stations, so for a circle far from them the model's weather inputs don't describe its count days yet.
+- **Not loaded.** Audubon's weather report, editor flags, and feeder and nocturnal effort. Compiler and participant names are never read. `load-weather` reads the MOU's pages, so it stops for an Audubon circle; the model and forecast don't need it. For `load-land-cover`, set `[center]` in the settings to the circle's `LATITUDE` and `LONGITUDE` from the file, and pick airport stations near the circle as in [Add a circle](#add-a-circle).
 
 Audubon's terms of use apply to the files and to anything you publish from them. Raw data is for your own use and isn't shared, and keeping it in a permanent, queryable database needs Audubon's written permission, so check with Audubon (cbcadmin@audubon.org) that your use fits before loading. Published results such as the forecast carry Audubon's required credit line:
 
@@ -121,13 +167,13 @@ uv run cbc-forecast load-airport-weather
 uv run cbc-forecast load-airport-weather --date 2026-12-19
 ```
 
-The first form loads weather for every count date in `cbc_count`, so run `load-cbc` first. The second loads one date, such as an upcoming count. Each date's window is that day and the 14 days before it, as local (Central) days.
+The first form loads weather for every count date of the circle in `cbc_count`, so run `load-cbc` first. The second loads one date, such as an upcoming count. Each date's window is that day and the 14 days before it, as local days in the circle's time zone. The stations come from the circle's settings; Bloomington's are below.
 
 - **Hourly observations** come from IEM's [ASOS download service](https://mesonet.agron.iastate.edu/request/download.phtml): routine hourly reports of temperature and wind speed from Minneapolis-St. Paul (`MSP`, from 1931) and Flying Cloud (`FCM`, from 1983 with gaps). One request per station per window.
 - **Snow depth and precipitation** come from IEM's [daily climate data](https://mesonet.agron.iastate.edu/request/coop/fe.phtml) for the Minneapolis-St Paul Area threaded record (`MNTMSP`), which joins the downtown and airport records. Its daily snow depth starts in 1899, and since 1966 it misses only part of March and April 1997, so it covers every count season. The airport's own climate station (`MN5435`) starts snow depth in 1938, and IEM's ASOS daily summaries have no snow depth for MSP in the 1960s. A missing value loads as null. A trace loads as 0.0001, as IEM reports it. Hourly reports carry no snow depth, and before the 1990s only some hours carry precipitation, so both come from the daily record.
 - **Polite fetching.** IEM answers requests a bare second apart with HTTP 429, so the loader waits two seconds between requests. When IEM still answers 429 (or 503), the loader waits and tries again: as long as a `Retry-After` header asks, else 5 seconds doubling each try, at most 2 minutes per wait. It logs each wait and stops after 6 tries, naming the URL. Downloads are kept in `.cache/iem/` (gitignored). A window that ended less than three days ago is downloaded fresh each run instead, because IEM is still filling it in. A rerun replaces each window's rows, so it stores the same rows. A download that does not parse stops the load and names its URL; delete its file in `.cache/iem/` and rerun.
 
-Tables: `weather_hourly` (one row per station and report, in UTC) and `weather_daily` (one row per day of the daily record). The view `cbc_count_airport_weather` gives one row per count and hourly station, and the function `airport_weather_on(date)` gives the same measures for any loaded date:
+Tables: `weather_hourly` (one row per station and report, in UTC) and `weather_daily` (one row per day of the daily record). The function `airport_weather_on(date, daily_station, time_zone)` gives one row per hourly station with readings in the date's window, with these measures:
 
 - `low_f`, `high_f`, `mean_wind_mph`: from the count day's hourly reports.
 - `freezing_degree_days`: the sum over the 14 days before the count of max(0, 32 °F minus the day's mean temperature), where a day's mean is the mean of its hourly readings.
@@ -144,7 +190,7 @@ uv run cbc-forecast load-north-snow
 uv run cbc-forecast load-north-snow --date 2026-12-19
 ```
 
-Deep snow up north can push seed eaters and raptors south toward the count. This loads daily snow depth for three stations north of the Twin Cities, for every count date in `cbc_count` and the 14 days before it, or for one date such as an upcoming count. It's stored for comparison only; the model doesn't use it yet.
+Deep snow up north can push seed eaters and raptors south toward the count. This loads daily snow depth for the stations in the circle's `[north_snow]` settings, for every count date of the circle in `cbc_count` and the 14 days before it, or for one date such as an upcoming count. It's stored for comparison only; the model doesn't use it yet. Bloomington's stations:
 
 | Station | IEM id | Record | Daily record starts |
 |---|---|---|---|
@@ -168,9 +214,9 @@ uv run cbc-forecast load-land-cover
 uv run cbc-forecast chart-land-cover
 ```
 
-`load-land-cover` stores the Bloomington count circle and each land cover class's share of it for every year [Annual NLCD](https://www.mrlc.gov/data) covers (1985 onward). Run `load-cbc` first; the circle's row comes from it. For another circle, pass `--circle <id> --center <lat>,<lon>`.
+`load-land-cover` stores the count circle and each land cover class's share of it for every year [Annual NLCD](https://www.mrlc.gov/data) covers (1985 onward). Run `load-cbc` first; the circle's row comes from it.
 
-- **The circle.** The center is the junction of MN Highway 77 and Old Highway 13, as the MOU's circle page gives it. The boundary is a 7.5-mile radius buffer drawn in CONUS Albers Equal Area (EPSG:5070), the grid Annual NLCD is published on, and stored in `cbc_circle.boundary` in latitude and longitude (EPSG:4326).
+- **The circle.** The center comes from the circle's settings; Bloomington's is the junction of MN Highway 77 and Old Highway 13, as the MOU's circle page gives it. The boundary is a 7.5-mile radius buffer drawn in CONUS Albers Equal Area (EPSG:5070), the grid Annual NLCD is published on, and stored in `cbc_circle.boundary` in latitude and longitude (EPSG:4326).
 - **Shares.** A pixel counts toward the circle when its center falls inside it. Each class's share is its pixel count over all pixels inside, by NLCD class code and name. A pixel inside with no data or a code outside the NLCD legend stops the load.
 - **Fetching only the circle.** MRLC's web coverage service clips each year on the server, so a year is about 2 MB instead of a full CONUS raster. Requests ask for the box around the circle on the 30 m grid itself, so the pixels are MRLC's, not resampled. The service is slow and sometimes fails a request, so the loader waits up to 3 minutes for each, retries failures, and caches only complete responses (the coverage description, which lists the years, and each year's GeoTIFF) in `.cache/mrlc/` (gitignored). A rerun reads the cache and stores the same rows. Delete the cache to pick up a new year.
 
@@ -186,9 +232,9 @@ Land cover data: Annual NLCD, U.S. Geological Survey and the Multi-Resolution La
 uv run cbc-forecast load-lake-ice
 ```
 
-This loads every ice-in and ice-out date the Minnesota DNR publishes for 9 Twin Cities lakes, so each count can say whether the lakes had actually frozen, instead of reading ice from temperature alone. Run it again any time: each run downloads all 18 records fresh, since DNR adds this winter's dates as they're reported, and replaces what's stored. Not a model input yet.
+This loads every ice-in and ice-out date the Minnesota DNR publishes for the lakes in the circle's settings, 9 Twin Cities lakes for Bloomington, so each count can say whether the lakes had actually frozen, instead of reading ice from temperature alone. Run it again any time: each run downloads all 18 records fresh, since DNR adds this winter's dates as they're reported, and replaces what's stored. Not a model input yet.
 
-**Lakes.** Every lake in DNR's ice-in list within 20 km of the circle center with at least 25 ice-in reports, listed in [`lakes.csv`](src/cbc_forecast/lake_ice/lakes.csv). The circle's radius is 12 km, so 20 km takes in the Minneapolis chain of lakes; 25 reports leaves out lakes with only a few years.
+**Lakes.** Every lake in DNR's ice-in list within 20 km of the circle center with at least 25 ice-in reports, listed in the `[lake_ice]` table of [`circles/bloomington.toml`](circles/bloomington.toml). A circle without that table skips `load-lake-ice`. The circle's radius is 12 km, so 20 km takes in the Minneapolis chain of lakes; 25 reports leaves out lakes with only a few years.
 
 | Lake | Inside the circle | km from center | Winters with an ice-in | First and last |
 |---|---|---|---|---|
@@ -274,10 +320,13 @@ Per-species results are summaries across years. Nothing here copies a year's spe
 The forecast calls the model from Python:
 
 ```python
+from pathlib import Path
+
+from cbc_forecast.circle import load_circle_settings
 from cbc_forecast.model.data import Inputs
 from cbc_forecast.model.fit import build_model
 
-model = build_model(conn, circle_id=157)
+model = build_model(conn, load_circle_settings(Path("circles/bloomington.toml")))
 prediction = model.predict(
     Inputs(
         low_f=12,
@@ -315,8 +364,8 @@ The NWS forecast reaches about 7 days out. A date past the end of it stops with 
 
 - Low, high, and mean wind: from the NWS hourly forecast grid for the circle center, converted to °F and mph, over the count day's local hours. The day needs at least 20 forecast hours, the same rule as observed days.
 - Precipitation: the forecast total for the count day. NWS gives amounts over 6-hour blocks, so each block is spread evenly across its hours before summing by local day.
-- Snow depth: NWS forecasts snowfall, not depth, so this is the latest observed depth in the MSP daily climate record plus the snowfall forecast from that reading (6 AM) to 6 AM on count day. It doesn't subtract settling or melt, and snow that fell between the last reading and the start of the forecast isn't counted, so treat it as rough.
-- Freezing degree-days over the 14 days before: each day's mean from the observed hourly readings (MSP, then FCM for an hour MSP missed), with forecast hours filling in where nothing was observed. The output says how many of the 14 days used a forecast hour.
+- Snow depth: NWS forecasts snowfall, not depth, so this is the latest observed depth in the circle's daily climate record (`MNTMSP` for Bloomington) plus the snowfall forecast from that reading (12Z, 6 AM Central time) to 12Z on count day. It doesn't subtract settling or melt, and snow that fell between the last reading and the start of the forecast isn't counted, so treat it as rough.
+- Freezing degree-days over the 14 days before: each day's mean from the observed hourly readings (the circle's first hourly station, then the next for an hour it missed: MSP, then FCM, for Bloomington), with forecast hours filling in where nothing was observed. The output says how many of the 14 days used a forecast hour.
 - Participants: the mean of the last 5 counts, rounded. Pass `--participants 70` when you know turnout better than that.
 - Count year and recent found rates: computed by the model as always. A January count belongs to the year before, like the MOU's count years.
 

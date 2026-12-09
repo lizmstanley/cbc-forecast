@@ -1,0 +1,260 @@
+import logging
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from cbc_forecast.circle import (
+    AirportStations,
+    AudubonResults,
+    CircleNameError,
+    CircleSettingsError,
+    LakeIceSettings,
+    MouResults,
+    NorthSnowStations,
+    circle_settings_path,
+    load_circle_settings,
+)
+from cbc_forecast.cli import main
+from cbc_forecast.lake_ice.load import TrackedLake
+from cbc_forecast.land_cover.load import LatLon
+
+CIRCLES = Path(__file__).parent.parent / "circles"
+VALID = """
+time_zone = "America/Denver"
+
+[center]
+lat = 40.0
+lon = -105
+
+[results]
+source = "mou"
+circle_id = 900
+
+[airport_weather]
+hourly_stations = ["DEN", "BJC"]
+daily_station = "COTDEN"
+daily_network = "COCLIMATE"
+"""
+
+
+def _settings_file(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / "example.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_bloomington_settings_name_its_sources() -> None:
+    settings = load_circle_settings(circle_settings_path("bloomington", CIRCLES))
+
+    assert settings.results == MouResults(157)
+    assert settings.center == LatLon(lat=44.8127, lon=-93.2199)
+    assert settings.time_zone == ZoneInfo("America/Chicago")
+    assert settings.airport == AirportStations(
+        hourly=("MSP", "FCM"), daily="MNTMSP", daily_network="MNCLIMATE"
+    )
+    assert settings.north_snow == NorthSnowStations(
+        daily=("MNTDLH", "MN3303", "MNTINL"), daily_network="MNCLIMATE"
+    )
+
+
+def test_settings_load_every_field(tmp_path: Path) -> None:
+    settings = load_circle_settings(_settings_file(tmp_path, VALID))
+
+    assert settings.center == LatLon(lat=40.0, lon=-105.0)
+    assert settings.time_zone == ZoneInfo("America/Denver")
+    assert settings.airport.hourly == ("DEN", "BJC")
+    assert settings.north_snow is None
+    assert settings.lake_ice is None
+
+
+def test_lake_ice_lakes_load_when_the_table_is_present(tmp_path: Path) -> None:
+    text = VALID + (
+        '[lake_ice]\nsource = "mn_dnr"\n'
+        'lakes = [{ dnr_lake_id = "19002100", name = "Alimagnet" }]\n'
+    )
+
+    settings = load_circle_settings(_settings_file(tmp_path, text))
+
+    assert settings.lake_ice == LakeIceSettings("mn_dnr", (TrackedLake("19002100", "Alimagnet"),))
+
+
+@pytest.mark.parametrize(
+    ("lakes", "detail"),
+    [
+        ('[{ dnr_lake_id = "1900210", name = "A" }]', r"lake_ice.lakes\[0\].dnr_lake_id invalid"),
+        ('[{ dnr_lake_id = "19002100" }]', r"lake_ice.lakes\[0\].name is missing"),
+        ('["19002100"]', "lake_ice.lakes must be a list of tables"),
+        (
+            '[{ dnr_lake_id = "19002100", name = "A" }, { dnr_lake_id = "19002100", name = "B" }]',
+            "lake_ice.lakes lists a lake twice",
+        ),
+        ('[{ dnr_lake_id = "19002100", name = "A" }]', "lake_ice.source must be one of mn_dnr"),
+    ],
+    ids=["short id", "no name", "not tables", "repeated lake", "unknown source"],
+)
+def test_an_invalid_lake_names_the_field(tmp_path: Path, lakes: str, detail: str) -> None:
+    source = "usgs" if "source" in detail else "mn_dnr"
+    text = VALID + f'[lake_ice]\nsource = "{source}"\nlakes = {lakes}\n'
+
+    with pytest.raises(CircleSettingsError, match=detail):
+        load_circle_settings(_settings_file(tmp_path, text))
+
+
+def test_north_snow_stations_load_when_the_table_is_present(tmp_path: Path) -> None:
+    text = VALID + '[north_snow]\ndaily_stations = ["COTGJT"]\ndaily_network = "COCLIMATE"\n'
+
+    settings = load_circle_settings(_settings_file(tmp_path, text))
+
+    assert settings.north_snow == NorthSnowStations(daily=("COTGJT",), daily_network="COCLIMATE")
+
+
+def test_a_north_snow_table_without_stations_names_the_field(tmp_path: Path) -> None:
+    text = VALID + '[north_snow]\ndaily_network = "COCLIMATE"\n'
+
+    with pytest.raises(CircleSettingsError, match="north_snow.daily_stations is missing"):
+        load_circle_settings(_settings_file(tmp_path, text))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "detail"),
+    [
+        ("circle_id = 900\n", "", "results.circle_id is missing"),
+        ("circle_id = 900", "circle_id = 0", "results.circle_id must be positive"),
+        ("circle_id = 900", 'circle_id = "900"', "results.circle_id must be an integer"),
+        ('"America/Denver"', '"Mountain"', "time_zone 'Mountain' is not a known time zone"),
+        ('"America/Denver"', '"../../etc/passwd"', "is not a known time zone"),
+        ("lat = 40.0", "lat = 95.0", "center.lat and lon out of range"),
+        ("lat = 40.0", "lat = nan", "center.lat and lon out of range"),
+        ('source = "mou"', 'source = "ebird"', "results.source must be one of mou, audubon"),
+        ('["DEN", "BJC"]', "[]", "airport_weather.hourly_stations must be a non-empty list"),
+        ('["DEN", "BJC"]', '["DEN", "den"]', "airport_weather.hourly_stations invalid value"),
+        ('["DEN", "BJC"]', '["DEN", "DEN"]', "airport_weather.hourly_stations lists a value"),
+        ('"COTDEN"', '"COTDEN1"', "airport_weather.daily_station invalid value"),
+        ("[center]", "[centre]", "center is missing"),
+    ],
+    ids=[
+        "no circle id",
+        "zero circle id",
+        "text circle id",
+        "unknown zone",
+        "zone path",
+        "lat out of range",
+        "lat not a number",
+        "unknown results source",
+        "no hourly stations",
+        "lowercase station",
+        "repeated station",
+        "long daily station",
+        "misspelled table",
+    ],
+)
+def test_an_invalid_field_stops_the_load_and_names_it(
+    tmp_path: Path, old: str, new: str, detail: str
+) -> None:
+    assert old in VALID
+    path = _settings_file(tmp_path, VALID.replace(old, new))
+
+    with pytest.raises(CircleSettingsError, match=detail) as caught:
+        load_circle_settings(path)
+
+    assert caught.value.path == path
+
+
+def test_a_missing_settings_file_names_it(tmp_path: Path) -> None:
+    with pytest.raises(CircleSettingsError, match="cannot read"):
+        load_circle_settings(circle_settings_path("nowhere", tmp_path))
+
+
+def test_a_settings_name_cannot_leave_the_circles_folder() -> None:
+    with pytest.raises(CircleNameError, match="lowercase letters"):
+        circle_settings_path("../secrets")
+
+
+def test_a_settings_file_that_is_not_utf8_names_it(tmp_path: Path) -> None:
+    path = tmp_path / "example.toml"
+    path.write_bytes("# Montréal\n".encode("latin-1"))
+
+    with pytest.raises(CircleSettingsError, match="not UTF-8 text"):
+        load_circle_settings(path)
+
+
+@pytest.mark.parametrize(
+    ("command", "logged"),
+    [("load-north-snow", "no north_snow stations"), ("load-lake-ice", "no lake_ice source")],
+    ids=["north snow", "lake ice"],
+)
+def test_a_loader_skips_a_circle_without_its_source(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    command: str,
+    logged: str,
+) -> None:
+    (tmp_path / "circles").mkdir()
+    (tmp_path / "circles" / "example.toml").write_text(VALID, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    # A database or download would fail here, so reaching the log line proves neither ran.
+    monkeypatch.setenv("DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none")
+
+    with caplog.at_level(logging.INFO):
+        assert main([command, "--circle", "example"]) == 0
+
+    assert logged in caplog.text
+
+
+def test_an_audubon_circle_names_its_code_and_files(tmp_path: Path) -> None:
+    text = VALID.replace(
+        'source = "mou"\ncircle_id = 900',
+        'source = "audubon"\naudubon_code = "ZZEX"\nfiles = ["audubon/a.csv", "audubon/b.csv"]',
+    )
+
+    settings = load_circle_settings(_settings_file(tmp_path, text))
+
+    assert settings.results == AudubonResults(
+        "ZZEX", (Path("audubon/a.csv"), Path("audubon/b.csv"))
+    )
+
+
+def test_an_audubon_circle_without_files_names_the_field(tmp_path: Path) -> None:
+    text = VALID.replace(
+        'source = "mou"\ncircle_id = 900', 'source = "audubon"\naudubon_code = "ZZEX"'
+    )
+
+    with pytest.raises(CircleSettingsError, match="results.files is missing"):
+        load_circle_settings(_settings_file(tmp_path, text))
+
+
+AUDUBON_REPORT = Path(__file__).parent / "fixtures" / "audubon" / "count_report.csv"
+
+
+def _audubon_circle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: str) -> None:
+    (tmp_path / "circles").mkdir()
+    text = VALID.replace(
+        'source = "mou"\ncircle_id = 900',
+        f'source = "audubon"\naudubon_code = "{code}"\nfiles = ["{AUDUBON_REPORT}"]',
+    )
+    (tmp_path / "circles" / "example.toml").write_text(text, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    # Each case stops before any database work.
+    monkeypatch.setenv("DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none")
+
+
+def test_load_cbc_stops_when_the_audubon_files_are_for_another_circle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _audubon_circle(tmp_path, monkeypatch, "ZZXX")
+
+    with pytest.raises(SystemExit) as caught:
+        main(["load-cbc", "--circle", "example"])
+
+    assert str(caught.value.code).endswith("for circle ZZEX, but the settings name ZZXX")
+
+
+def test_load_weather_stops_for_an_audubon_circle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _audubon_circle(tmp_path, monkeypatch, "ZZEX")
+
+    with pytest.raises(SystemExit, match="reads the MOU's published weather summary"):
+        main(["load-weather", "--circle", "example"])

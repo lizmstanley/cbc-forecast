@@ -1,9 +1,11 @@
 import json
 from datetime import date
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from cbc_forecast.circle import circle_settings_path, load_circle_settings
 from cbc_forecast.lake_ice.dnr import (
     DnrFormatError,
     IceReport,
@@ -12,10 +14,11 @@ from cbc_forecast.lake_ice.dnr import (
     parse_reports,
     reports_url,
 )
-from cbc_forecast.lake_ice.load import TrackedLake, fetch_lake_ice, load_tracked_lakes
+from cbc_forecast.lake_ice.load import TrackedLake, fetch_lake_ice
 
 LAKE_ID = "27999900"
 LAKE = TrackedLake(LAKE_ID, "Example")
+CIRCLES = Path(__file__).parent.parent / "circles"
 IN_URL = reports_url("ice_in", LAKE_ID)
 OUT_URL = reports_url("ice_out", LAKE_ID)
 NO_RESULTS = json.dumps(
@@ -127,10 +130,11 @@ def test_fetch_stops_when_dnr_has_no_ice_in_for_the_lake() -> None:
     assert (error.value.url, error.value.lake) == (IN_URL, "Example")
 
 
-def test_tracked_lakes_have_unique_dnr_ids() -> None:
-    lakes = load_tracked_lakes()
-    ids = [lake.dnr_lake_id for lake in lakes]
+def test_bloomington_tracks_nine_lakes_with_valid_dnr_ids() -> None:
+    settings = load_circle_settings(circle_settings_path("bloomington", CIRCLES))
 
+    assert settings.lake_ice is not None
+    lakes = settings.lake_ice.lakes
     assert len(lakes) == 9
-    assert len(set(ids)) == len(ids)
-    assert all(reports_url("ice_in", i) for i in ids)
+    assert lakes[0] == TrackedLake("19002100", "Alimagnet")
+    assert all(reports_url("ice_in", lake.dnr_lake_id) for lake in lakes)

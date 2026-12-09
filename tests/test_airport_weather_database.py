@@ -3,19 +3,25 @@ from datetime import UTC, date, datetime, time, timedelta
 
 import psycopg
 import pytest
+from conftest import CENTRAL
 
-from cbc_forecast.airport_weather.iem import LOCAL_ZONE, Window, daily_url, hourly_url
+from cbc_forecast.airport_weather.iem import Window, daily_url, hourly_url
 from cbc_forecast.airport_weather.load import count_dates, fetch_window, store_windows
+from cbc_forecast.circle import AirportStations
 from cbc_forecast.db import database_url, migrate
+from cbc_forecast.forecast.data import load_observed
 
 CIRCLE_ID = 900
 COUNT_DATE = date(2024, 12, 14)
 HOURLY_HEADER = "station,valid,tmpf,sknt"
 DAILY_HEADER = "station,station_name,day,doy,snowd,precip"
-VIEW_ROWS = (
-    "SELECT station, low_f, high_f, mean_wind_mph, freezing_degree_days,"
-    " snow_depth_in, precip_in"
-    " FROM public.cbc_count_airport_weather WHERE circle_id = %s ORDER BY station"
+STATIONS = AirportStations(hourly=("MSP", "FCM"), daily="MNTMSP", daily_network="MNCLIMATE")
+COUNT_ROWS = (
+    "SELECT w.station, w.low_f, w.high_f, w.mean_wind_mph, w.freezing_degree_days,"
+    " w.snow_depth_in, w.precip_in"
+    " FROM public.cbc_count AS c"
+    " CROSS JOIN LATERAL public.airport_weather_on(c.count_date, 'MNTMSP', %s) AS w"
+    " WHERE c.circle_id = %s ORDER BY w.station"
 )
 STORED_ROWS = (
     "SELECT station, observed_at, temperature_f, wind_speed_kt FROM public.weather_hourly"
@@ -52,7 +58,7 @@ def _hours(
     """Made-up routine reports at :53 past each local hour, as IEM writes them in UTC."""
     rows = []
     for hour, (temperature, wind) in enumerate(zip(temperatures, winds, strict=True)):
-        local = datetime.combine(day, time(hour, 53), tzinfo=LOCAL_ZONE)
+        local = datetime.combine(day, time(hour, 53), tzinfo=CENTRAL)
         valid = local.astimezone(UTC).strftime("%Y-%m-%d %H:%M")
         rows.append(f"{station},{valid},{temperature},{'M' if wind is None else wind}")
     return rows
@@ -74,7 +80,7 @@ def _msp_hours(target: date) -> list[str]:
 
 
 def _iem_pages(target: date, *, count_day_observed: bool) -> dict[str, bytes]:
-    window = Window(target)
+    window = Window(target, CENTRAL)
     msp = _msp_hours(target)
     fcm: list[str] = []
     if count_day_observed:
@@ -88,21 +94,24 @@ def _iem_pages(target: date, *, count_day_observed: bool) -> dict[str, bytes]:
     return {
         hourly_url("MSP", window): "\n".join([HOURLY_HEADER, *msp]).encode(),
         hourly_url("FCM", window): "\n".join([HOURLY_HEADER, *fcm]).encode(),
-        daily_url(("MNTMSP",), window): "\r\n".join(["# made up", DAILY_HEADER, *daily]).encode(),
+        daily_url(("MNTMSP",), "MNCLIMATE", window): "\r\n".join(
+            ["# made up", DAILY_HEADER, *daily]
+        ).encode(),
     }
 
 
 def _load(conn: psycopg.Connection, target: date, *, count_day_observed: bool = True) -> None:
     pages = _iem_pages(target, count_day_observed=count_day_observed)
-    store_windows(conn, [fetch_window(pages.__getitem__, Window(target))])
+    window = Window(target, CENTRAL)
+    store_windows(conn, STATIONS, [fetch_window(pages.__getitem__, STATIONS, window)])
 
 
-def test_view_gives_count_day_weather_and_freezing_degree_days_per_station(
+def test_count_day_weather_and_freezing_degree_days_per_station(
     conn: psycopg.Connection,
 ) -> None:
     _load(conn, COUNT_DATE)
 
-    rows = conn.execute(VIEW_ROWS, (CIRCLE_ID,)).fetchall()
+    rows = conn.execute(COUNT_ROWS, ("America/Chicago", CIRCLE_ID)).fetchall()
 
     assert rows == [
         ("FCM", 10.0, 33.0, None, None, 4.0, 0.0001),
@@ -118,7 +127,7 @@ def test_upcoming_date_has_freezing_degree_days_before_its_day_is_observed(
 
     rows = conn.execute(
         "SELECT station, low_f, freezing_degree_days, snow_depth_in"
-        " FROM public.airport_weather_on(%s) ORDER BY station",
+        " FROM public.airport_weather_on(%s, 'MNTMSP', 'America/Chicago') ORDER BY station",
         (upcoming,),
     ).fetchall()
 
@@ -134,7 +143,7 @@ def test_day_with_too_few_readings_leaves_freezing_degree_days_null(
         " AND observed_at >= '2024-12-01 00:00-06' AND observed_at < '2024-12-01 05:00-06'"
     )
 
-    rows = conn.execute(VIEW_ROWS, (CIRCLE_ID,)).fetchall()
+    rows = conn.execute(COUNT_ROWS, ("America/Chicago", CIRCLE_ID)).fetchall()
 
     assert rows[1][:5] == ("MSP", 20.0, 43.0, pytest.approx(11.5078), None)
 
@@ -158,8 +167,86 @@ def test_reload_drops_readings_no_longer_reported(conn: psycopg.Connection) -> N
     assert count == (14 * 24,)
 
 
-def test_count_dates_are_the_dated_counts(conn: psycopg.Connection) -> None:
-    dates = count_dates(conn)
+def test_count_days_are_local_days_in_the_given_time_zone(conn: psycopg.Connection) -> None:
+    _load(conn, COUNT_DATE)
+
+    rows = conn.execute(COUNT_ROWS, ("America/New_York", CIRCLE_ID)).fetchall()
+
+    # An hour later than Central, the Eastern count day starts at 23:53 Central on the day before
+    # (40 °F) and drops the last Central hour (43 °F).
+    assert rows[1][:3] == ("MSP", 20.0, 42.0)
+
+
+def test_reload_keeps_other_stations_readings(conn: psycopg.Connection) -> None:
+    conn.execute(
+        "INSERT INTO public.weather_hourly (station, observed_at, temperature_f)"
+        " VALUES ('DLH', '2024-12-14 12:00-06', 5.0)"
+    )
+    conn.execute(
+        "INSERT INTO public.weather_daily (station, observed_on, snow_depth_in)"
+        " VALUES ('MN2248', '2024-12-14', 20.0)"
+    )
+
+    _load(conn, COUNT_DATE)
+
+    kept = conn.execute(
+        "SELECT (SELECT count(*) FROM public.weather_hourly WHERE station = 'DLH'),"
+        " (SELECT count(*) FROM public.weather_daily WHERE station = 'MN2248')"
+    ).fetchone()
+    assert kept == (1, 1)
+
+
+def test_count_dates_are_the_circles_dated_counts(conn: psycopg.Connection) -> None:
+    conn.execute(
+        "INSERT INTO public.cbc_circle (circle_id, name) VALUES (901, 'Other Lake')"
+        " ON CONFLICT (circle_id) DO NOTHING"
+    )
+    conn.execute(
+        "INSERT INTO public.cbc_count (circle_id, count_number, count_year, count_date)"
+        " VALUES (901, 125, 2024, '2024-12-21')"
+    )
+
+    dates = count_dates(conn, CIRCLE_ID)
 
     assert COUNT_DATE in dates
+    assert date(2024, 12, 21) not in dates
     assert None not in dates
+
+
+def test_snow_depth_and_precipitation_come_from_the_given_daily_record(
+    conn: psycopg.Connection,
+) -> None:
+    _load(conn, COUNT_DATE)
+    conn.execute(
+        "INSERT INTO public.weather_daily (station, observed_on, snow_depth_in, precip_in)"
+        " VALUES ('MN2248', %s, 20.0, 0.5)",
+        (COUNT_DATE,),
+    )
+
+    rows = conn.execute(
+        "SELECT station, snow_depth_in, precip_in"
+        " FROM public.airport_weather_on(%s, 'MN2248', 'America/Chicago') ORDER BY station",
+        (COUNT_DATE,),
+    ).fetchall()
+
+    assert rows == [("FCM", 20.0, 0.5), ("MSP", 20.0, 0.5)]
+
+
+def test_observed_hours_keep_the_first_listed_stations_reading(conn: psycopg.Connection) -> None:
+    _load(conn, COUNT_DATE)
+    conn.execute(
+        "INSERT INTO public.weather_hourly (station, observed_at, temperature_f)"
+        " VALUES ('FCM', '2024-12-13 12:53-06', -5.0)"
+    )
+    conn.execute(
+        "INSERT INTO public.weather_daily (station, observed_on, snow_depth_in)"
+        " VALUES ('MN2248', '2024-12-13', 20.0)"
+    )
+    fcm_first = AirportStations(hourly=("FCM", "MSP"), daily="MN2248", daily_network="MNCLIMATE")
+    noon = datetime(2024, 12, 13, 18, tzinfo=UTC)
+
+    msp_first = load_observed(conn, STATIONS, Window(COUNT_DATE, CENTRAL), COUNT_DATE)
+    observed = load_observed(conn, fcm_first, Window(COUNT_DATE, CENTRAL), COUNT_DATE)
+
+    assert (msp_first.temperature_f[noon], msp_first.snow_depth_on) == (40.0, COUNT_DATE)
+    assert (observed.temperature_f[noon], observed.snow_depth_in) == (-5.0, 20.0)

@@ -5,6 +5,8 @@ from datetime import date, datetime
 
 import psycopg
 
+from cbc_forecast.airport_weather.iem import Window
+from cbc_forecast.circle import CircleSettings
 from cbc_forecast.forecast.build import Participants, build_forecast, fit_models
 from cbc_forecast.forecast.count_day import check_reaches, count_day_weather, count_year
 from cbc_forecast.forecast.data import (
@@ -39,6 +41,7 @@ class Sources:
 def run_forecast(
     conn: psycopg.Connection,
     circle_id: int,
+    settings: CircleSettings,
     count_date: date,
     now: datetime,
     participants: int | None,
@@ -56,14 +59,15 @@ def run_forecast(
     @raises NoSnowDepthError: the daily record has no snow depth yet.
     @raises NoParticipantsError: no earlier count has participants, and none were given.
     """
-    today = local_day(now)
+    zone = settings.time_zone
+    today = local_day(now, zone)
     year = count_year(count_date)
     circle = load_circle(conn, circle_id)
     hourly = fetch_hourly_forecast(sources.nws, circle.lat, circle.lon)
-    check_reaches(hourly, count_date, today)
+    check_reaches(hourly, count_date, today, zone)
     sources.refresh_airport_weather(count_date)
-    observed = load_observed(conn, count_date, today)
-    weather = count_day_weather(hourly, observed, count_date)
+    observed = load_observed(conn, settings.airport, Window(count_date, zone), today)
+    weather = count_day_weather(hourly, observed, count_date, zone)
     turnout = (
         Participants(participants, is_set_by_user=True)
         if participants is not None
@@ -74,7 +78,7 @@ def run_forecast(
         if sources.ebird is None
         else inside_circle(conn, circle_id, fetch_recent(sources.ebird, circle.lat, circle.lon))
     )
-    counts = load_counts(conn, circle_id)
+    counts = load_counts(conn, circle_id, settings)
     logger.info("fitting and validating both model versions; this takes a few minutes")
     return build_forecast(
         fit_models(counts),

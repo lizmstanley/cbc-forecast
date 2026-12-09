@@ -7,6 +7,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from conftest import EXAMPLE_CIRCLE
 
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.fetch import PoliteDownloader
@@ -160,7 +161,7 @@ def _snowy_owl_chance(
     conn: psycopg.Connection, weather: CountDayWeather, *, use_weather: bool
 ) -> float:
     """Snowy Owl's chance from one model version, refitted here."""
-    model = Model(load_counts(conn, CIRCLE_ID), use_weather=use_weather)
+    model = Model(load_counts(conn, CIRCLE_ID, EXAMPLE_CIRCLE), use_weather=use_weather)
     inputs = Inputs(
         weather.low_f,
         weather.high_f,
@@ -179,7 +180,9 @@ def test_forecast_combines_observed_and_forecast_weather_with_the_model(
 ) -> None:
     refreshed: list[date] = []
 
-    forecast = run_forecast(conn, CIRCLE_ID, COUNT_DATE, NOW, None, _sources(refreshed, {}))
+    forecast = run_forecast(
+        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources(refreshed, {})
+    )
 
     weather = forecast.weather
     assert refreshed == [COUNT_DATE]
@@ -232,7 +235,9 @@ def test_the_record_counts_a_count_with_no_date_or_participants(
         (CIRCLE_ID,),
     )
 
-    forecast = run_forecast(conn, CIRCLE_ID, COUNT_DATE, NOW, None, _sources([], {}))
+    forecast = run_forecast(
+        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources([], {})
+    )
 
     record = forecast.worth_noting.record
     assert (record.year, record.species) == (1901, 4)
@@ -241,7 +246,7 @@ def test_the_record_counts_a_count_with_no_date_or_participants(
 def test_participants_set_by_the_forecaster_replace_the_recent_mean(
     conn: psycopg.Connection, requests: list[urllib.request.Request]
 ) -> None:
-    forecast = run_forecast(conn, CIRCLE_ID, COUNT_DATE, NOW, 75, _sources([], {}))
+    forecast = run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, 75, _sources([], {}))
 
     assert (forecast.participants, forecast.participants_set) == (75, True)
 
@@ -255,7 +260,7 @@ def test_ebird_flags_sightings_inside_the_circle_and_the_key_stays_out_of_output
     caplog.set_level(logging.DEBUG)
     sources = _sources([], {"EBIRD_API_KEY": KEY})
 
-    forecast = run_forecast(conn, CIRCLE_ID, COUNT_DATE, NOW, None, sources)
+    forecast = run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, sources)
     paths = write_forecast(tmp_path, forecast)
 
     document = json.loads(paths[0].read_text(encoding="utf-8"))
@@ -277,7 +282,9 @@ def test_a_count_past_the_nws_forecast_names_the_first_day_it_can_run(
     refreshed: list[date] = []
 
     with pytest.raises(TooFarAheadError, match="run on or after 2026-12-16"):
-        run_forecast(conn, CIRCLE_ID, date(2026, 12, 21), NOW, None, _sources(refreshed, {}))
+        run_forecast(
+            conn, CIRCLE_ID, EXAMPLE_CIRCLE, date(2026, 12, 21), NOW, None, _sources(refreshed, {})
+        )
 
     assert refreshed == []
 
@@ -286,6 +293,8 @@ def test_a_circle_without_a_center_stops_before_any_download(
     conn: psycopg.Connection, requests: list[urllib.request.Request]
 ) -> None:
     with pytest.raises(CenterNotLoadedError, match="load-land-cover"):
-        run_forecast(conn, NO_CENTER_CIRCLE_ID, COUNT_DATE, NOW, None, _sources([], {}))
+        run_forecast(
+            conn, NO_CENTER_CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources([], {})
+        )
 
     assert requests == []

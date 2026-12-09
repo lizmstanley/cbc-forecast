@@ -2,11 +2,11 @@ import math
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from statistics import fmean
+from zoneinfo import ZoneInfo
 
 from cbc_forecast.airport_weather.iem import DAYS_BEFORE
 from cbc_forecast.forecast.nws import (
     HOUR,
-    LOCAL_ZONE,
     HourlyForecast,
     HourlyValues,
     ends_at,
@@ -18,9 +18,9 @@ from cbc_forecast.forecast.nws import (
 # The same rule as airport_weather_on: a day with fewer hours gets no low, high, or mean.
 MIN_HOURS = 20
 FREEZING_F = 32.0
-# NWS stations read daily snow depth at 12Z, 6 AM Central in winter, so the count day's
+# NWS stations read daily snow depth at 12Z (6 AM Central in winter), so the count day's
 # depth is the depth as counters head out.
-SNOW_DEPTH_READ_AT = time(6)
+SNOW_DEPTH_READ_AT = time(12, tzinfo=UTC)
 
 
 class CountDateNotAheadError(ValueError):
@@ -83,14 +83,14 @@ class CountDayWeather:
     forecast_freezing_days: int
 
 
-def check_reaches(forecast: HourlyForecast, count_date: date, today: date) -> None:
+def check_reaches(forecast: HourlyForecast, count_date: date, today: date, zone: ZoneInfo) -> None:
     """@raises CountDateNotAheadError: the count is today or past.
     @raises TooFarAheadError: a layer the count day needs ends too soon; names the first day
         a forecast of the same length reaches it.
     """
     if count_date <= today:
         raise CountDateNotAheadError(count_date, today)
-    day_end = local_midnight(count_date + timedelta(days=1))
+    day_end = local_midnight(count_date + timedelta(days=1), zone)
     needed = [
         (forecast.temperature_f, day_end),
         (forecast.wind_mph, day_end),
@@ -104,7 +104,7 @@ def check_reaches(forecast: HourlyForecast, count_date: date, today: date) -> No
 
 
 def count_day_weather(
-    forecast: HourlyForecast, observed: Observed, count_date: date
+    forecast: HourlyForecast, observed: Observed, count_date: date, zone: ZoneInfo
 ) -> CountDayWeather:
     """Model weather inputs for the count, defined as airport_weather_on defines them.
 
@@ -114,12 +114,12 @@ def count_day_weather(
     @raises MissingHoursError: the count day, or one of the 14 days before, has too few hours.
     @raises ForecastGapError: an hour of precipitation or snowfall to be summed is missing.
     """
-    temperatures = _full_day(forecast.temperature_f, count_date, "forecast temperature")
-    winds = _full_day(forecast.wind_mph, count_date, "forecast wind")
+    temperatures = _full_day(forecast.temperature_f, count_date, zone, "forecast temperature")
+    winds = _full_day(forecast.wind_mph, count_date, zone, "forecast wind")
     precip = _sum_over(
         forecast.precip_in,
-        local_midnight(count_date),
-        local_midnight(count_date + timedelta(days=1)),
+        local_midnight(count_date, zone),
+        local_midnight(count_date + timedelta(days=1), zone),
         "forecast precipitation",
     )
     snowfall = _sum_over(
@@ -129,7 +129,7 @@ def count_day_weather(
         "forecast snowfall",
     )
     freezing, forecast_days = freezing_degree_days(
-        observed.temperature_f, forecast.temperature_f, count_date
+        observed.temperature_f, forecast.temperature_f, count_date, zone
     )
     return CountDayWeather(
         low_f=min(temperatures),
@@ -144,7 +144,7 @@ def count_day_weather(
 
 
 def freezing_degree_days(
-    observed: HourlyValues, forecast: HourlyValues, count_date: date
+    observed: HourlyValues, forecast: HourlyValues, count_date: date, zone: ZoneInfo
 ) -> tuple[float, int]:
     """Freezing degree-days over the 14 days before the count, each day's mean from observed
     hours and forecast hours where none was observed.
@@ -153,9 +153,9 @@ def freezing_degree_days(
     @raises MissingHoursError: a day has too few hours.
     """
     merged = {**forecast, **observed}
-    forecast_days = {local_day(hour) for hour in forecast.keys() - observed.keys()}
+    forecast_days = {local_day(hour, zone) for hour in forecast.keys() - observed.keys()}
     days = [count_date - timedelta(days=n) for n in range(DAYS_BEFORE, 0, -1)]
-    means = [fmean(_full_day(merged, day, "temperature")) for day in days]
+    means = [fmean(_full_day(merged, day, zone, "temperature")) for day in days]
     return (
         sum(max(0.0, FREEZING_F - mean) for mean in means),
         sum(day in forecast_days for day in days),
@@ -167,8 +167,8 @@ def count_year(count_date: date) -> int:
     return count_date.year if count_date.month > 6 else count_date.year - 1
 
 
-def _full_day(values: HourlyValues, day: date, what: str) -> list[float]:
-    hours = hours_on(values, day)
+def _full_day(values: HourlyValues, day: date, zone: ZoneInfo, what: str) -> list[float]:
+    hours = hours_on(values, day, zone)
     if len(hours) < MIN_HOURS:
         raise MissingHoursError(what, day, len(hours))
     return hours
@@ -184,4 +184,4 @@ def _sum_over(values: HourlyValues, start: datetime, end: datetime, what: str) -
 
 
 def _snow_depth_time(day: date) -> datetime:
-    return datetime.combine(day, SNOW_DEPTH_READ_AT, tzinfo=LOCAL_ZONE).astimezone(UTC)
+    return datetime.combine(day, SNOW_DEPTH_READ_AT)
