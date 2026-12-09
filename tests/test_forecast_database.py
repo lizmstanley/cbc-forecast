@@ -17,6 +17,7 @@ from cbc_forecast.forecast.choose import ChanceSource
 from cbc_forecast.forecast.count_day import CountDayWeather, TooFarAheadError
 from cbc_forecast.forecast.data import CenterNotLoadedError
 from cbc_forecast.forecast.ebird import keyed_downloader
+from cbc_forecast.forecast.open_meteo import forecast_url
 from cbc_forecast.forecast.report import write_forecast
 from cbc_forecast.forecast.run import Sources, run_forecast
 from cbc_forecast.model.data import Inputs, load_counts
@@ -36,6 +37,7 @@ RESPONSES = {
     "https://api.ebird.org/v2/data/obs/geo/recent?lat=44.8127&lng=-93.2199&dist=13&back=7": (
         FIXTURES / "ebird" / "recent.json"
     ),
+    forecast_url(44.8127, -93.2199): FIXTURES / "open_meteo" / "forecast.json",
 }
 
 
@@ -188,6 +190,7 @@ def _sources(
 ) -> Sources:
     return Sources(
         nws=PoliteDownloader(min_interval_s=0),
+        open_meteo=PoliteDownloader(min_interval_s=0),
         ebird=keyed_downloader(environ),
         refresh_airport_weather=refreshed.append,
         refresh_rivers=(rivers_refreshed if rivers_refreshed is not None else []).append,
@@ -423,15 +426,49 @@ def test_ebird_flags_sightings_inside_the_circle_and_the_key_stays_out_of_output
     assert KEY not in caplog.text
 
 
-def test_a_count_past_the_nws_forecast_names_the_first_day_it_can_run(
+def test_a_count_past_the_nws_forecast_takes_open_meteo_for_the_days_beyond(
+    conn: psycopg.Connection, requests: list[urllib.request.Request], tmp_path: Path
+) -> None:
+    count_date = date(2026, 12, 21)
+
+    forecast = run_forecast(
+        conn, CIRCLE_ID, EXAMPLE_CIRCLE, count_date, NOW, None, _sources([], {})
+    )
+    document = json.loads(write_forecast(tmp_path, forecast)[0].read_text(encoding="utf-8"))
+
+    weather = forecast.weather
+    assert [r.host for r in requests] == [
+        "api.weather.gov",
+        "api.weather.gov",
+        "api.open-meteo.com",
+    ]
+    # Open-Meteo alternates 8 and 12 °F, 8 mph, and 0.01 in of rain each hour.
+    assert (weather.low_f, weather.high_f, weather.mean_wind_mph) == (8.0, 12.0, 8.0)
+    assert weather.precip_in == pytest.approx(0.24)
+    # NWS: 2 in on Dec 18 and 1 in on Dec 19; then Open-Meteo, 0.1 in each hour from noon
+    # Dec 19 to 6 AM on count day.
+    assert weather.forecast_snowfall_in == pytest.approx(3 + 42 * 0.1)
+    # Observed 20 °F to noon Dec 14; NWS 23 °F to Dec 19, which is 14 and 32 °F; Dec 20 at 10.
+    assert weather.freezing_degree_days == pytest.approx(7 * 12 + (32 - 21.5) + 4 * 9 + 4.5 + 22)
+    assert forecast.lead_days == 7
+    assert document["inputs"]["low_f"]["source"] == "Open-Meteo forecast"
+    assert document["inputs"]["freezing_degree_days"]["source"] == (
+        "observed and NWS and Open-Meteo forecast"
+    )
+    assert document["long_range"]["lead_days"] == 7
+    assert any("Open-Meteo" in line for line in document["attribution"])
+
+
+def test_a_count_past_the_open_meteo_forecast_names_the_first_day_it_can_run(
     conn: psycopg.Connection, requests: list[urllib.request.Request]
 ) -> None:
     refreshed: list[date] = []
     rivers_refreshed: list[date] = []
     sources = _sources(refreshed, {}, rivers_refreshed)
 
+    # The fixture's last hour is 23:00 UTC Dec 22, 31 hours short of the count day's end.
     with pytest.raises(TooFarAheadError, match="run on or after 2026-12-16"):
-        run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, date(2026, 12, 21), NOW, None, sources)
+        run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, date(2026, 12, 23), NOW, None, sources)
 
     assert (refreshed, rivers_refreshed) == ([], [])
 

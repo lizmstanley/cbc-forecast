@@ -7,8 +7,16 @@ import psycopg
 
 from cbc_forecast.airport_weather.iem import Window
 from cbc_forecast.circle import CircleSettings
+from cbc_forecast.forecast import open_meteo
 from cbc_forecast.forecast.build import Participants, build_forecast, fit_models
-from cbc_forecast.forecast.count_day import check_reaches, count_day_weather, count_year
+from cbc_forecast.forecast.count_day import (
+    check_ahead,
+    check_reaches,
+    count_day_weather,
+    count_year,
+    extend,
+    falls_short,
+)
 from cbc_forecast.forecast.data import (
     inside_circle,
     load_circle,
@@ -32,6 +40,7 @@ logger = logging.getLogger(__name__)
 class Sources:
     """Where a forecast's outside data comes from.
 
+    @param open_meteo: asked only when the NWS forecast ends before the count needs it.
     @param ebird: None when the forecaster has set no eBird key.
     @param refresh_airport_weather: stores observed airport weather for the count's window.
     @param refresh_rivers: stores river readings for the count's window.
@@ -43,6 +52,7 @@ class Sources:
     """
 
     nws: Callable[[str], bytes]
+    open_meteo: Callable[[str], bytes]
     ebird: Callable[[str], bytes] | None
     refresh_airport_weather: Callable[[date], None]
     refresh_rivers: Callable[[date], None]
@@ -66,7 +76,8 @@ def run_forecast(
     @raises CenterNotLoadedError: the circle has no center.
     @raises NoMouStatusesError: an MOU circle was loaded without status marks.
     @raises CountDateNotAheadError: the count is today or past.
-    @raises TooFarAheadError: the NWS forecast does not reach the end of the count day.
+    @raises TooFarAheadError: the NWS forecast, extended by Open-Meteo's, does not reach the
+        end of the count day.
     @raises MissingHoursError: a day has too few hourly temperatures, observed or forecast.
     @raises ForecastGapError: an hour of count-day precipitation or snowfall is missing.
     @raises NoSnowDepthError: the daily record has no snow depth yet.
@@ -78,6 +89,11 @@ def run_forecast(
     circle = load_circle(conn, circle_id)
     mou_statuses = load_mou_statuses(conn, circle, year)
     hourly = fetch_hourly_forecast(sources.nws, circle.lat, circle.lon)
+    check_ahead(count_date, today)
+    if falls_short(hourly, count_date, zone):
+        logger.info("the NWS forecast ends before %s; extending it with Open-Meteo's", count_date)
+        long_range = open_meteo.fetch_hourly_forecast(sources.open_meteo, circle.lat, circle.lon)
+        hourly = extend(hourly, long_range, count_date, zone)
     check_reaches(hourly, count_date, today, zone)
     sources.refresh_airport_weather(count_date)
     sources.refresh_rivers(count_date)
@@ -110,6 +126,7 @@ def run_forecast(
         circle,
         count_date,
         now,
+        (count_date - today).days,
         weather,
         observed,
         turnout,

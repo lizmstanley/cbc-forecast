@@ -100,8 +100,8 @@ DEFAULT_OUTPUT_DIR = Path("output")
 DEFAULT_RESULTS_DIR = Path("results")
 DEFAULT_FORECAST_DIR = Path("forecasts")
 IEM_REQUEST_INTERVAL_S = 2.0
-NWS_ATTEMPTS = 3
-NWS_RETRY_WAIT_S = 10.0
+FORECAST_ATTEMPTS = 3
+FORECAST_RETRY_WAIT_S = 10.0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -279,7 +279,7 @@ def _parser() -> argparse.ArgumentParser:
     forecast = commands.add_parser(
         "forecast",
         parents=[circle_option],
-        help="forecast what an upcoming count will find, from the NWS forecast for count day",
+        help="forecast what an upcoming count will find, from the weather forecast for count day",
     )
     forecast.add_argument(
         "--date", type=date.fromisoformat, required=True, help="the count date, YYYY-MM-DD"
@@ -634,8 +634,11 @@ def _positive_int(text: str) -> int:
 
 def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
     sources = Sources(
-        # Forecasts change with each NWS update, so each run downloads them fresh.
-        nws=retrying(PoliteDownloader(), attempts=NWS_ATTEMPTS, wait_s=NWS_RETRY_WAIT_S),
+        # Forecasts change with each update, so each run downloads them fresh.
+        nws=retrying(PoliteDownloader(), attempts=FORECAST_ATTEMPTS, wait_s=FORECAST_RETRY_WAIT_S),
+        open_meteo=retrying(
+            PoliteDownloader(), attempts=FORECAST_ATTEMPTS, wait_s=FORECAST_RETRY_WAIT_S
+        ),
         ebird=keyed_downloader(os.environ),
         refresh_airport_weather=lambda day: _load_airport_weather(settings, day, args.cache_dir),
         refresh_rivers=lambda day: _refresh_rivers(settings, day),

@@ -8,11 +8,12 @@ from cbc_forecast.airport_weather.iem import DAYS_BEFORE
 from cbc_forecast.cbc_results.load import ResultsSource
 from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
-from cbc_forecast.forecast.count_day import CountDayWeather
+from cbc_forecast.forecast.count_day import CountDayWeather, Provider
 from cbc_forecast.forecast.discussion import NO_SNOW_IN, WeatherDiscussion, WorthNoting, snow_amount
 from cbc_forecast.forecast.ebird import CREDIT as EBIRD_CREDIT
 from cbc_forecast.forecast.ebird import RecentSightings
 from cbc_forecast.forecast.numbers import NumberForecast
+from cbc_forecast.forecast.open_meteo import CREDIT as OPEN_METEO_CREDIT
 from cbc_forecast.forecast.outlook import CREDIT as OUTLOOK_CREDIT
 from cbc_forecast.forecast.outlook import SOURCE as OUTLOOK_SOURCE
 from cbc_forecast.forecast.outlook import IrruptionOutlook
@@ -29,10 +30,10 @@ BIRD_DATA_CREDITS = {
     " Audubon Society and through the generous efforts of Birds Canada and countless"
     " volunteers across the Western Hemisphere.",
 }
-WEATHER_CREDITS = (
-    "Forecast: National Weather Service (https://www.weather.gov)",
+NWS_CREDIT = "Forecast: National Weather Service (https://www.weather.gov)"
+IEM_CREDIT = (
     "Observed weather courtesy of the Iowa Environmental Mesonet, Iowa State University"
-    " (https://mesonet.agron.iastate.edu)",
+    " (https://mesonet.agron.iastate.edu)"
 )
 USGS_CREDIT = "River data: U.S. Geological Survey (https://waterdata.usgs.gov)"
 DNR_CREDIT = (
@@ -76,7 +77,8 @@ class AddedInput:
 class Forecast:
     """A count's forecast, everything the JSON and markdown files say.
 
-    `sightings` is None when no eBird key was set; `outlook` is None when the season has no
+    `lead_days` counts from the run's local day to the count. `sightings` is None when no
+    eBird key was set; `outlook` is None when the season has no
     irruption outlook; `mou_statuses` is empty when the circle's results have no MOU marks.
     """
 
@@ -84,6 +86,7 @@ class Forecast:
     results_source: ResultsSource
     count_date: date
     generated_at: datetime
+    lead_days: int
     weather: CountDayWeather
     snow_depth_observed_in: float
     snow_depth_observed_on: date
@@ -109,8 +112,14 @@ class Forecast:
         return round(self.expected_total + self.total_check.error_high)
 
     @property
+    def uses_long_range(self) -> bool:
+        """Whether any weather input took hours from Open-Meteo past the NWS forecast."""
+        return any(Provider.OPEN_METEO in p for p in self.weather.forecast_from.values())
+
+    @property
     def attribution(self) -> tuple[str, ...]:
-        credits = (BIRD_DATA_CREDITS[self.results_source], *WEATHER_CREDITS)
+        long_range = (OPEN_METEO_CREDIT,) if self.uses_long_range else ()
+        credits = (BIRD_DATA_CREDITS[self.results_source], NWS_CREDIT, *long_range, IEM_CREDIT)
         river = (USGS_CREDIT,) if self.discussion.rivers else ()
         lakes = (
             (DNR_CREDIT,)
@@ -145,6 +154,9 @@ def to_json(forecast: Forecast) -> dict[str, object]:
         "circle": forecast.circle_name,
         "date": forecast.count_date.isoformat(),
         "generated_at": forecast.generated_at.isoformat(timespec="seconds"),
+        "long_range": {"lead_days": forecast.lead_days, "note": _long_range_note(forecast)}
+        if forecast.uses_long_range
+        else None,
         "inputs": _inputs_json(forecast),
         "added_inputs": [
             {
@@ -174,6 +186,7 @@ def to_markdown(forecast: Forecast) -> str:
         "",
         f"Generated {forecast.generated_at:%Y-%m-%d %H:%M %Z}.",
         "",
+        *([f"**{_long_range_note(forecast)}**", ""] if forecast.uses_long_range else []),
         *_total_markdown(forecast),
         "",
         "## Count-day inputs",
@@ -219,20 +232,29 @@ def _inputs_json(forecast: Forecast) -> dict[str, object]:
     weather = forecast.weather
     forecast_days = weather.forecast_freezing_days
     return {
-        "low_f": {"value": round(weather.low_f, 1), "source": "forecast"},
-        "high_f": {"value": round(weather.high_f, 1), "source": "forecast"},
-        "mean_wind_mph": {"value": round(weather.mean_wind_mph, 1), "source": "forecast"},
-        "precip_in": {"value": round(weather.precip_in, 2), "source": "forecast"},
+        "low_f": {"value": round(weather.low_f, 1), "source": _forecast_label(forecast, "low_f")},
+        "high_f": {
+            "value": round(weather.high_f, 1),
+            "source": _forecast_label(forecast, "high_f"),
+        },
+        "mean_wind_mph": {
+            "value": round(weather.mean_wind_mph, 1),
+            "source": _forecast_label(forecast, "mean_wind_mph"),
+        },
+        "precip_in": {
+            "value": round(weather.precip_in, 2),
+            "source": _forecast_label(forecast, "precip_in"),
+        },
         "snow_depth_in": {
             "value": round(weather.snow_depth_in, 1),
-            "source": "observed and forecast",
+            "source": f"observed and {_forecast_label(forecast, 'snow_depth_in')}",
             "observed_in": forecast.snow_depth_observed_in,
             "observed_on": forecast.snow_depth_observed_on.isoformat(),
             "forecast_snowfall_in": round(weather.forecast_snowfall_in, 1),
         },
         "freezing_degree_days": {
             "value": round(weather.freezing_degree_days, 1),
-            "source": _freezing_source(forecast_days),
+            "source": _freezing_source(forecast),
             "forecast_days": forecast_days,
         },
         "participants": {
@@ -429,22 +451,26 @@ def _total_markdown(forecast: Forecast) -> list[str]:
 def _input_rows(forecast: Forecast) -> list[tuple[str, str, str]]:
     weather = forecast.weather
     return [
-        ("Low", f"{weather.low_f:.0f} °F", "forecast"),
-        ("High", f"{weather.high_f:.0f} °F", "forecast"),
-        ("Mean wind", f"{weather.mean_wind_mph:.0f} mph", "forecast"),
-        ("Precipitation", f"{weather.precip_in:.2f} in", "forecast"),
+        ("Low", f"{weather.low_f:.0f} °F", _forecast_label(forecast, "low_f")),
+        ("High", f"{weather.high_f:.0f} °F", _forecast_label(forecast, "high_f")),
+        (
+            "Mean wind",
+            f"{weather.mean_wind_mph:.0f} mph",
+            _forecast_label(forecast, "mean_wind_mph"),
+        ),
+        ("Precipitation", f"{weather.precip_in:.2f} in", _forecast_label(forecast, "precip_in")),
         (
             "Snow depth",
             _snow_value(weather.snow_depth_in),
             f"{forecast.snow_depth_observed_in:.1f} in observed"
             f" {forecast.snow_depth_observed_on}, plus {weather.forecast_snowfall_in:.1f} in"
-            " forecast snowfall",
+            f" {_forecast_label(forecast, 'snow_depth_in')} snowfall",
         ),
         (
             f"Freezing degree-days, {DAYS_BEFORE} days before",
             f"{weather.freezing_degree_days:.0f}",
-            f"{_freezing_source(weather.forecast_freezing_days)}"
-            f" ({weather.forecast_freezing_days} of {DAYS_BEFORE} days forecast)",
+            f"{_freezing_source(forecast)}"
+            f" ({weather.forecast_freezing_days} of {DAYS_BEFORE} days used a forecast hour)",
         ),
         ("Counters", str(forecast.turnout.counters), _participants_source(forecast.turnout)),
         *(
@@ -538,10 +564,29 @@ def _row(cells: Sequence[str]) -> str:
     return f"| {' | '.join(cells)} |"
 
 
-def _freezing_source(forecast_days: int) -> str:
-    if forecast_days == 0:
+def _freezing_source(forecast: Forecast) -> str:
+    weather = forecast.weather
+    if weather.forecast_freezing_days == 0:
         return "observed"
-    return "forecast" if forecast_days == DAYS_BEFORE else "observed and forecast"
+    label = _forecast_label(forecast, "freezing_degree_days")
+    return f"observed and {label}" if weather.observed_freezing_days else label
+
+
+def _forecast_label(forecast: Forecast, name: str) -> str:
+    """`forecast`, or when Open-Meteo filled in past the NWS forecast, the forecasts the input
+    came from, by name."""
+    if not forecast.uses_long_range:
+        return "forecast"
+    return f"{' and '.join(forecast.weather.forecast_from[name])} forecast"
+
+
+def _long_range_note(forecast: Forecast) -> str:
+    return (
+        f"This count is {forecast.lead_days} days out, past the end of the NWS forecast, so"
+        " inputs marked Open-Meteo come from its longer-range forecast. Forecasts more than a"
+        " week out are much less reliable: treat the weather inputs, and the chances and"
+        " numbers they move, as rough."
+    )
 
 
 def _participants_source(turnout: Turnout) -> str:
