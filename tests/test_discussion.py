@@ -148,7 +148,7 @@ def test_the_freeze_finding_needs_a_waterfowl_or_gull_species_on_the_weather_mod
     assert freeze_finding(0, past, species, GROUPS) is None
 
 
-def test_the_freeze_finding_compares_waterfowl_and_gulls_found_in_like_counts() -> None:
+def test_the_freeze_finding_compares_waterfowl_and_gulls_found_in_this_years_third() -> None:
     water = frozenset({"Mallard", "Ring-billed Gull"})
     past = [
         # Canvasback is waterfowl but not fitted, so it is not counted.
@@ -172,13 +172,36 @@ def test_the_freeze_finding_compares_waterfowl_and_gulls_found_in_like_counts() 
     assert (finding.found_similar, finding.other_counts, finding.found_other) == (2, 4, 0.5)
     assert (finding.species_fitted, finding.species_using_weather) == (2, 1)
     assert finding.text == (
-        "In the 2 past counts with freezing degree-days like this year's (10 to 20), counters"
-        " found 2.0 of the 2 waterfowl and gull species the model fits on average, against"
-        " 0.5 in the other 4. Counts also changed over the decades, so this is not the"
-        " weather's effect alone. On held-out years, the weather model predicted 1 of the 2"
-        " better than the version without weather, so their chances here use this year's"
-        " weather."
+        "In the 2 mildest past counts (freezing degree-days 10 to 20), counters found 2.0 of"
+        " the 2 waterfowl and gull species the model fits on average, against 0.5 in the other"
+        " 4. Counts also changed over the decades, so this is not the weather's effect alone."
+        " On held-out years, the weather model predicted 1 of the 2 better than the version"
+        " without weather, so their chances here use this year's weather."
     )
+
+
+@pytest.mark.parametrize(
+    ("freezing", "opening"),
+    [
+        pytest.param(0, "In the 2 mildest past counts (freezing degree-days 10 to 20)", id="low"),
+        pytest.param(
+            250,
+            "In the 2 past counts in the middle third for freezing degree-days (200 to 300)",
+            id="middle",
+        ),
+        pytest.param(
+            1000, "In the 2 coldest past counts (freezing degree-days 400 to 500)", id="high"
+        ),
+    ],
+)
+def test_the_freeze_finding_names_this_years_third(freezing: float, opening: str) -> None:
+    past = [_count(2000 + i, freezing=f) for i, f in enumerate((10, 20, 200, 300, 400, 500))]
+    species = [_species("Mallard", 0.6, ChanceSource.WEATHER, 0.4)]
+
+    finding = freeze_finding(freezing, past, species, GROUPS)
+
+    assert finding is not None
+    assert finding.text.startswith(f"{opening}, counters found 0.0 of the 1 ")
 
 
 def test_worth_noting_lists_unlikely_species_seen_and_species_new_to_the_count() -> None:
