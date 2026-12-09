@@ -128,6 +128,15 @@ class CircleDownload:
     weather: tuple[PublishedWeather, ...]
 
 
+@dataclass(frozen=True)
+class CirclePlace:
+    """What the download says about where a circle is."""
+
+    code: str
+    name: str
+    center: LatLon
+
+
 def read_download(download: Path, code: str, current_names: Mapping[str, str]) -> CircleDownload:
     """The circle's counts, effort, center, and count-day weather from Audubon's full download.
 
@@ -144,6 +153,22 @@ def read_download(download: Path, code: str, current_names: Mapping[str, str]) -
     circle = _circle_download(download, code, current_names, species_rows, frozenset(Report))
     latest = max(count.count_number for count in circle.results.counts)
     return replace(circle, results=replace(circle.results, center=_center(species_rows, latest)))
+
+
+def read_circle_place(download: Path, code: str) -> CirclePlace:
+    """The circle's name and latest center, from the download's species report alone.
+
+    @raises AudubonDownloadError: the download is not a zip or folder with one species report.
+    @raises AudubonFileError: the report lacks a column, or a value doesn't parse.
+    @raises AudubonResultsError: the circle has no rows, or its latest count's rows disagree.
+    """
+    rows = _species_rows(download, code)
+    latest = max(r.count_number for r in rows)
+    return CirclePlace(
+        code=code,
+        name=next(r.circle_name for r in rows if r.count_number == latest),
+        center=_center(rows, latest),
+    )
 
 
 def read_report_files(path: Path, code: str, current_names: Mapping[str, str]) -> CircleDownload:

@@ -23,6 +23,7 @@ from cbc_forecast.cbc_results.audubon import (
 from cbc_forecast.cbc_results.download import (
     AudubonDownloadError,
     CircleDownload,
+    read_circle_place,
     read_download,
     read_report_files,
 )
@@ -42,6 +43,7 @@ from cbc_forecast.cbc_results.supplement import (
     with_supplements,
 )
 from cbc_forecast.circle import (
+    AUDUBON_CODE,
     CIRCLES_DIR,
     DEFAULT_CIRCLE,
     AudubonResults,
@@ -53,10 +55,13 @@ from cbc_forecast.circle import (
     circle_settings_path,
     load_circle_settings,
 )
+from cbc_forecast.circle_setup.find import NoDailyRecordError, NoHourlyStationError, find_sources
+from cbc_forecast.circle_setup.settings_file import settings_text
 from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.count_weather.load import load_circle_weather
 from cbc_forecast.count_weather.page import parse_weather_summary, weather_summary_url
 from cbc_forecast.db import database_url, migrate
+from cbc_forecast.env_file import ENV_FILE, EnvFileError, with_env_file
 from cbc_forecast.fetch import CachedFetcher, Fetcher, PoliteDownloader, retrying
 from cbc_forecast.forecast.build import fit_models
 from cbc_forecast.forecast.candidate_report import write_candidate_results
@@ -124,6 +129,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     # tifffile warns on every MRLC GeoTIFF that its no-data tag is "250.0", not an integer.
     logging.getLogger("tifffile").setLevel(logging.ERROR)
+    if args.command == "init":
+        _init(args.code, args.data, args.force)
+        return 0
     settings = _circle_settings(args.circle)
     if args.command == "load-weather":
         _load_weather(settings.results, args.cache_dir)
@@ -195,6 +203,21 @@ def _parser() -> argparse.ArgumentParser:
     )
     circle_and_cache_options = argparse.ArgumentParser(
         add_help=False, parents=[circle_option, cache_option]
+    )
+    init = commands.add_parser(
+        "init",
+        help="write a circle's settings file from your Audubon CBC download and nearby public"
+        " sources",
+    )
+    init.add_argument("code", type=_audubon_code, help="the circle's code in Audubon's data")
+    init.add_argument(
+        "--data",
+        type=Path,
+        required=True,
+        help="your Audubon CBC download: the zip as Audubon sent it, or its unzipped folder",
+    )
+    init.add_argument(
+        "--force", action="store_true", help="replace the circle's settings file if it exists"
     )
     commands.add_parser(
         "load-cbc",
@@ -707,6 +730,41 @@ def _fit_model(settings: CircleSettings, out: Path) -> None:
     logger.info("results in %s", out)
 
 
+def _audubon_code(text: str) -> str:
+    if not AUDUBON_CODE.fullmatch(text):
+        raise argparse.ArgumentTypeError(f"must be 2 to 6 capital letters or digits, got {text}")
+    return text
+
+
+def _init(code: str, download: Path, is_replacing: bool) -> None:
+    path = circle_settings_path(code.lower())
+    if path.exists() and not is_replacing:
+        raise SystemExit(f"{path} exists; pass --force to replace it")
+    try:
+        place = read_circle_place(download, code)
+    except (AudubonDownloadError, AudubonFileError, AudubonResultsError) as err:
+        raise SystemExit(str(err)) from err
+    logger.info("%s %s: center %s,%s", code, place.name, place.center.lat, place.center.lon)
+    try:
+        found = find_sources(
+            PoliteDownloader(min_interval_s=IEM_REQUEST_INTERVAL_S),
+            place.center,
+            datetime.now(UTC).date(),
+        )
+    except (NoHourlyStationError, NoDailyRecordError) as err:
+        raise SystemExit(str(err)) from err
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(settings_text(place, download, found), encoding="utf-8")
+    logger.info("wrote %s; run the other commands with --circle %s", path, code.lower())
+
+
+def _environment() -> dict[str, str]:
+    try:
+        return with_env_file(os.environ)
+    except EnvFileError as err:
+        raise SystemExit(str(err)) from err
+
+
 def _positive_int(text: str) -> int:
     value = int(text)
     if value <= 0:
@@ -721,14 +779,14 @@ def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
         open_meteo=retrying(
             PoliteDownloader(), attempts=FORECAST_ATTEMPTS, wait_s=FORECAST_RETRY_WAIT_S
         ),
-        ebird=keyed_downloader(os.environ),
+        ebird=keyed_downloader(_environment()),
         refresh_airport_weather=lambda day: _load_airport_weather(settings, day, args.cache_dir),
         refresh_rivers=lambda day: _refresh_rivers(settings, day),
         refresh_north_snow=lambda day: _refresh_north_snow(settings, day),
         refresh_lake_ice=lambda: _refresh_lake_ice(settings),
     )
     if sources.ebird is None:
-        logger.info("no %s set, so no eBird sightings", KEY_VARIABLE)
+        logger.info("no %s in the environment or %s, so no eBird sightings", KEY_VARIABLE, ENV_FILE)
     try:
         with psycopg.connect(database_url()) as conn:
             migrate(conn)
