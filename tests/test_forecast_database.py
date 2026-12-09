@@ -207,6 +207,35 @@ def test_forecast_combines_observed_and_forecast_weather_with_the_model(
     assert forecast.history_average == pytest.approx(1 + 5 / 10 + 1 / 10)
     assert forecast.sightings is None
     assert [r.host for r in requests] == ["api.weather.gov", "api.weather.gov"]
+    # Snow depth 0 to 3 in on past counts, 5 this year.
+    snow = next(r for r in forecast.discussion.ranks if r.input == "snow_depth_in")
+    assert (snow.past_counts, snow.below, snow.as_extreme_since) == (14, 14, None)
+    # 2012 found all three species; 2023, an odd year, only Mallard.
+    worth_noting = forecast.worth_noting
+    assert (worth_noting.record.year, worth_noting.record.species) == (2012, 3)
+    assert (worth_noting.last_count.year, worth_noting.last_count.species) == (2023, 1)
+
+
+def test_the_record_counts_a_count_with_no_date_or_participants(
+    conn: psycopg.Connection, requests: list[urllib.request.Request]
+) -> None:
+    conn.execute(
+        "INSERT INTO public.cbc_count (circle_id, count_number, count_year) VALUES (%s, 1, 1901)",
+        (CIRCLE_ID,),
+    )
+    conn.execute(
+        "INSERT INTO public.cbc_species_count (circle_id, count_number, mou_bird_id,"
+        " reported_name, scientific_name, species, number_seen, is_count_week)"
+        " SELECT %s, 1, b.id, b.name, b.name, b.name, 1, false"
+        " FROM (VALUES (1, 'Mallard'), (2, 'Snowy Owl'), (3, 'Smew'), (4, 'Gadwall'))"
+        "   AS b (id, name)",
+        (CIRCLE_ID,),
+    )
+
+    forecast = run_forecast(conn, CIRCLE_ID, COUNT_DATE, NOW, None, _sources([], {}))
+
+    record = forecast.worth_noting.record
+    assert (record.year, record.species) == (1901, 4)
 
 
 def test_participants_set_by_the_forecaster_replace_the_recent_mean(

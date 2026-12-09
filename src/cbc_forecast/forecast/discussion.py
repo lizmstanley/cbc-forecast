@@ -1,0 +1,442 @@
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
+from enum import StrEnum
+from statistics import fmean
+
+from cbc_forecast.airport_weather.iem import DAYS_BEFORE
+from cbc_forecast.forecast.choose import ChanceSource
+from cbc_forecast.forecast.ebird import DAYS_BACK, RecentSightings
+from cbc_forecast.forecast.species import Band, SpeciesForecast
+from cbc_forecast.model.data import CountYear, Inputs
+
+# Validation backs weather only for these groups, through freezing degree-days.
+WATER_GROUPS = frozenset({"waterfowl", "gulls"})
+SNOW_COVER_IN = 1.0
+# "The mildest since" a count only a few counts back says little.
+SINCE_MIN_COUNTS_AFTER = 5
+MOVED_MIN = 0.05
+MOVED_TOP = 5
+LOW_BANDS = frozenset({Band.LONG_SHOT, Band.UNLIKELY})
+NOT_ONE_SPECIES = ("sp.", "/", " x ", "(")
+
+
+class Third(StrEnum):
+    LOW = "low"
+    MIDDLE = "middle"
+    HIGH = "high"
+
+
+@dataclass(frozen=True)
+class Condition:
+    """How one weather input reads in a sentence.
+
+    `label` is a format string for the value; `zero` opens the sentence when the value is 0.
+    """
+
+    name: str
+    read: Callable[[Inputs], float]
+    digits: int
+    label: str
+    zero: str | None
+    lower: str
+    higher: str
+    lowest: str
+    highest: str
+
+
+CONDITIONS = (
+    Condition(
+        "low_f",
+        lambda i: i.low_f,
+        1,
+        "Low {:.0f} °F",
+        None,
+        "colder than",
+        "milder than",
+        "the coldest",
+        "the mildest",
+    ),
+    Condition(
+        "high_f",
+        lambda i: i.high_f,
+        1,
+        "High {:.0f} °F",
+        None,
+        "colder than",
+        "warmer than",
+        "the coldest",
+        "the warmest",
+    ),
+    Condition(
+        "mean_wind_mph",
+        lambda i: i.mean_wind_mph,
+        1,
+        "Mean wind {:.0f} mph",
+        None,
+        "calmer than",
+        "windier than",
+        "the calmest",
+        "the windiest",
+    ),
+    Condition(
+        "precip_in",
+        lambda i: i.precip_in,
+        2,
+        "Precipitation {:.2f} in",
+        "No precipitation forecast",
+        "drier than",
+        "wetter than",
+        "the driest",
+        "the wettest",
+    ),
+    Condition(
+        "snow_depth_in",
+        lambda i: i.snow_depth_in,
+        1,
+        "Snow depth {:.1f} in",
+        "No snow on the ground",
+        "less snow than",
+        "more snow than",
+        "the least snow",
+        "the most snow",
+    ),
+    Condition(
+        "freezing_degree_days",
+        lambda i: i.freezing_degree_days,
+        1,
+        f"Freezing degree-days {{:.0f}} over the {DAYS_BEFORE} days before",
+        f"No freezing degree-days in the {DAYS_BEFORE} days before",
+        "milder than",
+        "colder than",
+        "the mildest",
+        "the coldest",
+    ),
+)
+
+
+@dataclass(frozen=True)
+class Rank:
+    """This year's value of one input against the past counts.
+
+    `as_extreme_since` is the latest past count at least as extreme on this year's side of the
+    middle; None when no past count was.
+    """
+
+    input: str
+    value: float
+    past_counts: int
+    below: int
+    same: int
+    above: int
+    as_extreme_since: int | None
+    third: Third
+    text: str
+
+
+@dataclass(frozen=True)
+class FreezeFinding:
+    """How many of the waterfowl and gull species the model fits were found on past counts
+    with freezing degree-days like this year's, against the other past counts, and how many of
+    them take the weather model's chance."""
+
+    similar_counts: int
+    similar_low: float
+    similar_high: float
+    found_similar: float
+    other_counts: int
+    found_other: float
+    species_fitted: int
+    species_using_weather: int
+    text: str
+
+
+@dataclass(frozen=True)
+class GeneralContext:
+    input: str
+    direction: str
+    text: str
+
+
+@dataclass(frozen=True)
+class ContextRule:
+    context: GeneralContext
+    applies: Callable[[Rank], bool]
+
+
+GENERAL_CONTEXT = (
+    ContextRule(
+        GeneralContext(
+            "snow_depth_in",
+            "none",
+            "With little or no snow on the ground, ground-feeding birds such as juncos,"
+            " sparrows, and Wild Turkeys can find food almost anywhere, so they spread out"
+            " and fewer come to feeders.",
+        ),
+        lambda r: r.value < SNOW_COVER_IN,
+    ),
+    ContextRule(
+        GeneralContext(
+            "snow_depth_in",
+            "cover",
+            "Snow on the ground covers seeds and other food, so ground-feeding birds such as"
+            " juncos, sparrows, and Wild Turkeys gather at feeders and bare patches, where"
+            " they're easier to find.",
+        ),
+        lambda r: r.value >= SNOW_COVER_IN,
+    ),
+    ContextRule(
+        GeneralContext(
+            "freezing_degree_days",
+            "low",
+            "After a mild stretch, lakes and rivers stay open, so waterfowl and gulls can stay"
+            " spread across many lakes, and some that usually leave may still be around.",
+        ),
+        lambda r: r.third is Third.LOW,
+    ),
+    ContextRule(
+        GeneralContext(
+            "freezing_degree_days",
+            "high",
+            "After a cold stretch, most lakes freeze, pushing waterfowl and gulls onto the last"
+            " open water, such as rivers and power plant outflows, or out of the area.",
+        ),
+        lambda r: r.third is Third.HIGH,
+    ),
+    ContextRule(
+        GeneralContext(
+            "low_f",
+            "low",
+            "Cold cuts how many birds counters find: small birds stay in cover and move less,"
+            " and counters spend less time on foot.",
+        ),
+        lambda r: r.third is Third.LOW,
+    ),
+    ContextRule(
+        GeneralContext(
+            "mean_wind_mph",
+            "high",
+            "Wind cuts how many birds counters find: small birds stay low in cover, and calls"
+            " are hard to hear.",
+        ),
+        lambda r: r.third is Third.HIGH,
+    ),
+)
+
+
+@dataclass(frozen=True)
+class WeatherDiscussion:
+    ranks: tuple[Rank, ...]
+    freeze: FreezeFinding | None
+    general_context: tuple[GeneralContext, ...]
+
+
+@dataclass(frozen=True)
+class PastTotal:
+    year: int
+    species: int
+
+
+@dataclass(frozen=True)
+class WorthNoting:
+    """`seen_but_unlikely` and `not_on_past_counts` are None without eBird sightings."""
+
+    seen_but_unlikely: tuple[SpeciesForecast, ...] | None
+    not_on_past_counts: tuple[str, ...] | None
+    weather_moved: tuple[SpeciesForecast, ...]
+    expected_total: float
+    record: PastTotal
+    last_count: PastTotal
+
+    @property
+    def items(self) -> tuple[str, ...]:
+        items = []
+        if self.seen_but_unlikely:
+            names = ", ".join(f"{s.species} ({s.chance:.0%})" for s in self.seen_but_unlikely)
+            items.append(
+                f"Seen in the circle in the last {DAYS_BACK} days but a long shot or unlikely"
+                f" on count day: {names}."
+            )
+        if self.not_on_past_counts:
+            items.append(
+                f"Seen in the circle in the last {DAYS_BACK} days under a name not found on"
+                f" any past count day: {', '.join(self.not_on_past_counts)}."
+            )
+        if self.weather_moved:
+            moved = ", ".join(
+                f"{s.species} {s.chance:.0%} ({s.chance_without_weather:.0%} without weather)"
+                for s in self.weather_moved
+            )
+            items.append(
+                "Chances that differ most between the weather model and the version without"
+                f" it: {moved}."
+            )
+        items.append(
+            f"Expected species total {self.expected_total:.0f}, against the record of"
+            f" {self.record.species} in {self.record.year} and {self.last_count.species} on"
+            f" the last count, in {self.last_count.year}."
+        )
+        return tuple(items)
+
+
+def discuss_weather(
+    this_year: Inputs,
+    past: Sequence[CountYear],
+    species: Sequence[SpeciesForecast],
+    groups: Mapping[str, str],
+) -> WeatherDiscussion:
+    """@param past: counts before this year with complete weather, in year order."""
+    weather = [c.inputs for c in past if c.inputs is not None]
+    ranks = tuple(rank(condition, this_year, weather) for condition in CONDITIONS)
+    by_input = {r.input: r for r in ranks}
+    return WeatherDiscussion(
+        ranks,
+        freeze_finding(this_year.freezing_degree_days, past, species, groups),
+        tuple(
+            rule.context for rule in GENERAL_CONTEXT if rule.applies(by_input[rule.context.input])
+        ),
+    )
+
+
+def rank(condition: Condition, this_year: Inputs, past: Sequence[Inputs]) -> Rank:
+    """Values are compared as the JSON rounds them, so a tie reads as a tie."""
+    value = round(condition.read(this_year), condition.digits)
+    values = [(p.count_year, round(condition.read(p), condition.digits)) for p in past]
+    below = sum(v < value for _, v in values)
+    above = sum(v > value for _, v in values)
+    is_low = above > below
+    as_extreme = [year for year, v in values if (v <= value if is_low else v >= value)]
+    since = max(as_extreme, default=None)
+    ranked = Rank(
+        condition.name,
+        value,
+        len(values),
+        below,
+        len(values) - below - above,
+        above,
+        since,
+        third(value, [v for _, v in values]),
+        "",
+    )
+    return replace(ranked, text=_rank_text(condition, ranked, values, is_low))
+
+
+def third(value: float, values: Collection[float]) -> Third:
+    """By mid-rank percentile, so ties split evenly."""
+    share = (sum(v < value for v in values) + sum(v == value for v in values) / 2) / len(values)
+    if share < 1 / 3:
+        return Third.LOW
+    return Third.HIGH if share > 2 / 3 else Third.MIDDLE
+
+
+def freeze_finding(
+    freezing_degree_days: float,
+    past: Sequence[CountYear],
+    species: Sequence[SpeciesForecast],
+    groups: Mapping[str, str],
+) -> FreezeFinding | None:
+    """None unless validation chose the weather model for a waterfowl or gull species, and
+    past counts fall both like and unlike this year."""
+    water = frozenset(s for s, group in groups.items() if group in WATER_GROUPS)
+    fitted = [s for s in species if s.species in water and s.source is not ChanceSource.FOUND_RATE]
+    fitted_names = frozenset(s.species for s in fitted)
+    using_weather = sum(s.source is ChanceSource.WEATHER for s in fitted)
+    if not using_weather:
+        return None
+    counts = [(c, round(c.inputs.freezing_degree_days, 1)) for c in past if c.inputs is not None]
+    values = [v for _, v in counts]
+    this_third = third(round(freezing_degree_days, 1), values)
+    similar = [(c, v) for c, v in counts if third(v, values) is this_third]
+    other = [c for c, v in counts if third(v, values) is not this_third]
+    if not similar or not other:
+        return None
+    found_similar = round(fmean(len(c.found & fitted_names) for c, _ in similar), 2)
+    found_other = round(fmean(len(c.found & fitted_names) for c in other), 2)
+    low, high = min(v for _, v in similar), max(v for _, v in similar)
+    text = (
+        f"In the {len(similar)} past counts with freezing degree-days like this year's"
+        f" ({low:.0f} to {high:.0f}), counters found {found_similar:.1f} of the {len(fitted)}"
+        f" waterfowl and gull species the model fits on average, against {found_other:.1f} in"
+        f" the other {len(other)}. Counts also changed over the decades, so this is not the"
+        f" weather's effect alone. On held-out years, the weather model predicted {using_weather}"
+        f" of the {len(fitted)} better than the version without weather, so their chances here"
+        " use this year's weather."
+    )
+    return FreezeFinding(
+        len(similar),
+        low,
+        high,
+        found_similar,
+        len(other),
+        found_other,
+        len(fitted),
+        using_weather,
+        text,
+    )
+
+
+def note(
+    species: Sequence[SpeciesForecast],
+    sightings: RecentSightings | None,
+    past_found: Mapping[int, frozenset[str]],
+    expected_total: float,
+) -> WorthNoting:
+    """@param past_found: species found by count year, for every count before this year."""
+    totals = [PastTotal(year, len(found)) for year, found in sorted(past_found.items())]
+    return WorthNoting(
+        seen_but_unlikely=None
+        if sightings is None
+        else tuple(s for s in species if s.band in LOW_BANDS and s.species in sightings.species),
+        not_on_past_counts=None
+        if sightings is None
+        else _not_on_past_counts(sightings, past_found.values()),
+        weather_moved=_weather_moved(species),
+        expected_total=expected_total,
+        record=max(totals, key=lambda t: (t.species, -t.year)),
+        last_count=totals[-1],
+    )
+
+
+def _not_on_past_counts(
+    sightings: RecentSightings, past_found: Collection[frozenset[str]]
+) -> tuple[str, ...]:
+    found = frozenset().union(*past_found)
+    return tuple(
+        name
+        for name in sightings.unmatched
+        if name not in found and not any(mark in name for mark in NOT_ONE_SPECIES)
+    )
+
+
+def _weather_moved(species: Sequence[SpeciesForecast]) -> tuple[SpeciesForecast, ...]:
+    moved = [
+        s
+        for s in species
+        if s.source is ChanceSource.WEATHER
+        and abs(s.chance - s.chance_without_weather) >= MOVED_MIN
+    ]
+    moved.sort(key=lambda s: (-abs(s.chance - s.chance_without_weather), s.species))
+    return tuple(moved[:MOVED_TOP])
+
+
+def _rank_text(
+    condition: Condition, ranked: Rank, values: Sequence[tuple[int, float]], is_low: bool
+) -> str:
+    total = ranked.past_counts
+    if condition.zero is not None and ranked.value == 0:
+        if not ranked.same:
+            return f"{condition.zero}, unlike any of {total} past counts."
+        return f"{condition.zero}, as in {ranked.same} of {total} past counts."
+    comparative, beaten, superlative = (
+        (condition.lower, ranked.above, condition.lowest)
+        if is_low
+        else (condition.higher, ranked.below, condition.highest)
+    )
+    since = ranked.as_extreme_since
+    if since is None:
+        clause = f", {superlative} of any past count"
+    elif sum(year > since for year, _ in values) >= SINCE_MIN_COUNTS_AFTER:
+        clause = f", {superlative} since {since}"
+    else:
+        clause = ""
+    label = condition.label.format(ranked.value)
+    return f"{label}: {comparative} {beaten} of {total} past counts{clause}."

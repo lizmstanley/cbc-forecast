@@ -7,15 +7,25 @@ import pytest
 
 from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
 from cbc_forecast.forecast.count_day import CountDayWeather
+from cbc_forecast.forecast.discussion import discuss_weather, note
 from cbc_forecast.forecast.ebird import RecentSightings
-from cbc_forecast.forecast.report import Band, Forecast, SpeciesForecast, to_json, to_markdown
+from cbc_forecast.forecast.report import Forecast, to_json, to_markdown
+from cbc_forecast.forecast.species import Band, SpeciesForecast
+from cbc_forecast.model.data import CountYear, Inputs
 
 SPECIES = (
-    SpeciesForecast("Mallard", 1.0, ChanceSource.FOUND_RATE),
-    SpeciesForecast("Snowy Owl", 0.7, ChanceSource.WEATHER),
-    SpeciesForecast("Smew", 0.3, ChanceSource.WITHOUT_WEATHER),
-    SpeciesForecast("Gadwall", 0.05, ChanceSource.WITHOUT_WEATHER),
-    SpeciesForecast("Ross's Gull", 0.0499, ChanceSource.FOUND_RATE),
+    SpeciesForecast("Mallard", 1.0, ChanceSource.FOUND_RATE, 1.0),
+    SpeciesForecast("Snowy Owl", 0.7, ChanceSource.WEATHER, 0.5),
+    SpeciesForecast("Smew", 0.3, ChanceSource.WITHOUT_WEATHER, 0.3),
+    SpeciesForecast("Gadwall", 0.05, ChanceSource.WITHOUT_WEATHER, 0.05),
+    SpeciesForecast("Ross's Gull", 0.0499, ChanceSource.FOUND_RATE, 0.0499),
+)
+THIS_YEAR = Inputs(14.0, 32.0, 10.0, 0.5, 5.0, 154.5, 60, 2026)
+PAST = tuple(
+    CountYear(
+        year, frozenset({"Mallard", "Smew"}), Inputs(10.0, 20.0, 5.0, 0.0, 0.0, 200.0, 50, year)
+    )
+    for year in (2024, 2025)
 )
 FORECAST = Forecast(
     circle_name="Example Lake",
@@ -41,8 +51,15 @@ FORECAST = Forecast(
     total_check=TotalCheck(years=40, error_low=-4.4, error_high=5.6, mae=6.6, mae_history=6.3),
     history_average=2.4,
     sightings=None,
+    discussion=discuss_weather(THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}),
+    worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999),
 )
-WITH_EBIRD = replace(FORECAST, sightings=RecentSightings(frozenset({"Smew"}), ("gull sp.",)))
+SEEN = RecentSightings(frozenset({"Smew", "Gadwall"}), ("gull sp.",))
+WITH_EBIRD = replace(
+    FORECAST,
+    sightings=SEEN,
+    worth_noting=note(SPECIES, SEEN, {c.year: c.found for c in PAST}, 2.0999),
+)
 
 
 def _document(forecast: Forecast) -> Any:
@@ -62,7 +79,7 @@ def _document(forecast: Forecast) -> Any:
     ],
 )
 def test_bands_split_at_70_30_and_5_percent(chance: float, band: Band) -> None:
-    assert SpeciesForecast("Smew", chance, ChanceSource.WEATHER).band is band
+    assert SpeciesForecast("Smew", chance, ChanceSource.WEATHER, chance).band is band
 
 
 def test_the_range_adds_the_held_out_error_percentiles_to_the_expected_total() -> None:
@@ -145,3 +162,55 @@ def test_output_credits_the_mou_nws_and_iem() -> None:
     assert "the MOU's published CBC results" in markdown
     assert "National Weather Service" in markdown
     assert "Iowa Environmental Mesonet" in markdown
+
+
+def test_json_carries_every_number_the_weather_discussion_states() -> None:
+    discussion = _document(FORECAST)["weather_discussion"]
+
+    snow = next(c for c in discussion["conditions"] if c["input"] == "snow_depth_in")
+    assert snow == {
+        "input": "snow_depth_in",
+        "value": 5.0,
+        "past_counts": 2,
+        "below": 2,
+        "same": 0,
+        "above": 0,
+        "as_extreme_since": None,
+        "third": "high",
+        "text": "Snow depth 5.0 in: more snow than 2 of 2 past counts,"
+        " the most snow of any past count.",
+    }
+    assert discussion["what_the_counts_show"] is None
+    assert {(c["input"], c["direction"]) for c in discussion["general_context"]} == {
+        ("snow_depth_in", "cover"),
+        ("freezing_degree_days", "low"),
+        ("mean_wind_mph", "high"),
+    }
+
+
+def test_json_lists_what_is_worth_noting_with_the_numbers_behind_it() -> None:
+    worth_noting = _document(WITH_EBIRD)["worth_noting"]
+
+    assert worth_noting["seen_but_unlikely"] == [
+        {"species": "Gadwall", "chance": 0.05, "band": "long_shot"}
+    ]
+    assert worth_noting["not_on_past_counts"] == []
+    assert worth_noting["weather_moved"] == [
+        {"species": "Snowy Owl", "chance": 0.7, "chance_without_weather": 0.5}
+    ]
+    assert worth_noting["total"] == {
+        "expected": 2.1,
+        "record": {"year": 2024, "species": 2},
+        "last_count": {"year": 2025, "species": 2},
+    }
+    assert worth_noting["items"][0].endswith("on count day: Gadwall (5%).")
+
+
+def test_markdown_keeps_general_birding_knowledge_apart_from_the_counts() -> None:
+    markdown = to_markdown(FORECAST)
+
+    weather = markdown[markdown.index("## This year's weather") : markdown.index("## Worth noting")]
+    assert "- Snow depth 5.0 in: more snow than 2 of 2 past counts" in weather
+    assert "**General birding knowledge**, not from this circle's counts:" in weather
+    assert "- Snow on the ground covers seeds" in weather
+    assert "- Expected species total 2, against the record of 2 in 2024" in markdown

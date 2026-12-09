@@ -1,15 +1,16 @@
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
-from enum import StrEnum
 from pathlib import Path
 
 from cbc_forecast.airport_weather.iem import DAYS_BEFORE
 from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
 from cbc_forecast.forecast.count_day import CountDayWeather
+from cbc_forecast.forecast.discussion import WeatherDiscussion, WorthNoting
 from cbc_forecast.forecast.ebird import CREDIT as EBIRD_CREDIT
 from cbc_forecast.forecast.ebird import RecentSightings
+from cbc_forecast.forecast.species import Band, SpeciesForecast
 
 ATTRIBUTION = (
     "Bird data: the MOU's published CBC results (https://moumn.org/CBC/)",
@@ -24,30 +25,11 @@ SOURCE_LABELS = {
 }
 
 
-class Band(StrEnum):
-    LIKELY = "likely"
-    POSSIBLE = "possible"
-    LONG_SHOT = "long_shot"
-    UNLIKELY = "unlikely"
-
-
-BAND_FLOORS = ((Band.LIKELY, 0.7), (Band.POSSIBLE, 0.3), (Band.LONG_SHOT, 0.05))
 BAND_HEADINGS = {
     Band.LIKELY: "Likely (70% or more)",
     Band.POSSIBLE: "Possible (30% to 70%)",
     Band.LONG_SHOT: "Long shots (5% to 30%)",
 }
-
-
-@dataclass(frozen=True)
-class SpeciesForecast:
-    species: str
-    chance: float
-    source: ChanceSource
-
-    @property
-    def band(self) -> Band:
-        return next((band for band, floor in BAND_FLOORS if self.chance >= floor), Band.UNLIKELY)
 
 
 @dataclass(frozen=True)
@@ -71,6 +53,8 @@ class Forecast:
     total_check: TotalCheck
     history_average: float
     sightings: RecentSightings | None
+    discussion: WeatherDiscussion
+    worth_noting: WorthNoting
 
     @property
     def total_low(self) -> int:
@@ -109,6 +93,8 @@ def to_json(forecast: Forecast) -> dict[str, object]:
         "inputs": _inputs_json(forecast),
         "species": [_species_json(s, sightings) for s in forecast.species],
         "total": _total_json(forecast),
+        "weather_discussion": _discussion_json(forecast.discussion),
+        "worth_noting": _worth_noting_json(forecast.worth_noting),
         "ebird": None if sightings is None else {"unmatched_names": list(sightings.unmatched)},
         "attribution": list(forecast.attribution),
     }
@@ -127,6 +113,12 @@ def to_markdown(forecast: Forecast) -> str:
         "| Input | Value | Source |",
         "|---|---|---|",
         *(f"| {name} | {value} | {source} |" for name, value, source in _input_rows(forecast)),
+        "",
+        *_discussion_markdown(forecast.discussion),
+        "",
+        "## Worth noting",
+        "",
+        *(f"- {item}" for item in forecast.worth_noting.items),
     ]
     for band, heading in BAND_HEADINGS.items():
         lines += ["", f"## {heading}", "", *_species_table(forecast, band)]
@@ -195,6 +187,55 @@ def _total_json(forecast: Forecast) -> dict[str, object]:
             "history": round(check.mae_history, 2),
         },
     }
+
+
+def _discussion_json(discussion: WeatherDiscussion) -> dict[str, object]:
+    freeze = discussion.freeze
+    return {
+        "conditions": [asdict(r) for r in discussion.ranks],
+        "what_the_counts_show": None if freeze is None else asdict(freeze),
+        "general_context": [asdict(c) for c in discussion.general_context],
+    }
+
+
+def _worth_noting_json(worth_noting: WorthNoting) -> dict[str, object]:
+    seen = worth_noting.seen_but_unlikely
+    return {
+        "items": list(worth_noting.items),
+        "seen_but_unlikely": None
+        if seen is None
+        else [{"species": s.species, "chance": round(s.chance, 3), "band": s.band} for s in seen],
+        "not_on_past_counts": None
+        if worth_noting.not_on_past_counts is None
+        else list(worth_noting.not_on_past_counts),
+        "weather_moved": [
+            {
+                "species": s.species,
+                "chance": round(s.chance, 3),
+                "chance_without_weather": round(s.chance_without_weather, 3),
+            }
+            for s in worth_noting.weather_moved
+        ],
+        "total": {
+            "expected": round(worth_noting.expected_total, 1),
+            "record": asdict(worth_noting.record),
+            "last_count": asdict(worth_noting.last_count),
+        },
+    }
+
+
+def _discussion_markdown(discussion: WeatherDiscussion) -> list[str]:
+    lines = ["## This year's weather", "", *(f"- {r.text}" for r in discussion.ranks)]
+    if discussion.freeze is not None:
+        lines += ["", f"**What the counts show.** {discussion.freeze.text}"]
+    if discussion.general_context:
+        lines += [
+            "",
+            "**General birding knowledge**, not from this circle's counts:",
+            "",
+            *(f"- {c.text}" for c in discussion.general_context),
+        ]
+    return lines
 
 
 def _total_markdown(forecast: Forecast) -> list[str]:
