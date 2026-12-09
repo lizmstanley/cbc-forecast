@@ -1,13 +1,14 @@
 {
-  "max_p_value": 0.05,
+  "block_years": 10,
+  "false_discovery_rate": 0.05,
   "min_value_share": 0.5,
   "selected_chances": {
-    "mean_brier_after": 0.1444,
+    "mean_brier_after": 0.1451,
     "mean_brier_before": 0.1461,
-    "total_mae_after": 6.6472,
+    "total_mae_after": 6.6487,
     "total_mae_before": 6.7001
   },
-  "shuffles": 200,
+  "shuffles": 999,
   "tested": {
     "lakes_frozen_share": {
       "counts": 59,
@@ -40,18 +41,10 @@
     "north_snow_depth_in": {
       "counts": 59,
       "counts_with_value": 59,
-      "groups_passed": [
-        "other",
-        "owls",
-        "waterfowl"
-      ],
-      "groups_used": [
-        "other",
-        "owls",
-        "waterfowl"
-      ],
+      "groups_passed": [],
+      "groups_used": [],
       "label": "snow depth up north",
-      "species": 37
+      "species": 0
     }
   },
   "untested": {},

@@ -9,7 +9,20 @@ from sklearn.preprocessing import StandardScaler
 from cbc_forecast.model import fit
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.fit import REGULARIZATION_C, Model
-from cbc_forecast.model.permutation import WEATHER, fit_predict, measure_tests
+from cbc_forecast.model.permutation import (
+    BLOCK_YEARS,
+    SHUFFLES,
+    WEATHER,
+    MeasureTest,
+    adjusted_p_values,
+    all_corrected,
+    block_order,
+    corrected,
+    fit_predict,
+    measure_tests,
+    weather_passes,
+    year_blocks,
+)
 from cbc_forecast.model.report import UngroupedSpeciesError
 from cbc_forecast.model.validate import (
     HeldOutYear,
@@ -156,7 +169,11 @@ def test_measures_pass_only_for_the_groups_they_predict() -> None:
     passed = {(t.measure, t.group) for t in tests if t.passes}
     assert passed == {(WEATHER, "ground feeders"), (WATER, "waterfowl")}
     goldeneye = next(t for t in tests if (t.measure, t.group) == (WATER, "waterfowl"))
-    assert (goldeneye.species, goldeneye.share_beaten, goldeneye.p_value) == (1, 1.0, 1 / 201)
+    assert (goldeneye.species, goldeneye.share_beaten) == (1, 1.0)
+    # The two passing tests tie at the lowest p-value, so both rank 2 of 9.
+    passing = [t for t in tests if t.passes]
+    assert [t.p_value for t in passing] == [1 / (1 + SHUFFLES)] * 2
+    assert [t.adjusted_p_value for t in passing] == pytest.approx([9 / 2 / (1 + SHUFFLES)] * 2)
     assert goldeneye.brier_change < goldeneye.shuffled_median
 
 
@@ -176,3 +193,100 @@ def test_every_species_needs_a_group() -> None:
         measure_tests(counts, Model(counts).modeled, {"Gadwall": "dabblers"}, [])
 
     assert error.value.species == ("Common Goldeneye", "Snow Bunting")
+
+
+def test_adjusted_p_values_follow_benjamini_hochberg() -> None:
+    # Sorted: 0.01, 0.03, 0.04, 0.2, scaled by 4 / rank to 0.04, 0.06, 0.0533, 0.2; each then
+    # takes the lowest scaled value at or above its rank.
+    adjusted = adjusted_p_values([0.01, 0.04, 0.03, 0.2], 4)
+
+    assert adjusted == pytest.approx([0.04, 0.16 / 3, 0.16 / 3, 0.2])
+
+
+def test_tests_left_out_of_the_family_count_as_p_of_1() -> None:
+    p_values = [0.01, 0.04, 0.03, 0.2]
+
+    assert adjusted_p_values(p_values, 8) == pytest.approx(
+        adjusted_p_values([*p_values, 1.0, 1.0, 1.0, 1.0], 8)[:4]
+    )
+    assert adjusted_p_values([0.5], 4) == pytest.approx([1.0])
+
+
+@pytest.mark.parametrize(
+    ("change", "p_value", "family", "passes"),
+    [
+        pytest.param(-0.001, 0.05, 1, True, id="at-the-cutoff"),
+        pytest.param(-0.001, 0.055, 1, False, id="past-the-cutoff"),
+        pytest.param(0.0, 0.01, 1, False, id="no-better-than-without"),
+        pytest.param(0.001, 0.005, 1, False, id="worse-but-beats-the-shuffles"),
+        pytest.param(-0.001, 0.01, 40, False, id="beats-the-shuffles-but-not-the-correction"),
+    ],
+)
+def test_a_measure_passes_only_when_it_improves_and_its_adjusted_p_value_is_under_5_percent(
+    change: float, p_value: float, family: int, passes: bool
+) -> None:
+    test = MeasureTest(WEATHER, "owls", 2, change, 0.001, 1 - p_value, p_value)
+
+    assert corrected([test], family)[0].passes is passes
+
+
+def test_blocks_hold_each_run_of_ten_count_years() -> None:
+    # 1970 has no count with inputs.
+    years = [1968, 1969, *range(1971, 1990)]
+
+    blocks = year_blocks(years)
+
+    assert [[years[i] for i in b] for b in blocks] == [
+        [1968, 1969, 1971, 1972, 1973, 1974, 1975, 1976, 1977],
+        list(range(1978, 1988)),
+        [1988, 1989],
+    ]
+
+
+def test_a_shuffle_moves_each_count_only_within_its_block() -> None:
+    years = np.arange(1968, 2026)
+    blocks = year_blocks(years.tolist())
+    rng = np.random.default_rng(0)
+
+    orders = [block_order(rng, blocks) for _ in range(50)]
+
+    for order in orders:
+        assert sorted(order) == list(range(len(years)))
+        assert np.all(np.abs(years[order] - years) < BLOCK_YEARS)
+        assert np.all((years[order] - 1968) // BLOCK_YEARS == (years - 1968) // BLOCK_YEARS)
+    moved = np.mean([order != np.arange(len(years)) for order in orders], axis=0)
+    assert np.all(moved > 0)
+
+
+def _passing_test(measure: str, group: str, p_value: float) -> MeasureTest:
+    return MeasureTest(measure, group, 2, -0.001, 0.001, 1 - p_value, p_value)
+
+
+def test_an_adjusted_p_value_that_ties_the_cutoff_passes() -> None:
+    p_values = [0.001, 0.010, 0.025, 0.2, 0.3, 0.4]
+
+    # 0.025 * 6 / 3 is exactly 0.05, which floating point lands a hair above.
+    tests = corrected([_passing_test("snow", str(p), p) for p in p_values], 6)
+
+    assert [t.passes for t in tests] == [True, True, True, False, False, False]
+
+
+def test_weather_counts_every_candidate_test_it_has_not_seen() -> None:
+    others = [_passing_test(WEATHER, f"group {n}", 0.5) for n in range(7)]
+    weather = [_passing_test(WEATHER, "owls", 0.004), *others]
+
+    # Over 8 tests, 0.004 adjusts to 0.032; over 40, to 0.16.
+    assert weather_passes(weather, 0) == {"owls"}
+    assert weather_passes(weather, 4) == set()
+
+
+def test_weather_passes_only_where_it_was_decided_before_the_candidate_tests() -> None:
+    weather = [_passing_test(WEATHER, "owls", 0.004)]
+    candidates = [_passing_test("snow", f"group {n}", 0.001) for n in range(31)]
+
+    tests = all_corrected([*weather, *candidates], weather_groups=set())
+
+    # Rank 32 of 32: 0.004 adjusts to 0.004, under the cutoff, but weather was decided first.
+    assert tests[0].adjusted_p_value == pytest.approx(0.004)
+    assert not tests[0].passes
+    assert all(t.passes for t in tests[1:])

@@ -302,7 +302,7 @@ Lake ice data: Minnesota Department of Natural Resources, State Climatology Offi
 uv run cbc-forecast fit-model
 ```
 
-This fits, for each species, the chance it is found on count day, and checks how well that predicts a year it never saw. It reads the database, so run `load-cbc`, `load-weather`, and `load-airport-weather` first, and `load-north-snow`, `load-lake-ice`, and `load-rivers` for the candidate measures below; a circle whose settings leave one out skips that measure. Results and figures go to [`results/`](results/) (`--out` to change it), and a rerun on the same data writes the same files. Fitting, validating, and testing the measures takes about 5 minutes.
+This fits, for each species, the chance it is found on count day, and checks how well that predicts a year it never saw. It reads the database, so run `load-cbc`, `load-weather`, and `load-airport-weather` first, and `load-north-snow`, `load-lake-ice`, and `load-rivers` for the candidate measures below; a circle whose settings leave one out skips that measure. Results and figures go to [`results/`](results/) (`--out` to change it), and a rerun on the same data writes the same files. Fitting, validating, and testing the measures takes about 15 minutes.
 
 **Inputs.** Only what is known before count day, so the forecast can feed the same model: the count day's low and high temperature, mean wind, precipitation, and snow depth, the freezing degree-days over the 14 days before, the number of participants, and the count year. Airport weather comes from MSP, with FCM filling a value only where MSP has none. The weather counters record (ice, cloud, precipitation codes) is not an input, since no forecast gives it.
 
@@ -348,26 +348,26 @@ Per species, about a quarter do better with each measure, and three quarters wor
 **Which measures beat chance.** The forecast uses weather, or a candidate measure, for a species group only when the group does better with it than chance gives:
 
 - **Real change.** The group's mean held-out Brier score with the measure, minus without. Below 0 is better.
-- **Shuffles.** The same change with the measure's values shuffled across count years, everything else kept, 200 times. A shuffled measure carries no real signal, so these changes show what the measure's extra input does by luck. Weather's six inputs move together as one block.
-- **Rule.** The group uses the measure when the real change is below 0 and beats at least 95% of the shuffles (p ≤ 0.05, counting the real run as one of the shuffles).
-- **Order.** Weather is tested first. Each candidate is then added to the group's version: with weather where weather passed, else without. When more than one candidate passes for a group, the one with the lowest real change is added.
+- **Shuffles.** The same change with the measure's values shuffled among the count years in the same 10-year block (1967 to 1976, 1977 to 1986, and so on, to 2017 to 2025), everything else kept, 999 times. A shuffled measure keeps its slow rise or fall across the decades but loses its year-to-year swings, so these changes show what the measure's extra input does by luck plus whatever it gets from tracking the long-term trend. A measure that only follows the trend does about as well shuffled as real, and can't pass. Weather's six inputs move together as one block.
+- **p-value.** The share of shuffles whose change is at or below the real one, counting the real run as one of the shuffles: 0.001 when no shuffle beats it.
+- **Correction for many tests.** 8 groups times weather and 4 candidates is 40 tests, and at p ≤ 0.05 about 2 would pass by chance alone. So each p-value is adjusted by the Benjamini-Hochberg method over all 40, which holds the expected share of false passes among the passes to about 5%. A lone pair passes only when no shuffle beats it (0.001 × 40 = 0.04); several strong pairs make each other easier to pass.
+- **Rule.** The group uses the measure when the real change is below 0 and the adjusted p-value is 0.05 or less.
+- **Order.** Weather is tested first. Each candidate is then added to the group's version: with weather where weather passed, else without. Since the candidate tests build on weather's answer, weather's pass is decided before they run, counting each of them as p = 1; a group that passes then also passes the full correction. When more than one candidate passes for a group, the one with the lowest real change is added.
 - **Repeats.** Each measure's shuffles come from a seed set by its name, so a rerun on the same data gives the same answer. The tests fit the same regularized logistic regression as the model, solved for all species and years at once, and agree with it to within its stopping tolerance.
 
 Over the same 58 held-out years ([`measure_tests.csv`](results/measure_tests.csv)), the groups that pass:
 
-| Measure | Group | Species | Real change | Median shuffled change | Shuffles beaten |
-|---|---|---|---|---|---|
-| Snow depth up north | other | 11 | −0.0023 | +0.0008 | 99% |
-| Snow depth up north | owls | 5 | −0.0023 | +0.0011 | 97% |
-| Snow depth up north | waterfowl | 21 | −0.0008 | +0.0009 | 97% |
-| Share of lakes frozen | ground feeders | 13 | −0.0056 | +0.0009 | 100% |
+| Measure | Group | Species | Real change | Median shuffled change | Shuffles beaten | p-value | Adjusted p-value |
+|---|---|---|---|---|---|---|---|
+| Share of lakes frozen | ground feeders | 13 | −0.0056 | +0.0007 | 100% | 0.001 | 0.040 |
 
 What that says:
 
-- Weather passes for no group, so every modeled species gets the version without weather. Gulls come closest: weather lowers their mean Brier score by 0.0027 and beats 94% of shuffles, just short of 95%. Waterfowl beat 90% of shuffles but still do worse with weather (+0.0014).
-- Neither river's discharge passes for any group. Gulls do better with both, beating 92% and 91% of shuffles.
-- Snow up north passes for waterfowl, owls, and other species, and lake ice for ground feeders. That's 4 passes out of 32 candidate tests, where chance alone would pass about 2, so treat any one of them as a lead, not a finding. Lake ice for ground feeders is the strongest (no shuffle beat it), but it's not a group open water should matter to; it may stand in for the cold and snow that bring them to feeders.
-- With the measures added, the chances the forecast uses go from a mean Brier score of 0.146 to 0.144, and the species total's mean error from 6.70 to 6.65. The tests pick the measures on these same years, so those numbers run a little optimistic.
+- Weather passes for no group, so every modeled species gets the version without weather. Gulls come closest: weather lowers their mean Brier score by 0.0027 and beats 96% of shuffles (p = 0.042), but adjusted for 40 tests that's 0.45. Waterfowl beat 82% of shuffles but still do worse with weather (+0.0014).
+- Neither river's discharge passes for any group. Gulls do better with both, beating 96% and 90% of shuffles; adjusted, 0.45 and 0.53.
+- Snow up north passes for no group once shuffles stay inside a decade. Its best is other species, beating 98% of shuffles (p = 0.017, adjusted 0.34). Owls and waterfowl, which beat 97% of shuffles across all years, beat 86% and 94% inside decades: much of what snow up north seemed to add for them was the long-term trend.
+- Lake ice for ground feeders is the one pass: no shuffle beat it, even inside decades. It's not a group open water should matter to; it may stand in for the cold and snow that bring them to feeders. One pass is a lead to check, not a finding.
+- With lake ice added for ground feeders, the chances the forecast uses go from a mean Brier score of 0.146 to 0.145, and the species total's mean error from 6.70 to 6.65. The tests pick the measures on these same years, so those numbers run a little optimistic.
 
 Files in `results/`:
 
@@ -378,8 +378,8 @@ Files in `results/`:
 - `freeze_by_dnr_lake_ice.csv`: for each tracked lake, then all lakes pooled, over counts where DNR says the lake was frozen or open: the number of counts and frozen counts, mean freezing degree-days for each, and the chance a frozen count had more freezing degree-days than an open one. Run `load-lake-ice` first, or it has only its header.
 - `species_total.png`: each year's actual species total, the model's prediction with its 80% range, and the baseline.
 - `coefficients.png`: each weather coefficient by species group.
-- `measure_tests.csv`: for weather and each candidate, by species group: the number of modeled species, the real Brier change, the median shuffled change, the share of shuffles the real change beats, the p-value, and whether the forecast uses it.
-- `candidates.json`: the number of shuffles and the p-value cutoff; for weather, the groups that passed and use it, and how many species; for each candidate, its label, how many counts have a value, the groups that passed and use it, and how many species it's added to; any candidate not tested for missing values; and the chances' Brier score and species total error before and after the added measures. Lake ice appears only as these summaries.
+- `measure_tests.csv`: for weather and each candidate, by species group: the number of modeled species, the real Brier change, the median shuffled change, the share of shuffles the real change beats, the p-value, the adjusted p-value, whether it passes, and whether the forecast uses it. A weather row can show an adjusted p-value of 0.05 or less and not pass, since weather is decided before the candidate tests (see Order, above).
+- `candidates.json`: the number of shuffles, the block size in years, and the false discovery rate; for weather, the groups that passed and use it, and how many species; for each candidate, its label, how many counts have a value, the groups that passed and use it, and how many species it's added to; any candidate not tested for missing values; and the chances' Brier score and species total error before and after the added measures. Lake ice appears only as these summaries.
 
 Per-species results are summaries across years. Nothing here copies a year's species list.
 
@@ -419,7 +419,7 @@ Bird data: the MOU's published CBC results, or for a circle loaded from Audubon 
 uv run cbc-forecast forecast --date 2026-12-19
 ```
 
-This writes the CBC Forecast for that count date to `forecasts/2026-12-19.json` and `forecasts/2026-12-19.md`: how this year's weather compares with past counts, this winter's finch irruption outlook, what's worth noting, the likely species (70% or more), possible species (30% to 70%), long shots (5% to 30%), and the expected species total with an 80% range and the 10-count average next to it. Species under 5% are left out of the markdown but kept in the JSON. Run `load-cbc`, `load-weather`, `load-airport-weather`, `load-north-snow`, `load-lake-ice`, `load-rivers`, and `load-land-cover` first; the circle's center comes from `load-land-cover`, and the command stops and says so when it's missing. Fitting and validating both model versions and testing the measures takes about 5 minutes. The command doesn't commit anything, so `forecasts/` goes into git only when you add it.
+This writes the CBC Forecast for that count date to `forecasts/2026-12-19.json` and `forecasts/2026-12-19.md`: how this year's weather compares with past counts, this winter's finch irruption outlook, what's worth noting, the likely species (70% or more), possible species (30% to 70%), long shots (5% to 30%), and the expected species total with an 80% range and the 10-count average next to it. Species under 5% are left out of the markdown but kept in the JSON. Run `load-cbc`, `load-weather`, `load-airport-weather`, `load-north-snow`, `load-lake-ice`, `load-rivers`, and `load-land-cover` first; the circle's center comes from `load-land-cover`, and the command stops and says so when it's missing. Fitting and validating both model versions and testing the measures takes about 15 minutes. The command doesn't commit anything, so `forecasts/` goes into git only when you add it.
 
 The NWS forecast reaches about 7 days out. A date past the end of it stops with the first day the command can run, so for a December 19 count that's around December 13.
 
