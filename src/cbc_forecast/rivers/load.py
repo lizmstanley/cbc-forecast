@@ -1,4 +1,4 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -26,35 +26,49 @@ class LatestDischarge:
 
 
 def latest_discharge(
-    conn: psycopg.Connection, circle_id: int, gauges: Sequence[Gauge], window: Window
+    conn: psycopg.Connection,
+    gauges: Sequence[Gauge],
+    window: Window,
+    past: Mapping[str, tuple[float, ...]],
 ) -> tuple[LatestDischarge, ...]:
-    """One entry per gauge with a discharge in the count's window, in site order."""
+    """One entry per gauge with a discharge in the count's window, in site order.
+
+    @param past: each gauge's discharges on earlier count days, by site.
+    """
     rows = conn.execute(
-        "WITH latest AS ("
-        " SELECT DISTINCT ON (d.site_id) d.site_id, d.observed_on, d.value"
-        " FROM public.river_daily AS d"
+        "SELECT DISTINCT ON (d.site_id) d.site_id, g.name, d.observed_on, d.value"
+        " FROM public.river_daily AS d JOIN public.river_gauge AS g ON g.site_id = d.site_id"
         " WHERE d.site_id = ANY(%(sites)s) AND d.measure = 'discharge_cfs'"
         " AND d.observed_on BETWEEN %(first)s AND %(target)s"
-        " ORDER BY d.site_id, d.observed_on DESC)"
-        " SELECT g.name, l.observed_on, l.value, ARRAY("
-        "  SELECT p.value FROM public.cbc_count AS c"
-        "  JOIN public.river_daily AS p ON p.site_id = g.site_id"
-        "   AND p.observed_on = c.count_date AND p.measure = 'discharge_cfs'"
-        "  WHERE c.circle_id = %(circle)s AND c.count_date < %(target)s"
-        "  ORDER BY c.count_date)"
-        " FROM latest AS l JOIN public.river_gauge AS g ON g.site_id = l.site_id"
-        " ORDER BY g.site_id",
+        " ORDER BY d.site_id, d.observed_on DESC",
         {
             "sites": [gauge.site_id for gauge in gauges],
             "first": window.first_day,
             "target": window.target,
-            "circle": circle_id,
         },
     ).fetchall()
     return tuple(
-        LatestDischarge(name, observed_on, value, tuple(past))
-        for name, observed_on, value, past in rows
+        LatestDischarge(name, observed_on, value, past.get(site_id, ()))
+        for site_id, name, observed_on, value in rows
     )
+
+
+def past_discharges(
+    conn: psycopg.Connection, circle_id: int, gauges: Sequence[Gauge], count_year: int
+) -> dict[str, tuple[float, ...]]:
+    """Each gauge's discharge on the circle's count days before the year, in date order, by
+    site."""
+    rows = conn.execute(
+        "SELECT s.site_id, ARRAY("
+        "  SELECT p.value FROM public.cbc_count AS c"
+        "  JOIN public.river_daily AS p ON p.site_id = s.site_id"
+        "   AND p.observed_on = c.count_date AND p.measure = 'discharge_cfs'"
+        "  WHERE c.circle_id = %(circle)s AND c.count_year < %(year)s"
+        "  ORDER BY c.count_date)"
+        " FROM unnest(%(sites)s::text[]) AS s (site_id)",
+        {"sites": [gauge.site_id for gauge in gauges], "circle": circle_id, "year": count_year},
+    ).fetchall()
+    return {site_id: tuple(values) for site_id, values in rows}
 
 
 def fetch_window(

@@ -10,7 +10,7 @@ from cbc_forecast.cbc_results.load import ResultsSource
 from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
 from cbc_forecast.forecast.count_day import CountDayWeather, Provider
-from cbc_forecast.forecast.discussion import discuss_weather, note
+from cbc_forecast.forecast.discussion import FoundHistory, PastCounts, discuss_weather, note
 from cbc_forecast.forecast.ebird import RecentSightings
 from cbc_forecast.forecast.numbers import NumberForecast
 from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook, Link
@@ -51,6 +51,12 @@ PAST = tuple(
     )
     for year in (2024, 2025)
 )
+PAST_COUNTS = PastCounts.of(
+    PAST,
+    [s.species for s in SPECIES if s.source is not ChanceSource.FOUND_RATE],
+    {"Smew": "waterfowl"},
+)
+FOUND = FoundHistory.of({c.year: c.found for c in PAST})
 FORECAST = Forecast(
     circle_name="Example Lake",
     count_sources=(ResultsSource.MOU,),
@@ -103,15 +109,15 @@ FORECAST = Forecast(
     ),
     history_average=2.4,
     sightings=None,
-    discussion=discuss_weather(THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}, (), (), {}),
+    discussion=discuss_weather(THIS_YEAR, PAST_COUNTS, SPECIES, {"Smew": "waterfowl"}, (), (), {}),
     outlook=None,
-    worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, None, MOU_STATUSES),
+    worth_noting=note(SPECIES, None, FOUND, 2.0999, None, MOU_STATUSES),
 )
 SEEN = RecentSightings(frozenset({"Smew", "Gadwall"}), ("gull sp.",))
 WITH_EBIRD = replace(
     FORECAST,
     sightings=SEEN,
-    worth_noting=note(SPECIES, SEEN, {c.year: c.found for c in PAST}, 2.0999, None, MOU_STATUSES),
+    worth_noting=note(SPECIES, SEEN, FOUND, 2.0999, None, MOU_STATUSES),
 )
 OUTLOOK = IrruptionOutlook(
     (
@@ -124,9 +130,7 @@ OUTLOOK = IrruptionOutlook(
 WITH_OUTLOOK = replace(
     FORECAST,
     outlook=OUTLOOK,
-    worth_noting=note(
-        SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, OUTLOOK, MOU_STATUSES
-    ),
+    worth_noting=note(SPECIES, None, FOUND, 2.0999, OUTLOOK, MOU_STATUSES),
 )
 
 
@@ -530,7 +534,8 @@ def test_worth_noting_lists_mou_marked_species_shown_in_the_tables_with_past_fin
 def test_json_weather_moved_gives_the_weather_model_chance_before_an_added_measure() -> None:
     owl = SpeciesForecast("Snowy Owl", 0.9, ChanceSource.WEATHER, 0.7, 0.5, LAKES_FROZEN)
     forecast = replace(
-        FORECAST, worth_noting=note((owl,), None, {2000: frozenset()}, 0.9, None, {})
+        FORECAST,
+        worth_noting=note((owl,), None, FoundHistory.of({2000: frozenset()}), 0.9, None, {}),
     )
 
     assert _document(forecast)["worth_noting"]["weather_moved"] == [
@@ -553,7 +558,7 @@ def test_output_credits_audubon_instead_of_the_mou_for_an_audubon_circle() -> No
         FORECAST,
         count_sources=(ResultsSource.AUDUBON,),
         mou_statuses={},
-        worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, None, {}),
+        worth_noting=note(SPECIES, None, FOUND, 2.0999, None, {}),
     )
 
     markdown = to_markdown(audubon)
@@ -622,7 +627,7 @@ def test_river_discharge_joins_the_weather_discussion_and_credits_usgs() -> None
     with_rivers = replace(
         FORECAST,
         discussion=discuss_weather(
-            THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}, (jordan,), (), {}
+            THIS_YEAR, PAST_COUNTS, SPECIES, {"Smew": "waterfowl"}, (jordan,), (), {}
         ),
     )
     text = (

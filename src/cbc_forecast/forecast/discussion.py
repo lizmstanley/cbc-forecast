@@ -1,8 +1,10 @@
+from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from enum import StrEnum
 from statistics import fmean, median
+from typing import Protocol
 
 from cbc_forecast.airport_weather.iem import DAYS_BEFORE
 from cbc_forecast.cbc_results.pages import MouStatus
@@ -40,6 +42,155 @@ class Third(StrEnum):
     HIGH = "high"
 
 
+class CountWeather(Protocol):
+    """A count's weather inputs, as the discussion reads them."""
+
+    @property
+    def count_year(self) -> int: ...
+    @property
+    def low_f(self) -> float: ...
+    @property
+    def high_f(self) -> float: ...
+    @property
+    def mean_wind_mph(self) -> float: ...
+    @property
+    def precip_in(self) -> float: ...
+    @property
+    def snow_depth_in(self) -> float: ...
+    @property
+    def freezing_degree_days(self) -> float: ...
+
+
+@dataclass(frozen=True)
+class PastWeather:
+    """A past count's weather inputs, from public airport weather."""
+
+    count_year: int
+    low_f: float
+    high_f: float
+    mean_wind_mph: float
+    precip_in: float
+    snow_depth_in: float
+    freezing_degree_days: float
+
+    @classmethod
+    def of(cls, inputs: Inputs) -> PastWeather:
+        return cls(
+            inputs.count_year,
+            inputs.low_f,
+            inputs.high_f,
+            inputs.mean_wind_mph,
+            inputs.precip_in,
+            inputs.snow_depth_in,
+            inputs.freezing_degree_days,
+        )
+
+
+@dataclass(frozen=True)
+class FoundInThird:
+    """The past counts in one third for freezing degree-days against the other past counts:
+    how many, the third's span, and the mean number of fitted waterfowl and gull species
+    found."""
+
+    similar_counts: int
+    similar_low: float
+    similar_high: float
+    found_similar: float
+    other_counts: int
+    found_other: float
+
+
+@dataclass(frozen=True)
+class TotalInThird:
+    """The past counts in one third for freezing degree-days against the other past counts:
+    how many, the third's span, and the median total individuals of one group."""
+
+    similar_counts: int
+    similar_low: float
+    similar_high: float
+    median_similar: float
+    other_counts: int
+    median_other: float
+
+
+@dataclass(frozen=True)
+class PastCounts:
+    """What the weather discussion needs from the past counts with complete weather.
+
+    @param freeze: by freezing third, the fitted waterfowl and gull species found; a third
+        with no past count in it, or with every past count, is absent.
+    @param totals: by water group, then freezing third, its total individuals, the same way.
+    """
+
+    weather: tuple[PastWeather, ...]
+    freeze: Mapping[Third, FoundInThird]
+    totals: Mapping[str, Mapping[Third, TotalInThird]]
+
+    @classmethod
+    def of(
+        cls, past: Sequence[CountYear], fitted: Collection[str], groups: Mapping[str, str]
+    ) -> PastCounts:
+        """@param past: counts before the year, in year order.
+        @param fitted: the species the chance model fits.
+        """
+        weather = [(c, c.inputs) for c in past if c.inputs is not None]
+        freezing = [round(inputs.freezing_degree_days, 1) for _, inputs in weather]
+        water = frozenset(s for s in fitted if groups.get(s) in WATER_GROUPS)
+        found = [len(c.found & water) for c, _ in weather]
+        return cls(
+            tuple(PastWeather.of(inputs) for _, inputs in weather),
+            {
+                t: FoundInThird(
+                    len(similar),
+                    min(freezing[i] for i in similar),
+                    max(freezing[i] for i in similar),
+                    round(fmean(found[i] for i in similar), 2),
+                    len(other),
+                    round(fmean(found[i] for i in other), 2),
+                )
+                for t, similar, other in _thirds(freezing)
+            },
+            {
+                group: _group_totals(group, weather, freezing, groups)
+                for group in sorted(WATER_GROUPS)
+            },
+        )
+
+
+def _thirds(values: Sequence[float]) -> list[tuple[Third, list[int], list[int]]]:
+    """Each third with past counts both in and out of it: the indexes of the values in it and
+    of the others."""
+    thirds = [third(v, values) for v in values]
+    split = []
+    for t in Third:
+        similar = [i for i, value_third in enumerate(thirds) if value_third is t]
+        other = [i for i, value_third in enumerate(thirds) if value_third is not t]
+        if similar and other:
+            split.append((t, similar, other))
+    return split
+
+
+def _group_totals(
+    group: str,
+    weather: Sequence[tuple[CountYear, Inputs]],
+    freezing: Sequence[float],
+    groups: Mapping[str, str],
+) -> dict[Third, TotalInThird]:
+    members = frozenset(s for s, g in groups.items() if g == group)
+    totals = [sum(n for s, n in c.numbers.items() if s in members) for c, _ in weather]
+    return {
+        t: TotalInThird(
+            len(similar),
+            min(freezing[i] for i in similar),
+            max(freezing[i] for i in similar),
+            float(median(totals[i] for i in similar)),
+            len(other),
+            float(median(totals[i] for i in other)),
+        )
+        for t, similar, other in _thirds(freezing)
+    }
+
+
 @dataclass(frozen=True)
 class Condition:
     """How one weather input reads in a sentence.
@@ -49,7 +200,7 @@ class Condition:
     """
 
     name: str
-    read: Callable[[Inputs], float]
+    read: Callable[[CountWeather], float]
     digits: int
     label: str
     zero: str | None
@@ -295,6 +446,34 @@ class PastTotal:
 
 
 @dataclass(frozen=True)
+class FoundHistory:
+    """What worth noting needs from the past counts.
+
+    @param counts: how many past counts there were.
+    @param record: the first count to find the most species.
+    @param years_found: how many past counts found each species, by name.
+    """
+
+    counts: int
+    record: PastTotal
+    last_count: PastTotal
+    years_found: Mapping[str, int]
+
+    @classmethod
+    def of(cls, past_found: Mapping[int, frozenset[str]]) -> FoundHistory:
+        """@param past_found: species found by count year, for every count before the year;
+        at least one.
+        """
+        totals = [PastTotal(year, len(found)) for year, found in sorted(past_found.items())]
+        return cls(
+            len(past_found),
+            max(totals, key=lambda t: (t.species, -t.year)),
+            totals[-1],
+            dict(sorted(Counter(s for found in past_found.values() for s in found).items())),
+        )
+
+
+@dataclass(frozen=True)
 class OutlookMark:
     species: SpeciesForecast
     direction: Direction
@@ -368,26 +547,26 @@ class WorthNoting:
 
 def discuss_weather(
     this_year: Inputs,
-    past: Sequence[CountYear],
+    past: PastCounts,
     species: Sequence[SpeciesForecast],
     groups: Mapping[str, str],
     rivers: Sequence[LatestDischarge],
     group_totals: Sequence[MeasureTest],
     labels: Mapping[str, str],
 ) -> WeatherDiscussion:
-    """@param past: counts before this year with complete weather, in year order.
-    @param rivers: each gauge's latest discharge in the count's window; a gauge with no past
+    """@param rivers: each gauge's latest discharge in the count's window; a gauge with no past
         count day to compare is left out.
     @param group_totals: the group-total tests.
     @param labels: each measure's words, by name.
     """
-    weather = [c.inputs for c in past if c.inputs is not None]
-    ranks = tuple(rank(condition, this_year, weather) for condition in CONDITIONS)
+    ranks = tuple(rank(condition, this_year, past.weather) for condition in CONDITIONS)
     by_input = {r.input: r for r in ranks}
+    freezing = [round(w.freezing_degree_days, 1) for w in past.weather]
+    this_third = third(round(this_year.freezing_degree_days, 1), freezing) if freezing else None
     return WeatherDiscussion(
         ranks,
         tuple(river_rank(r) for r in rivers if r.past_discharges),
-        freeze_finding(this_year.freezing_degree_days, past, species, groups),
+        freeze_finding(this_third, past.freeze, species, groups),
         tuple(
             rule.context for rule in GENERAL_CONTEXT if rule.applies(by_input[rule.context.input])
         ),
@@ -396,12 +575,7 @@ def discuss_weather(
             for group in sorted(WATER_GROUPS)
             if (
                 finding := numbers_finding(
-                    group,
-                    this_year.freezing_degree_days,
-                    past,
-                    groups,
-                    group_totals,
-                    labels,
+                    group, this_third, past.totals[group], group_totals, labels
                 )
             )
             is not None
@@ -409,7 +583,7 @@ def discuss_weather(
     )
 
 
-def rank(condition: Condition, this_year: Inputs, past: Sequence[Inputs]) -> Rank:
+def rank(condition: Condition, this_year: CountWeather, past: Sequence[CountWeather]) -> Rank:
     """Values are compared as the JSON rounds them, so a tie reads as a tie."""
     value = round(condition.read(this_year), condition.digits)
     values = [(p.count_year, round(condition.read(p), condition.digits)) for p in past]
@@ -462,47 +636,41 @@ def third(value: float, values: Collection[float]) -> Third:
 
 
 def freeze_finding(
-    freezing_degree_days: float,
-    past: Sequence[CountYear],
+    this_third: Third | None,
+    thirds: Mapping[Third, FoundInThird],
     species: Sequence[SpeciesForecast],
     groups: Mapping[str, str],
 ) -> FreezeFinding | None:
     """None unless the weather test passed for a group with waterfowl or gull species, and
-    past counts fall both in and out of this year's third."""
+    past counts fall both in and out of this year's third.
+
+    @param this_third: this year's freezing third among the past counts; None without any.
+    """
     water = frozenset(s for s, group in groups.items() if group in WATER_GROUPS)
     fitted = [s for s in species if s.species in water and s.source is not ChanceSource.FOUND_RATE]
-    fitted_names = frozenset(s.species for s in fitted)
     using_weather = sum(s.source is ChanceSource.WEATHER for s in fitted)
-    if not using_weather:
+    if not using_weather or this_third is None or this_third not in thirds:
         return None
-    counts = [(c, round(c.inputs.freezing_degree_days, 1)) for c in past if c.inputs is not None]
-    values = [v for _, v in counts]
-    this_third = third(round(freezing_degree_days, 1), values)
-    similar = [(c, v) for c, v in counts if third(v, values) is this_third]
-    other = [c for c, v in counts if third(v, values) is not this_third]
-    if not similar or not other:
-        return None
-    found_similar = round(fmean(len(c.found & fitted_names) for c, _ in similar), 2)
-    found_other = round(fmean(len(c.found & fitted_names) for c in other), 2)
-    low, high = min(v for _, v in similar), max(v for _, v in similar)
+    in_third = thirds[this_third]
     passed = tuple(sorted({groups[s.species] for s in fitted if s.source is ChanceSource.WEATHER}))
     verb = "uses" if using_weather == 1 else "use"
+    similar, other = in_third.found_similar, in_third.found_other
     text = (
-        f"{_similar_counts(this_third, len(similar), low, high)}, counters found"
-        f" {found_similar:.1f} of {len(fitted)} waterfowl and gull species on average,"
-        f" against {found_other:.1f} in the other {len(other)}. The {len(fitted)} leave out"
-        " species found nearly every year or rarely. Counts also changed over the decades, so"
+        f"{_span(this_third, in_third)}, counters found {similar:.1f} of {len(fitted)} waterfowl"
+        f" and gull species on average, against {other:.1f} in the other"
+        f" {in_third.other_counts}. The {len(fitted)} leave out species found nearly every year"
+        " or rarely. Counts also changed over the decades, so"
         " this is not the weather's effect alone. In past counts, weather predicted which"
         f" {_joined(list(passed))} were found better than the same weather shuffled at random"
         f" did, so {using_weather} of the {len(fitted)} {verb} this year's weather here."
     )
     return FreezeFinding(
-        len(similar),
-        low,
-        high,
-        found_similar,
-        len(other),
-        found_other,
+        in_third.similar_counts,
+        in_third.similar_low,
+        in_third.similar_high,
+        in_third.found_similar,
+        in_third.other_counts,
+        in_third.found_other,
         len(fitted),
         using_weather,
         passed,
@@ -512,36 +680,19 @@ def freeze_finding(
 
 def numbers_finding(
     group: str,
-    freezing_degree_days: float,
-    past: Sequence[CountYear],
-    groups: Mapping[str, str],
+    this_third: Third | None,
+    thirds: Mapping[Third, TotalInThird],
     group_totals: Sequence[MeasureTest],
     labels: Mapping[str, str],
 ) -> NumbersFinding | None:
     """None unless past counts fall both in and out of this year's freezing third.
 
-    @param group: a species group; its total adds up the species `groups` lists in it.
+    @param this_third: this year's freezing third among the past counts; None without any.
+    @param thirds: the group's totals by freezing third.
     """
-    members = frozenset(s for s, g in groups.items() if g == group)
-    counts = [
-        (
-            round(c.inputs.freezing_degree_days, 1),
-            sum(n for s, n in c.numbers.items() if s in members),
-        )
-        for c in past
-        if c.inputs is not None
-    ]
-    values = [v for v, _ in counts]
-    if not values:
+    if this_third is None or this_third not in thirds:
         return None
-    this_third = third(round(freezing_degree_days, 1), values)
-    similar = [(v, total) for v, total in counts if third(v, values) is this_third]
-    other = [total for v, total in counts if third(v, values) is not this_third]
-    if not similar or not other:
-        return None
-    low, high = min(v for v, _ in similar), max(v for v, _ in similar)
-    median_similar = float(median(total for _, total in similar))
-    median_other = float(median(other))
+    in_third = thirds[this_third]
     passed = tuple(t.measure for t in group_totals if t.group == group and t.passes)
     names = [MEASURE_WORDS.get(m, labels.get(m, m)) for m in passed]
     each, its = ("each ", "their") if len(names) > 1 else ("", "its")
@@ -552,20 +703,21 @@ def numbers_finding(
         else f"In past counts, nothing tested predicted total {group} better than the same"
         " values shuffled at random did."
     )
+    similar, other = in_third.median_similar, in_third.median_other
     text = (
-        f"{_similar_counts(this_third, len(similar), low, high)}, counters tallied a median of"
-        f" {median_similar:,.0f} {group}, against {median_other:,.0f} in the other {len(other)}."
+        f"{_span(this_third, in_third)}, counters tallied a median of {similar:,.0f} {group},"
+        f" against {other:,.0f} in the other {in_third.other_counts}."
         f" Counts also changed over the decades, so this is not the weather's effect alone."
         f" {verdict}"
     )
     return NumbersFinding(
         group,
-        len(similar),
-        low,
-        high,
-        median_similar,
-        len(other),
-        median_other,
+        in_third.similar_counts,
+        in_third.similar_low,
+        in_third.similar_high,
+        in_third.median_similar,
+        in_third.other_counts,
+        in_third.median_other,
         passed,
         text,
     )
@@ -577,8 +729,9 @@ def _joined(words: Sequence[str]) -> str:
     return f"{', '.join(words[:-1])}, and {words[-1]}"
 
 
-def _similar_counts(this_third: Third, counts: int, low: float, high: float) -> str:
-    span = f"{low:.0f} to {high:.0f}"
+def _span(this_third: Third, in_third: FoundInThird | TotalInThird) -> str:
+    counts = in_third.similar_counts
+    span = f"{in_third.similar_low:.0f} to {in_third.similar_high:.0f}"
     if this_third is Third.MIDDLE:
         return f"In the {counts} past counts in the middle third for freezing degree-days ({span})"
     mildest_or_coldest = "mildest" if this_third is Third.LOW else "coldest"
@@ -588,25 +741,23 @@ def _similar_counts(this_third: Third, counts: int, low: float, high: float) -> 
 def note(
     species: Sequence[SpeciesForecast],
     sightings: RecentSightings | None,
-    past_found: Mapping[int, frozenset[str]],
+    past: FoundHistory,
     expected_total: float,
     outlook: IrruptionOutlook | None,
     mou_statuses: Mapping[str, MouStatus],
 ) -> WorthNoting:
-    """@param past_found: species found by count year, for every count before this year.
-    @param outlook: this season's irruption outlook; None when the season has none.
+    """@param outlook: this season's irruption outlook; None when the season has none.
     @param mou_statuses: each species' latest MOU mark; empty when the circle has none.
     """
-    totals = [PastTotal(year, len(found)) for year, found in sorted(past_found.items())]
     return WorthNoting(
         seen_but_unlikely=None
         if sightings is None
         else tuple(s for s in species if s.band in LOW_BANDS and s.species in sightings.species),
         not_on_past_counts=None
         if sightings is None
-        else _not_on_past_counts(sightings, past_found.values()),
-        mou_marks=_mou_marks(species, mou_statuses, past_found.values()) if mou_statuses else None,
-        past_counts=len(past_found),
+        else _not_on_past_counts(sightings, past.years_found),
+        mou_marks=_mou_marks(species, mou_statuses, past.years_found) if mou_statuses else None,
+        past_counts=past.counts,
         weather_moved=_weather_moved(species),
         outlook_marks=None
         if outlook is None
@@ -616,30 +767,29 @@ def note(
             if s.species in outlook.directions
         ),
         expected_total=expected_total,
-        record=max(totals, key=lambda t: (t.species, -t.year)),
-        last_count=totals[-1],
+        record=past.record,
+        last_count=past.last_count,
     )
 
 
 def _not_on_past_counts(
-    sightings: RecentSightings, past_found: Collection[frozenset[str]]
+    sightings: RecentSightings, years_found: Mapping[str, int]
 ) -> tuple[str, ...]:
-    found = frozenset().union(*past_found)
     return tuple(
         name
         for name in sightings.unmatched
-        if name not in found and not any(mark in name for mark in NOT_ONE_SPECIES)
+        if name not in years_found and not any(mark in name for mark in NOT_ONE_SPECIES)
     )
 
 
 def _mou_marks(
     species: Sequence[SpeciesForecast],
     statuses: Mapping[str, MouStatus],
-    past_found: Collection[frozenset[str]],
+    years_found: Mapping[str, int],
 ) -> tuple[MouMark, ...]:
     """Species shown in the forecast's tables whose latest mark is rare or first."""
     return tuple(
-        MouMark(s, statuses[s.species], sum(s.species in found for found in past_found))
+        MouMark(s, statuses[s.species], years_found.get(s.species, 0))
         for s in species
         if s.band is not Band.UNLIKELY and statuses.get(s.species) in LISTED_MOU_STATUS_TEXT
     )

@@ -15,13 +15,21 @@ from cbc_forecast.db import database_url, migrate
 from cbc_forecast.fetch import PoliteDownloader
 from cbc_forecast.forecast.choose import ChanceSource
 from cbc_forecast.forecast.count_day import CountDayWeather, TooFarAheadError
-from cbc_forecast.forecast.data import CenterNotLoadedError
+from cbc_forecast.forecast.data import CenterNotLoadedError, load_circle
+from cbc_forecast.forecast.discussion import PastTotal
 from cbc_forecast.forecast.ebird import keyed_downloader
+from cbc_forecast.forecast.model_file import ModelFile, read_model_file, write_model_file
 from cbc_forecast.forecast.open_meteo import forecast_url
 from cbc_forecast.forecast.report import write_forecast
-from cbc_forecast.forecast.run import Sources, run_forecast
+from cbc_forecast.forecast.run import (
+    Sources,
+    fit_forecast_model,
+    run_forecast,
+    run_model_forecast,
+)
 from cbc_forecast.model.data import Inputs, load_counts
 from cbc_forecast.model.fit import Model
+from cbc_forecast.model.report import load_species_groups
 
 CIRCLE_ID = 902
 JORDAN = "log10_discharge_cfs:USGS-05330000"
@@ -517,3 +525,188 @@ def test_a_circle_without_a_center_stops_before_any_download(
         )
 
     assert requests == []
+
+
+def _model_file(conn: psycopg.Connection, path: Path) -> ModelFile:
+    """The model file fit-model writes, for the counts after the latest, 2023, read back."""
+    circle = load_circle(conn, CIRCLE_ID)
+    groups = load_species_groups()
+    model = fit_forecast_model(conn, CIRCLE_ID, circle, EXAMPLE_CIRCLE, groups, 2024)
+    write_model_file(path, ModelFile("mou:900", circle, model))
+    return read_model_file(path)
+
+
+def test_a_forecast_from_the_model_file_equals_the_forecast_from_the_database(
+    conn: psycopg.Connection, requests: list[urllib.request.Request], tmp_path: Path
+) -> None:
+    _discharge_tracking_snowy_owl(conn)
+    sources = _sources([], {"EBIRD_API_KEY": KEY})
+    model_file = _model_file(conn, tmp_path / "model.json")
+
+    from_database = run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, sources)
+    from_file = run_model_forecast(
+        conn,
+        model_file.circle,
+        lambda _: model_file.model,
+        EXAMPLE_CIRCLE,
+        COUNT_DATE,
+        NOW,
+        None,
+        sources,
+    )
+
+    assert from_file == from_database
+    assert [a.candidate.name for a in from_file.added_inputs] == [JORDAN]
+    assert from_file.sightings is not None
+    assert from_file.sightings.species
+    assert [r.past_counts for r in from_file.discussion.rivers] == [2]
+
+
+def test_a_forecast_from_the_model_file_needs_no_counts_in_the_database(
+    conn: psycopg.Connection, requests: list[urllib.request.Request], tmp_path: Path
+) -> None:
+    model_file = _model_file(conn, tmp_path / "model.json")
+    conn.execute("DELETE FROM public.cbc_circle WHERE circle_id = %s", (CIRCLE_ID,))
+
+    forecast = run_model_forecast(
+        conn,
+        model_file.circle,
+        lambda _: model_file.model,
+        EXAMPLE_CIRCLE,
+        COUNT_DATE,
+        NOW,
+        None,
+        _sources([], {}),
+    )
+
+    assert forecast.circle_name == "Example Lake"
+    # 2019 to 2023: 40 plus 3, 4, 5, 6, 0.
+    assert forecast.turnout.counters == 44
+    assert forecast.worth_noting.last_count == PastTotal(2023, 1)
+
+
+def _keys(value: object) -> list[str]:
+    """Every object key in a parsed JSON document."""
+    if isinstance(value, dict):
+        return [*value, *(k for item in value.values() for k in _keys(item))]
+    if isinstance(value, list):
+        return [k for item in value for k in _keys(item)]
+    return []
+
+
+def test_the_model_file_keeps_no_count_by_year_but_its_weather(
+    conn: psycopg.Connection, tmp_path: Path
+) -> None:
+    path = tmp_path / "model.json"
+    _model_file(conn, path)
+
+    document = json.loads(path.read_text(encoding="utf-8"))
+
+    # Every field name, so a new one fails here until it is checked for count records.
+    assert set(_keys(document)) == {
+        "Mallard",
+        "Smew",
+        "Snowy Owl",
+        "USGS-05330000",
+        "added",
+        "adjusted_p_value",
+        "beta",
+        "boundary",
+        "candidate",
+        "center",
+        "chances",
+        "change",
+        "circle",
+        "coefficients",
+        "count_sources",
+        "count_year",
+        "counters",
+        "counts",
+        "error_high",
+        "error_low",
+        "fill",
+        "fits",
+        "for_year",
+        "format",
+        "found",
+        "found_other",
+        "found_similar",
+        "freeze",
+        "freezing_degree_days",
+        "frequencies",
+        "group",
+        "group_totals",
+        "gulls",
+        "helped",
+        "high",
+        "high_f",
+        "history_average",
+        "intercept",
+        "labels",
+        "last_count",
+        "last_count_year",
+        "lat",
+        "log10_discharge_cfs:USGS-05330000",
+        "lon",
+        "low",
+        "low_f",
+        "mae",
+        "mae_history",
+        "mean",
+        "mean_wind_mph",
+        "measure",
+        "median_other",
+        "median_similar",
+        "middle",
+        "model",
+        "modeled",
+        "mou_statuses",
+        "name",
+        "numbers",
+        "other_counts",
+        "p_value",
+        "passes",
+        "past",
+        "past_average",
+        "past_counts",
+        "past_discharges",
+        "past_high",
+        "past_low",
+        "precip_in",
+        "recent",
+        "record",
+        "results",
+        "results_source",
+        "scale",
+        "selection",
+        "share_beaten",
+        "shuffled_median",
+        "similar_counts",
+        "similar_high",
+        "similar_low",
+        "snow_depth_in",
+        "species",
+        "spread",
+        "total_check",
+        "totals",
+        "use_weather",
+        "waterfowl",
+        "weather",
+        "with_candidates",
+        "without_weather",
+        "year",
+        "years",
+        "years_found",
+    }
+    weather = document["model"]["past"]["weather"]
+    assert [w["count_year"] for w in weather] == list(range(2010, 2024))
+    assert set(weather[0]) == {
+        "count_year",
+        "low_f",
+        "high_f",
+        "mean_wind_mph",
+        "precip_in",
+        "snow_depth_in",
+        "freezing_degree_days",
+    }
+    assert document["model"]["found"]["years_found"] == {"Mallard": 14, "Smew": 2, "Snowy Owl": 7}

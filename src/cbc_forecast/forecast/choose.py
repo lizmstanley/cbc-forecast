@@ -46,20 +46,22 @@ class Selection:
 
     def chance(
         self,
-        weather: Prediction,
-        without_weather: Prediction,
+        weather: Mapping[str, float],
+        without_weather: Mapping[str, float],
         species: str,
         with_candidates: Mapping[str, Mapping[str, float]] | None = None,
     ) -> float:
-        """@param with_candidates: chances by candidate, then species; a species whose added
-        candidate is missing takes its version's chance without it."""
+        """@param weather: the weather version's chances by species; `without_weather` the same.
+        @param with_candidates: chances by candidate, then species; a species whose added
+            candidate is missing takes its version's chance without it.
+        """
         candidates = with_candidates or {}
         added = self.added_input(species, candidates)
         if added is not None:
             return candidates[added][species]
         if species in self.helped:
-            return weather.chances[species]
-        return without_weather.chances[species]
+            return weather[species]
+        return without_weather[species]
 
     def total(
         self,
@@ -68,7 +70,8 @@ class Selection:
         with_candidates: Mapping[str, Mapping[str, float]] | None = None,
     ) -> float:
         return sum(
-            self.chance(weather, without_weather, s, with_candidates) for s in weather.chances
+            self.chance(weather.chances, without_weather.chances, s, with_candidates)
+            for s in weather.chances
         )
 
 

@@ -13,6 +13,7 @@ from cbc_forecast.model.data import (
     freeze_by_dnr_ice,
 )
 from cbc_forecast.model.fit import (
+    LogisticFit,
     Model,
     NoCountsError,
     NoHistoryError,
@@ -98,6 +99,32 @@ def test_prediction_moves_with_snow_and_sums_chances() -> None:
     assert high_snow.chances["Snow Bunting"] > 0.8 > 0.2 > low_snow.chances["Snow Bunting"]
     assert high_snow.expected_total == pytest.approx(sum(high_snow.chances.values()))
     assert high_snow.chances["Smew"] == 3 / FITTED_YEARS
+
+
+@pytest.mark.parametrize("use_weather", [True, False], ids=["weather", "without"])
+def test_a_stored_version_predicts_what_its_model_does(use_weather: bool) -> None:
+    counts = _synthetic_counts()
+    model = Model(counts, use_weather=use_weather)
+    future = replace(_inputs(counts[-1]), count_year=2026)
+
+    stored = model.version().predict(future, model.recent_found_rates(2026))
+
+    assert stored == pytest.approx(model.predict(future).chances, rel=1e-12)
+    assert list(stored) == list(model.predict(future).chances)
+
+
+@pytest.mark.parametrize("log_odds", [-800.0, 800.0], ids=["far below", "far above"])
+def test_a_stored_fit_gives_a_chance_at_extreme_inputs(log_odds: float) -> None:
+    fit = LogisticFit((0.0,), (1.0,), (1.0,), 0.0)
+
+    assert fit.chance((log_odds,)) == (0.0 if log_odds < 0 else 1.0)
+
+
+def test_recent_found_rates_need_a_count_before_the_year() -> None:
+    model = Model(_synthetic_counts())
+
+    with pytest.raises(NoHistoryError):
+        model.recent_found_rates(1966)
 
 
 @pytest.mark.parametrize("years", [0, 1], ids=["none", "one"])

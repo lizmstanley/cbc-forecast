@@ -12,6 +12,7 @@ from cbc_forecast.rivers.load import (
     LatestDischarge,
     fetch_window,
     latest_discharge,
+    past_discharges,
     store_windows,
 )
 from cbc_forecast.rivers.usgs import Gauge, daily_url
@@ -186,7 +187,7 @@ def test_reload_drops_readings_no_longer_reported(conn: psycopg.Connection) -> N
     assert rows == [(JORDAN, 2023), (JORDAN, 2024), (ST_PAUL, 2023), (ST_PAUL, 2024)]
 
 
-def test_latest_discharge_is_the_last_day_loaded_with_each_earlier_count_day(
+def test_latest_discharge_is_the_last_day_loaded_with_each_earlier_count_day_before_it(
     conn: psycopg.Connection,
 ) -> None:
     upcoming = date(2026, 12, 19)
@@ -221,12 +222,14 @@ def test_latest_discharge_is_the_last_day_loaded_with_each_earlier_count_day(
         (ST_PAUL,),
     )
 
-    latest = latest_discharge(conn, CIRCLE_ID, GAUGES, Window(upcoming, CENTRAL))
+    past = past_discharges(conn, CIRCLE_ID, GAUGES, 2026)
+    latest = latest_discharge(conn, GAUGES, Window(upcoming, CENTRAL), past)
 
     assert latest == (
         LatestDischarge(
             "Minnesota River near Jordan, MN", date(2026, 12, 18), 5000.0, (3000.0, 1500.0, 3000.0)
         ),
     )
-    assert latest_discharge(conn, CIRCLE_ID, GAUGES[1:], Window(upcoming, CENTRAL)) == ()
-    assert latest_discharge(conn, CIRCLE_ID, (), Window(upcoming, CENTRAL)) == ()
+    assert past_discharges(conn, CIRCLE_ID, GAUGES, 2024)[JORDAN] == (3000.0, 1500.0)
+    assert latest_discharge(conn, GAUGES[1:], Window(upcoming, CENTRAL), past) == ()
+    assert latest_discharge(conn, (), Window(upcoming, CENTRAL), past) == ()

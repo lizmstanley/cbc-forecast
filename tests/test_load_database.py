@@ -22,7 +22,6 @@ from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.forecast.data import (
-    Circle,
     NoMouStatusesError,
     load_circle,
     load_mou_statuses,
@@ -122,16 +121,15 @@ def test_latest_mou_status_is_the_last_count_before_the_year_rarest_name_first(
     with_hoary = replace(count_2024, species=(*count_2024.species, hoary_2024))
     store_circle(conn, replace(results, counts=(results.counts[0], with_hoary, results.counts[2])))
 
-    circle = _circle(CIRCLE_ID, ResultsSource.MOU)
     # Redpoll is occasional in 2023, then rare and first under its two 2024 names. Gadwall and
     # Example Warbler are 2025 only, which a 2025 forecast does not see yet.
-    assert load_mou_statuses(conn, circle, 2025) == {
+    assert load_mou_statuses(conn, CIRCLE_ID, ResultsSource.MOU, 2025) == {
         "Canada Goose": MouStatus.PLAIN,
         "Mallard": MouStatus.PLAIN,
         "Redpoll": MouStatus.FIRST,
     }
     # Gadwall was seen only in count week.
-    assert load_mou_statuses(conn, circle, 2026) == {
+    assert load_mou_statuses(conn, CIRCLE_ID, ResultsSource.MOU, 2026) == {
         "Canada Goose": MouStatus.PLAIN,
         "Example Warbler": MouStatus.FIRST,
         "Gadwall": MouStatus.OCCASIONAL,
@@ -143,7 +141,7 @@ def test_latest_mou_status_is_the_last_count_before_the_year_rarest_name_first(
 def test_audubon_circle_has_no_mou_statuses(conn: psycopg.Connection) -> None:
     circle_id = store_circle(conn, read_audubon_files([COUNT_REPORT], load_current_names()))
 
-    assert load_mou_statuses(conn, _circle(circle_id, ResultsSource.AUDUBON), 2026) == {}
+    assert load_mou_statuses(conn, circle_id, ResultsSource.AUDUBON, 2026) == {}
 
 
 def test_mou_circle_loaded_without_marks_says_to_load_again(conn: psycopg.Connection) -> None:
@@ -158,11 +156,7 @@ def test_mou_circle_loaded_without_marks_says_to_load_again(conn: psycopg.Connec
     )
 
     with pytest.raises(NoMouStatusesError, match="run load-cbc again"):
-        load_mou_statuses(conn, _circle(CIRCLE_ID, ResultsSource.MOU), 2026)
-
-
-def _circle(circle_id: int, source: ResultsSource) -> Circle:
-    return Circle(circle_id, "Example Lake", 44.8, -93.2, source, (source,))
+        load_mou_statuses(conn, CIRCLE_ID, ResultsSource.MOU, 2026)
 
 
 def test_migrate_applies_each_migration_once(conn: psycopg.Connection) -> None:

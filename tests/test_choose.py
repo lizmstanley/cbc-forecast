@@ -50,8 +50,8 @@ def test_each_species_takes_the_chance_of_its_selected_model() -> None:
     weather = _prediction({"Mallard": 0.9, "Snowy Owl": 0.6, "Smew": 0.4})
     without = _prediction({"Mallard": 0.9, "Snowy Owl": 0.2, "Smew": 0.1})
 
-    assert SELECTION.chance(weather, without, "Snowy Owl") == 0.6
-    assert SELECTION.chance(weather, without, "Smew") == 0.1
+    assert SELECTION.chance(weather.chances, without.chances, "Snowy Owl") == 0.6
+    assert SELECTION.chance(weather.chances, without.chances, "Smew") == 0.1
     assert SELECTION.total(weather, without) == pytest.approx(0.9 + 0.6 + 0.1)
 
 
@@ -101,9 +101,9 @@ def test_a_species_whose_added_candidate_has_no_chance_falls_back_to_its_version
     selection = replace(SELECTION, added={"Snowy Owl": "lakes", "Smew": "river"})
     with_candidates = {"lakes": {"Snowy Owl": 0.75}}
 
-    assert selection.chance(weather, without, "Snowy Owl", with_candidates) == 0.75
+    assert selection.chance(weather.chances, without.chances, "Snowy Owl", with_candidates) == 0.75
     assert selection.added_input("Snowy Owl", with_candidates) == "lakes"
-    assert selection.chance(weather, without, "Smew", with_candidates) == 0.1
+    assert selection.chance(weather.chances, without.chances, "Smew", with_candidates) == 0.1
     assert selection.added_input("Smew", with_candidates) is None
     assert selection.total(weather, without, with_candidates) == pytest.approx(0.9 + 0.75 + 0.1)
 
