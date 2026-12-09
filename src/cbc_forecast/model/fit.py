@@ -124,16 +124,10 @@ class Model:
 
     def history(self, count_year: int) -> tuple[CountYear, ...]:
         """The model's counts from the last `HISTORY_YEARS` counts before the year."""
-        before = [c for c in self._counts if c.year < count_year]
-        return tuple(before[-HISTORY_YEARS:])
+        return history(self._counts, count_year)
 
     def status(self, species: str) -> SpeciesStatus:
-        found = self.years_found[species]
-        if found < MIN_YEARS_FOUND:
-            return SpeciesStatus.RARE
-        if self.years - found < MIN_YEARS_MISSED:
-            return SpeciesStatus.NEAR_CERTAIN
-        return SpeciesStatus.MODELED
+        return species_status(self.years_found[species], self.years)
 
     def coefficients(self, species: str) -> dict[str, float]:
         """Change in log-odds of being found per standard deviation of each input."""
@@ -167,6 +161,20 @@ class Model:
 def build_model(conn: psycopg.Connection, circle_id: int, circle: CircleSettings) -> Model:
     """Fits the model to every count of the circle."""
     return Model(load_counts(conn, circle_id, circle))
+
+
+def history(counts: Sequence[CountYear], count_year: int) -> tuple[CountYear, ...]:
+    """The last `HISTORY_YEARS` of `counts`, in year order, before the year."""
+    before = [c for c in counts if c.year < count_year]
+    return tuple(before[-HISTORY_YEARS:])
+
+
+def species_status(years_found: int, years: int) -> SpeciesStatus:
+    if years_found < MIN_YEARS_FOUND:
+        return SpeciesStatus.RARE
+    if years - years_found < MIN_YEARS_MISSED:
+        return SpeciesStatus.NEAR_CERTAIN
+    return SpeciesStatus.MODELED
 
 
 def recent_found_rate(history: Sequence[CountYear], species: str) -> float:

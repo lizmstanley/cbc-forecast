@@ -3,14 +3,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from statistics import fmean
 
-from cbc_forecast.forecast.choose import (
-    CandidateScore,
-    Selection,
-    TotalCheck,
-    check_total,
-    score_candidate,
-    select,
-)
+from cbc_forecast.forecast.choose import Selection, TotalCheck, check_total, select
 from cbc_forecast.forecast.count_day import CountDayWeather, Observed, count_year
 from cbc_forecast.forecast.data import Circle
 from cbc_forecast.forecast.discussion import discuss_weather, note
@@ -21,6 +14,7 @@ from cbc_forecast.forecast.species import SpeciesForecast
 from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.fit import Model
+from cbc_forecast.model.permutation import WEATHER, MeasureTest, measure_tests
 from cbc_forecast.model.validate import (
     HeldOutYear,
     Validation,
@@ -34,12 +28,13 @@ from cbc_forecast.rivers.load import LatestDischarge
 
 @dataclass(frozen=True)
 class Models:
-    """Both model versions fitted to every count, each kept candidate's versions, and how
-    validation says to combine them.
+    """Both model versions fitted to every count, each added candidate's versions, and how
+    the permutation tests say to combine them.
 
-    @param with_candidates: per kept candidate, its versions fitted for the species it was
+    @param with_candidates: per added candidate, its versions fitted for the species it was
         added to.
     @param before_candidates: the selection with no candidate added.
+    @param tests: weather's and each tested candidate's test, by species group.
     @param tested: the candidates with enough values to test, in the order given.
     @param untested: the candidates without.
     """
@@ -52,7 +47,7 @@ class Models:
     held_out: Sequence[HeldOutYear]
     validation: Validation
     before_candidates: Selection
-    candidate_scores: tuple[CandidateScore, ...]
+    tests: tuple[MeasureTest, ...]
     tested: tuple[Candidate, ...]
     untested: tuple[Candidate, ...]
 
@@ -63,20 +58,27 @@ class Participants:
     is_set_by_user: bool
 
 
-def fit_models(counts: Sequence[CountYear], candidates: Sequence[Candidate]) -> Models:
-    """Fits both versions and runs leave-one-year-out validation, then the same validation
-    with each candidate added in turn. Takes several minutes."""
+def fit_models(
+    counts: Sequence[CountYear], candidates: Sequence[Candidate], groups: Mapping[str, str]
+) -> Models:
+    """Fits both versions and runs leave-one-year-out validation, then tests weather and each
+    candidate by species group against shuffles of its values. Takes several minutes.
+
+    @param groups: species group by species.
+    @throws UngroupedSpeciesError: a modeled species has no group.
+    """
     weather = Model(counts)
     held_out = leave_one_year_out(counts)
     validation = score(held_out, weather.modeled)
-    before = select(validation, weather.modeled)
     tested = tuple(c for c in candidates if has_enough_values(counts, c.name))
-    without_weather = before.modeled - before.helped
-    scores: list[CandidateScore] = []
-    for candidate in tested:
-        held_out = add_candidate(held_out, counts, candidate.name, before.helped, without_weather)
-        scores += score_candidate(held_out, validation, before, candidate.name)
-    selection = select(validation, weather.modeled, scores)
+    tests = measure_tests(counts, weather.modeled, groups, [c.name for c in tested])
+    before = select([t for t in tests if t.measure == WEATHER], groups, weather.modeled)
+    selection = select(tests, groups, weather.modeled)
+    for name in sorted(set(selection.added.values())):
+        species = {s for s, c in selection.added.items() if c == name}
+        held_out = add_candidate(
+            held_out, counts, name, species & selection.helped, species - selection.helped
+        )
     return Models(
         weather,
         Model(counts, use_weather=False),
@@ -86,7 +88,7 @@ def fit_models(counts: Sequence[CountYear], candidates: Sequence[Candidate]) -> 
         held_out,
         validation,
         before,
-        tuple(scores),
+        tests,
         tested,
         tuple(c for c in candidates if c not in tested),
     )

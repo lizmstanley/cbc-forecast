@@ -1,0 +1,41 @@
+measure,group,species,brier_change,shuffled_median,share_of_shuffles_beaten,p_value,used
+weather,finches and irruptives,8,0.0059,0.0034,0.130,0.871,False
+weather,ground feeders,13,0.0038,0.0038,0.505,0.498,False
+weather,gulls,4,-0.0027,0.0056,0.940,0.065,False
+weather,other,11,0.0017,0.0036,0.760,0.244,False
+weather,owls,5,0.0021,0.0043,0.715,0.289,False
+weather,raptors,10,0.0040,0.0047,0.630,0.373,False
+weather,waterfowl,21,0.0014,0.0039,0.895,0.109,False
+weather,woodpeckers,3,0.0014,0.0031,0.655,0.348,False
+north_snow_depth_in,finches and irruptives,8,0.0017,0.0008,0.100,0.900,False
+north_snow_depth_in,ground feeders,13,0.0004,0.0008,0.680,0.323,False
+north_snow_depth_in,gulls,4,-0.0015,0.0014,0.910,0.095,False
+north_snow_depth_in,other,11,-0.0023,0.0008,0.990,0.015,True
+north_snow_depth_in,owls,5,-0.0023,0.0011,0.965,0.040,True
+north_snow_depth_in,raptors,10,0.0024,0.0011,0.080,0.920,False
+north_snow_depth_in,waterfowl,21,-0.0008,0.0009,0.970,0.035,True
+north_snow_depth_in,woodpeckers,3,0.0016,0.0006,0.215,0.786,False
+lakes_frozen_share,finches and irruptives,8,0.0008,0.0009,0.555,0.448,False
+lakes_frozen_share,ground feeders,13,-0.0056,0.0009,1.000,0.005,True
+lakes_frozen_share,gulls,4,0.0008,0.0018,0.655,0.348,False
+lakes_frozen_share,other,11,0.0010,0.0008,0.465,0.537,False
+lakes_frozen_share,owls,5,0.0003,0.0013,0.685,0.318,False
+lakes_frozen_share,raptors,10,0.0006,0.0014,0.690,0.313,False
+lakes_frozen_share,waterfowl,21,0.0007,0.0010,0.595,0.408,False
+lakes_frozen_share,woodpeckers,3,0.0002,0.0010,0.680,0.323,False
+log10_discharge_cfs:USGS-05330000,finches and irruptives,8,0.0013,0.0008,0.275,0.726,False
+log10_discharge_cfs:USGS-05330000,ground feeders,13,0.0007,0.0008,0.535,0.468,False
+log10_discharge_cfs:USGS-05330000,gulls,4,-0.0022,0.0013,0.920,0.085,False
+log10_discharge_cfs:USGS-05330000,other,11,-0.0006,0.0007,0.905,0.100,False
+log10_discharge_cfs:USGS-05330000,owls,5,0.0014,0.0010,0.390,0.612,False
+log10_discharge_cfs:USGS-05330000,raptors,10,0.0008,0.0011,0.615,0.388,False
+log10_discharge_cfs:USGS-05330000,waterfowl,21,0.0015,0.0008,0.110,0.891,False
+log10_discharge_cfs:USGS-05330000,woodpeckers,3,0.0018,0.0009,0.170,0.831,False
+log10_discharge_cfs:USGS-05331000,finches and irruptives,8,0.0010,0.0008,0.400,0.602,False
+log10_discharge_cfs:USGS-05331000,ground feeders,13,0.0007,0.0009,0.610,0.393,False
+log10_discharge_cfs:USGS-05331000,gulls,4,-0.0009,0.0018,0.910,0.095,False
+log10_discharge_cfs:USGS-05331000,other,11,-0.0006,0.0008,0.910,0.095,False
+log10_discharge_cfs:USGS-05331000,owls,5,0.0018,0.0010,0.220,0.781,False
+log10_discharge_cfs:USGS-05331000,raptors,10,0.0006,0.0011,0.675,0.328,False
+log10_discharge_cfs:USGS-05331000,waterfowl,21,0.0014,0.0008,0.180,0.821,False
+log10_discharge_cfs:USGS-05331000,woodpeckers,3,0.0018,0.0010,0.190,0.811,False

@@ -551,11 +551,12 @@ def _fit_model(settings: CircleSettings, out: Path) -> None:
         freeze_by_ice = load_freeze_by_lake_ice(conn, circle_id, settings)
         freeze_by_dnr_ice = load_freeze_by_dnr_lake_ice(conn, circle_id, settings)
     logger.info(
-        "fitting and validating both model versions and each candidate measure;"
-        " this takes several minutes"
+        "fitting and validating both model versions and testing weather and each candidate"
+        " measure by species group; this takes several minutes"
     )
-    models = fit_models(counts, circle_candidates(settings))
-    model, validation, groups = models.weather, models.validation, load_species_groups()
+    groups = load_species_groups()
+    models = fit_models(counts, circle_candidates(settings), groups)
+    model, validation = models.weather, models.validation
     write_results(
         out,
         model,
@@ -590,6 +591,12 @@ def _fit_model(settings: CircleSettings, out: Path) -> None:
         validation.species_beating_baseline,
         validation.species_helped_by_weather,
         len(validation.species),
+    )
+    logger.info(
+        "weather: used for %d of %d species, in groups %s",
+        len(models.selection.helped),
+        len(validation.species),
+        sorted({groups[s] for s in models.selection.helped}) or "none",
     )
     for candidate in models.tested:
         logger.info(
