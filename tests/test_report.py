@@ -22,6 +22,7 @@ from cbc_forecast.forecast.report import (
     to_markdown,
 )
 from cbc_forecast.forecast.species import Band, SpeciesForecast
+from cbc_forecast.forecast.turnout import Turnout
 from cbc_forecast.model.candidates import LAKES_FROZEN, Candidate
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.rivers.load import LatestDischarge
@@ -67,8 +68,6 @@ FORECAST = Forecast(
     ),
     snow_depth_observed_in=3.0,
     snow_depth_observed_on=date(2026, 12, 13),
-    participants=60,
-    participants_set=False,
     count_year=2026,
     species=SPECIES,
     mou_statuses=MOU_STATUSES,
@@ -78,6 +77,17 @@ FORECAST = Forecast(
     ),
     expected_total=2.0999,
     total_check=TotalCheck(years=40, error_low=-4.4, error_high=5.6, mae=6.6, mae_history=6.3),
+    turnout=Turnout(
+        counters=60,
+        counters_set=False,
+        past_counts=2,
+        past_low=50,
+        past_high=50,
+        past_average=50.0,
+        extra_species=0.84,
+        extra_birds=-12.4,
+        against_average_species=0.04,
+    ),
     history_average=2.4,
     sightings=None,
     discussion=discuss_weather(THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}, (), (), {}),
@@ -165,15 +175,85 @@ def test_json_keeps_every_species_with_its_band_and_model() -> None:
     ]
 
 
-def test_markdown_gives_each_modeled_number_its_range_and_inputs() -> None:
+def test_markdown_tables_give_numbers_in_plain_words_and_keep_models_in_details() -> None:
     markdown = to_markdown(FORECAST)
+    tables, details = markdown.split("## Details")
 
-    assert "| Mallard | 100% | found rate | 412 (120 to 1,500) | without weather |" in markdown
+    assert "| Mallard | 100% | 412 (120 to 1,500) |" in tables
+    assert "| Smew | 30% | 2 (0 to 10) |" in tables
+    assert "| Snowy Owl | 70% | too few past counts for a number |" in tables
+    assert "| Mallard | found rate | without weather |" in details
     assert (
-        "| Smew | 30% | without weather + share of lakes frozen | 2 (0 to 10)"
-        " | weather + share of lakes frozen |" in markdown
+        "| Smew | without weather + share of lakes frozen | weather + share of lakes frozen |"
+        in details
     )
-    assert "| Snowy Owl | 70% | weather |  |  |" in markdown
+    assert "| Snowy Owl | weather |  |" in details
+    assert "Ross's Gull" not in details
+
+
+@pytest.mark.parametrize("word", ["model", "beat chance", "held-out", "held out", "brier"])
+def test_markdown_above_the_details_and_json_sentences_avoid_statistics_words(word: str) -> None:
+    for forecast in (FORECAST, WITH_EBIRD, WITH_OUTLOOK):
+        document = _document(forecast)
+        discussion = document["weather_discussion"]
+        sentences = [
+            to_markdown(forecast).split("## Details")[0],
+            document["turnout"]["text"],
+            *document["worth_noting"]["items"],
+            *(c["text"] for c in (*discussion["conditions"], *discussion["general_context"])),
+        ]
+        assert all(word not in sentence.lower() for sentence in sentences)
+
+
+def test_turnout_says_what_10_more_counters_add_and_where_counter_counts_come_from() -> None:
+    markdown = to_markdown(FORECAST)
+    turnout = _document(FORECAST)["turnout"]
+
+    assert turnout == {
+        "counters": 60,
+        "past_counts": 2,
+        "past_range": [50, 50],
+        "past_average": 50.0,
+        "extra_counters": 10,
+        "extra_species": 0.84,
+        "extra_birds": -12.4,
+        "species_against_average_turnout": 0.04,
+        "text": turnout["text"],
+    }
+    assert turnout["text"] == (
+        "Expect about 60 counters, the average of the last 5 counts. The 2 past counts"
+        " with full weather had 50 to 50, 50 on average. Going by those counts, 10 more"
+        " counters this year, with the same weather, would find about 0.8 more species and about"
+        " 12 fewer birds of the species given a number. At 60 counters, the expected species"
+        " total is about the same as at an average turnout. Counters per year come from the"
+        " MOU's published CBC results."
+    )
+    assert f"## Turnout\n\n{turnout['text']}\n" in markdown
+
+
+def test_turnout_for_an_audubon_circle_names_the_compilers_audubon_data() -> None:
+    turnout = replace(FORECAST.turnout, counters_set=True, against_average_species=-1.26)
+    text = turnout.text(ResultsSource.AUDUBON)
+
+    assert text.startswith("Expect about 60 counters, set for this forecast.")
+    assert "the expected species total is about 1.3 species below the total at an" in text
+    assert text.endswith("come from the compiler's Audubon CBC data.")
+
+
+@pytest.mark.parametrize(
+    ("depth", "value"),
+    [
+        (0.0, "No snow on the ground"),
+        (0.0001, "No snow on the ground (a trace)"),
+        (0.5, "No snow on the ground (0.5 in)"),
+        (0.53, "No snow on the ground (0.5 in)"),
+        (0.6, "0.6 in"),
+    ],
+)
+def test_snow_under_half_an_inch_reads_as_no_snow_on_the_ground(depth: float, value: str) -> None:
+    weather = replace(FORECAST.weather, snow_depth_in=depth)
+
+    assert f"| Snow depth | {value} |" in to_markdown(replace(FORECAST, weather=weather))
 
 
 def _species_entry(
@@ -224,7 +304,7 @@ def test_added_inputs_show_their_value_or_that_their_species_went_without() -> N
         "| Discharge, Minnesota River | not available | no reading, so its 2 species' chances go"
         " without it |" in markdown
     )
-    assert "| Smew | 30% | without weather + share of lakes frozen |" in markdown
+    assert "| Smew | without weather + share of lakes frozen |" in markdown
     assert "Lake ice data: Minnesota Department of Natural Resources" in markdown
 
 
@@ -261,9 +341,9 @@ def test_json_says_which_inputs_were_forecast() -> None:
 def test_markdown_leaves_out_species_under_5_percent() -> None:
     markdown = to_markdown(FORECAST)
 
-    assert "| Gadwall | 5% | without weather |" in markdown
+    assert "| Gadwall | 5% | too few past counts for a number |" in markdown
     assert "Ross's Gull" not in markdown
-    assert "80% range 0 to 8" in markdown
+    assert "likely 0 to 8" in markdown
 
 
 def test_without_ebird_there_is_no_flag_and_no_ebird_credit() -> None:
@@ -284,7 +364,7 @@ def test_with_ebird_species_are_flagged_and_ebird_is_credited_with_a_link() -> N
     assert flags["Smew"] is True
     assert flags["Snowy Owl"] is False
     assert document["ebird"] == {"unmatched_names": ["gull sp."]}
-    assert "| weather + share of lakes frozen | yes |" in markdown
+    assert "| Smew | 30% | 2 (0 to 10) | yes |" in markdown
     assert "Recent sightings from eBird (https://ebird.org)" in markdown
     assert document["attribution"][-1] == "Recent sightings from eBird (https://ebird.org)"
 
@@ -316,6 +396,7 @@ def test_json_carries_every_number_the_weather_discussion_states() -> None:
         "same": 0,
         "above": 0,
         "as_extreme_since": None,
+        "counts_with_none": 2,
         "third": "high",
         "text": "Snow depth 5.0 in: more snow than 2 of 2 past counts,"
         " the most snow of any past count.",
@@ -413,7 +494,7 @@ def test_with_an_outlook_markdown_summarizes_links_and_credits_it() -> None:
     assert (
         "## Irruption outlook\n\nSmews push south this winter.\n\nOur summary of the Finch"
         " Research Network's [Winter Finch Forecast](https://example.org/a) and"
-        " [Alert](https://example.org/b).\n\n## Worth noting"
+        " [Alert](https://example.org/b).\n\n## Turnout"
     ) in markdown
     assert "- Irruption outlook for Minnesota, expected in: Smew (30%)." in markdown
     assert (

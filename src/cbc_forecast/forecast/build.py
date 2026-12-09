@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from statistics import fmean
 
@@ -13,6 +13,7 @@ from cbc_forecast.forecast.numbers import NumberModels, fit_numbers, forecast_nu
 from cbc_forecast.forecast.outlook import IrruptionOutlook
 from cbc_forecast.forecast.report import AddedInput, Forecast
 from cbc_forecast.forecast.species import SpeciesForecast
+from cbc_forecast.forecast.turnout import EXTRA_COUNTERS, Turnout
 from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.fit import Model
@@ -153,38 +154,12 @@ def build_forecast(
         participants=participants.count,
         count_year=year,
     )
-    with_weather = models.weather.predict(inputs)
-    without_weather = models.without_weather.predict(inputs)
-    with_candidates = {
-        name: {
-            s: chance
-            for model in versions
-            for s, chance in model.predict(inputs, candidate_values).chances.items()
-            if s in model.modeled
-        }
-        for name, versions in models.with_candidates.items()
-        if name in candidate_values
-    }
-    selection = models.selection
-    numbers = forecast_numbers(models.numbers, inputs, candidate_values)
-    species = sorted(
-        (
-            SpeciesForecast(
-                s,
-                selection.chance(with_weather, without_weather, s, with_candidates),
-                selection.source(s),
-                selection.chance(with_weather, without_weather, s),
-                without_weather.chances[s],
-                selection.added_input(s, with_candidates),
-                numbers.get(s),
-            )
-            for s in with_weather.chances
-        ),
-        key=lambda s: (-s.chance, s.species),
-    )
+    species = forecast_species(models, inputs, candidate_values)
     expected_total = sum(s.chance for s in species)
     past = [c for c in counts if c.year < year]
-    sightings = None if inside_circle is None else match(inside_circle, with_weather.chances)
+    sightings = (
+        None if inside_circle is None else match(inside_circle, [s.species for s in species])
+    )
     return Forecast(
         circle_name=circle.name,
         results_source=circle.results_source,
@@ -193,8 +168,6 @@ def build_forecast(
         weather=weather,
         snow_depth_observed_in=observed.snow_depth_in,
         snow_depth_observed_on=observed.snow_depth_on,
-        participants=participants.count,
-        participants_set=participants.is_set_by_user,
         count_year=year,
         species=species,
         mou_statuses=mou_statuses,
@@ -202,7 +175,7 @@ def build_forecast(
             AddedInput(
                 c,
                 candidate_values.get(c.name),
-                sum(name == c.name for name in selection.added.values()),
+                sum(name == c.name for name in models.selection.added.values()),
                 sum(name == c.name for name in models.numbers.selection.added.values()),
             )
             for c in models.tested
@@ -210,6 +183,7 @@ def build_forecast(
         ),
         expected_total=expected_total,
         total_check=models.total_check,
+        turnout=turnout(models, inputs, candidate_values, species, past, participants),
         history_average=fmean(len(c.found) for c in models.weather.history(year)),
         sightings=sightings,
         discussion=discuss_weather(
@@ -231,3 +205,87 @@ def build_forecast(
             mou_statuses,
         ),
     )
+
+
+def forecast_species(
+    models: Models, inputs: Inputs, candidate_values: Mapping[str, float]
+) -> list[SpeciesForecast]:
+    """Each species' chance and number, highest chance first.
+
+    @param candidate_values: each candidate's latest value before the count, by name; a
+        species whose added candidate has none takes its version's chance without it.
+    """
+    with_weather = models.weather.predict(inputs)
+    without_weather = models.without_weather.predict(inputs)
+    with_candidates = {
+        name: {
+            s: chance
+            for model in versions
+            for s, chance in model.predict(inputs, candidate_values).chances.items()
+            if s in model.modeled
+        }
+        for name, versions in models.with_candidates.items()
+        if name in candidate_values
+    }
+    selection = models.selection
+    numbers = forecast_numbers(models.numbers, inputs, candidate_values)
+    return sorted(
+        (
+            SpeciesForecast(
+                s,
+                selection.chance(with_weather, without_weather, s, with_candidates),
+                selection.source(s),
+                selection.chance(with_weather, without_weather, s),
+                without_weather.chances[s],
+                selection.added_input(s, with_candidates),
+                numbers.get(s),
+            )
+            for s in with_weather.chances
+        ),
+        key=lambda s: (-s.chance, s.species),
+    )
+
+
+def turnout(
+    models: Models,
+    inputs: Inputs,
+    candidate_values: Mapping[str, float],
+    species: Sequence[SpeciesForecast],
+    past: Sequence[CountYear],
+    participants: Participants,
+) -> Turnout:
+    """Predicts the forecast again with only the counters changed: 10 more, and the past
+    counts' average.
+
+    @param species: this year's forecast species.
+    @param past: the fitted counts before this year; the ones with inputs give the counters.
+    """
+    counters = [c.inputs.participants for c in past if c.inputs is not None]
+    average = fmean(counters)
+    more = forecast_species(
+        models,
+        replace(inputs, participants=inputs.participants + EXTRA_COUNTERS),
+        candidate_values,
+    )
+    at_average = forecast_species(
+        models, replace(inputs, participants=round(average)), candidate_values
+    )
+    return Turnout(
+        counters=participants.count,
+        counters_set=participants.is_set_by_user,
+        past_counts=len(counters),
+        past_low=min(counters),
+        past_high=max(counters),
+        past_average=average,
+        extra_species=_total(more) - _total(species),
+        extra_birds=_birds(more) - _birds(species),
+        against_average_species=_total(species) - _total(at_average),
+    )
+
+
+def _total(species: Sequence[SpeciesForecast]) -> float:
+    return sum(s.chance for s in species)
+
+
+def _birds(species: Sequence[SpeciesForecast]) -> float:
+    return sum(s.number.typical for s in species if s.number is not None)

@@ -18,6 +18,9 @@ from cbc_forecast.rivers.load import LatestDischarge
 # Validation backs weather only for these groups, through freezing degree-days.
 WATER_GROUPS = frozenset({"waterfowl", "gulls"})
 SNOW_COVER_IN = 1.0
+# Half an inch or less doesn't cover the ground for birds, so it reads as no snow.
+NO_SNOW_IN = 0.5
+TRACE_IN = 0.05
 # "The mildest since" a count only a few counts back says little.
 SINCE_MIN_COUNTS_AFTER = 5
 MOVED_MIN = 0.05
@@ -41,7 +44,8 @@ class Third(StrEnum):
 class Condition:
     """How one weather input reads in a sentence.
 
-    `label` is a format string for the value; `zero` opens the sentence when the value is 0.
+    `label` is a format string for the value; `zero` opens the sentence when the value is at
+    most `none_up_to`.
     """
 
     name: str
@@ -53,6 +57,7 @@ class Condition:
     higher: str
     lowest: str
     highest: str
+    none_up_to: float = 0.0
 
 
 CONDITIONS = (
@@ -110,6 +115,7 @@ CONDITIONS = (
         "more snow than",
         "the least snow",
         "the most snow",
+        NO_SNOW_IN,
     ),
     Condition(
         "freezing_degree_days",
@@ -130,7 +136,8 @@ class Rank:
     """This year's value of one input against the past counts.
 
     `as_extreme_since` is the latest past count at least as extreme on this year's side of the
-    middle; None when no past count was.
+    middle; None when no past count was. `counts_with_none` is how many past counts read as
+    none: at most the condition's `none_up_to`.
     """
 
     input: str
@@ -140,6 +147,7 @@ class Rank:
     same: int
     above: int
     as_extreme_since: int | None
+    counts_with_none: int
     third: Third
     text: str
 
@@ -148,7 +156,10 @@ class Rank:
 class FreezeFinding:
     """How many of the waterfowl and gull species the model fits were found on past counts in
     this year's third for freezing degree-days, against the other past counts, and how many of
-    them take the weather model's chance."""
+    them take the weather model's chance.
+
+    @param groups_using_weather: the groups whose weather test passed.
+    """
 
     similar_counts: int
     similar_low: float
@@ -158,6 +169,7 @@ class FreezeFinding:
     found_other: float
     species_fitted: int
     species_using_weather: int
+    groups_using_weather: tuple[str, ...]
     text: str
 
 
@@ -340,10 +352,7 @@ class WorthNoting:
                 f" ({s.chance_without_weather:.0%} without weather)"
                 for s in self.weather_moved
             )
-            items.append(
-                "Chances that differ most between the weather model and the version without"
-                f" it: {moved}."
-            )
+            items.append(f"Chances that change most when weather is left out: {moved}.")
         for direction in Direction:
             marked = [m.species for m in self.outlook_marks or () if m.direction is direction]
             if marked:
@@ -417,10 +426,13 @@ def rank(condition: Condition, this_year: Inputs, past: Sequence[Inputs]) -> Ran
         len(values) - below - above,
         above,
         since,
+        sum(v <= condition.none_up_to for _, v in values),
         third(value, [v for _, v in values]),
         "",
     )
-    return replace(ranked, text=_rank_text(condition, ranked, values, is_low))
+    return replace(
+        ranked, text=_rank_text(condition, ranked, values, is_low, condition.read(this_year))
+    )
 
 
 def river_rank(latest: LatestDischarge) -> RiverRank:
@@ -473,15 +485,16 @@ def freeze_finding(
     found_similar = round(fmean(len(c.found & fitted_names) for c, _ in similar), 2)
     found_other = round(fmean(len(c.found & fitted_names) for c in other), 2)
     low, high = min(v for _, v in similar), max(v for _, v in similar)
-    passed = sorted({groups[s.species] for s in fitted if s.source is ChanceSource.WEATHER})
+    passed = tuple(sorted({groups[s.species] for s in fitted if s.source is ChanceSource.WEATHER}))
     verb = "uses" if using_weather == 1 else "use"
     text = (
         f"{_similar_counts(this_third, len(similar), low, high)}, counters found"
-        f" {found_similar:.1f} of the {len(fitted)} waterfowl and gull species the model fits on"
-        f" average, against {found_other:.1f} in the other {len(other)}. Counts also changed"
-        " over the decades, so this is not the weather's effect alone. Weather beat chance on"
-        f" held-out years for {' and '.join(passed)}, so {using_weather} of the {len(fitted)}"
-        f" {verb} this year's weather here."
+        f" {found_similar:.1f} of {len(fitted)} waterfowl and gull species on average,"
+        f" against {found_other:.1f} in the other {len(other)}. The {len(fitted)} leave out"
+        " species found nearly every year or rarely. Counts also changed over the decades, so"
+        " this is not the weather's effect alone. In past counts, weather predicted which"
+        f" {_joined(list(passed))} were found better than the same weather shuffled at random"
+        f" did, so {using_weather} of the {len(fitted)} {verb} this year's weather here."
     )
     return FreezeFinding(
         len(similar),
@@ -492,6 +505,7 @@ def freeze_finding(
         found_other,
         len(fitted),
         using_weather,
+        passed,
         text,
     )
 
@@ -530,10 +544,13 @@ def numbers_finding(
     median_other = float(median(other))
     passed = tuple(t.measure for t in group_totals if t.group == group and t.passes)
     names = [MEASURE_WORDS.get(m, labels.get(m, m)) for m in passed]
+    each, its = ("each ", "their") if len(names) > 1 else ("", "its")
     verdict = (
-        f"On held-out years, {_joined(names)} beat chance for total {group}."
+        f"In past counts, {_joined(names)} {each}predicted total {group} better than {its}"
+        " values shuffled at random did."
         if passed
-        else f"On held-out years, no measure beat chance for total {group}."
+        else f"In past counts, nothing tested predicted total {group} better than the same"
+        " values shuffled at random did."
     )
     text = (
         f"{_similar_counts(this_third, len(similar), low, high)}, counters tallied a median of"
@@ -639,14 +656,28 @@ def _weather_moved(species: Sequence[SpeciesForecast]) -> tuple[SpeciesForecast,
     return tuple(moved[:MOVED_TOP])
 
 
+def snow_amount(depth_in: float) -> str:
+    """The depth in parentheses, for a depth that reads as no snow; empty at 0."""
+    if depth_in <= 0:
+        return ""
+    return " (a trace)" if depth_in < TRACE_IN else f" ({depth_in:.1f} in)"
+
+
 def _rank_text(
-    condition: Condition, ranked: Rank, values: Sequence[tuple[int, float]], is_low: bool
+    condition: Condition,
+    ranked: Rank,
+    values: Sequence[tuple[int, float]],
+    is_low: bool,
+    unrounded: float,
 ) -> str:
+    """@param unrounded: this year's value before rounding, so a trace still shows."""
     total = ranked.past_counts
-    if condition.zero is not None and ranked.value == 0:
-        if not ranked.same:
-            return f"{condition.zero}, unlike any of {total} past counts."
-        return f"{condition.zero}, as in {ranked.same} of {total} past counts."
+    if condition.zero is not None and ranked.value <= condition.none_up_to:
+        amount = snow_amount(unrounded) if condition.none_up_to else ""
+        also_none = ranked.counts_with_none
+        if not also_none:
+            return f"{condition.zero}{amount}, unlike any of {total} past counts."
+        return f"{condition.zero}{amount}, as in {also_none} of {total} past counts."
     comparative, beaten, superlative = (
         (condition.lower, ranked.above, condition.lowest)
         if is_low
