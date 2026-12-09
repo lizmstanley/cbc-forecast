@@ -459,6 +459,41 @@ def test_a_count_past_the_nws_forecast_takes_open_meteo_for_the_days_beyond(
     assert any("Open-Meteo" in line for line in document["attribution"])
 
 
+def test_a_count_today_uses_its_observed_hours_and_the_forecast_for_the_rest(
+    conn: psycopg.Connection, requests: list[urllib.request.Request], tmp_path: Path
+) -> None:
+    today = date(2026, 12, 14)
+    # The fixture's observed hours start Dec 5; a count today needs them from Nov 30.
+    conn.execute(
+        "INSERT INTO public.weather_hourly (station, observed_at, temperature_f, wind_speed_kt)"
+        " SELECT 'MSP', t, 20.0, 5.0 FROM generate_series("
+        "   '2026-11-30'::timestamp AT TIME ZONE 'America/Chicago',"
+        "   '2026-12-05'::timestamp AT TIME ZONE 'America/Chicago' - interval '1 hour',"
+        "   interval '1 hour') AS t"
+    )
+
+    forecast = run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, today, NOW, None, _sources([], {}))
+    document = json.loads(write_forecast(tmp_path, forecast)[0].read_text(encoding="utf-8"))
+
+    weather = forecast.weather
+    # Observed 20 °F and 5 kt to noon; NWS 23 °F and 10 mph from noon.
+    assert (weather.low_f, weather.high_f) == (20.0, 23.0)
+    assert weather.mean_wind_mph == pytest.approx((12 * 5 * 1.15078 + 12 * 10) / 24)
+    # NWS precipitation starts at noon, so the whole day's comes from Open-Meteo.
+    assert [r.host for r in requests][-1] == "api.open-meteo.com"
+    assert weather.precip_in == pytest.approx(0.24)
+    # Dec 13's depth, and no forecast snowfall before this morning's reading time.
+    assert weather.snow_depth_in == pytest.approx(3.0)
+    assert (weather.freezing_degree_days, weather.forecast_freezing_days) == (14 * 12, 0)
+    assert forecast.lead_days == 0
+    inputs = document["inputs"]
+    assert inputs["low_f"]["source"] == "observed and NWS forecast"
+    assert inputs["mean_wind_mph"]["source"] == "observed and NWS forecast"
+    assert inputs["precip_in"]["source"] == "Open-Meteo forecast"
+    assert inputs["freezing_degree_days"]["source"] == "observed"
+    assert "days out" not in document["long_range"]["note"]
+
+
 def test_a_count_past_the_open_meteo_forecast_names_the_first_day_it_can_run(
     conn: psycopg.Connection, requests: list[urllib.request.Request]
 ) -> None:

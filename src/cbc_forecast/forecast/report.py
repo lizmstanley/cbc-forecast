@@ -113,7 +113,7 @@ class Forecast:
 
     @property
     def uses_long_range(self) -> bool:
-        """Whether any weather input took hours from Open-Meteo past the NWS forecast."""
+        """Whether any weather input took hours from Open-Meteo in place of the NWS forecast."""
         return any(Provider.OPEN_METEO in p for p in self.weather.forecast_from.values())
 
     @property
@@ -232,18 +232,18 @@ def _inputs_json(forecast: Forecast) -> dict[str, object]:
     weather = forecast.weather
     forecast_days = weather.forecast_freezing_days
     return {
-        "low_f": {"value": round(weather.low_f, 1), "source": _forecast_label(forecast, "low_f")},
+        "low_f": {"value": round(weather.low_f, 1), "source": _count_day_source(forecast, "low_f")},
         "high_f": {
             "value": round(weather.high_f, 1),
-            "source": _forecast_label(forecast, "high_f"),
+            "source": _count_day_source(forecast, "high_f"),
         },
         "mean_wind_mph": {
             "value": round(weather.mean_wind_mph, 1),
-            "source": _forecast_label(forecast, "mean_wind_mph"),
+            "source": _count_day_source(forecast, "mean_wind_mph"),
         },
         "precip_in": {
             "value": round(weather.precip_in, 2),
-            "source": _forecast_label(forecast, "precip_in"),
+            "source": _count_day_source(forecast, "precip_in"),
         },
         "snow_depth_in": {
             "value": round(weather.snow_depth_in, 1),
@@ -451,14 +451,14 @@ def _total_markdown(forecast: Forecast) -> list[str]:
 def _input_rows(forecast: Forecast) -> list[tuple[str, str, str]]:
     weather = forecast.weather
     return [
-        ("Low", f"{weather.low_f:.0f} °F", _forecast_label(forecast, "low_f")),
-        ("High", f"{weather.high_f:.0f} °F", _forecast_label(forecast, "high_f")),
+        ("Low", f"{weather.low_f:.0f} °F", _count_day_source(forecast, "low_f")),
+        ("High", f"{weather.high_f:.0f} °F", _count_day_source(forecast, "high_f")),
         (
             "Mean wind",
             f"{weather.mean_wind_mph:.0f} mph",
-            _forecast_label(forecast, "mean_wind_mph"),
+            _count_day_source(forecast, "mean_wind_mph"),
         ),
-        ("Precipitation", f"{weather.precip_in:.2f} in", _forecast_label(forecast, "precip_in")),
+        ("Precipitation", f"{weather.precip_in:.2f} in", _count_day_source(forecast, "precip_in")),
         (
             "Snow depth",
             _snow_value(weather.snow_depth_in),
@@ -572,15 +572,29 @@ def _freezing_source(forecast: Forecast) -> str:
     return f"observed and {label}" if weather.observed_freezing_days else label
 
 
+def _count_day_source(forecast: Forecast, name: str) -> str:
+    """`observed`, the forecast label, or both, for an input taken over count day's hours."""
+    if not forecast.weather.forecast_from[name]:
+        return "observed"
+    label = _forecast_label(forecast, name)
+    return f"observed and {label}" if name in forecast.weather.observed_inputs else label
+
+
 def _forecast_label(forecast: Forecast, name: str) -> str:
-    """`forecast`, or when Open-Meteo filled in past the NWS forecast, the forecasts the input
+    """`forecast`, or when Open-Meteo filled in for the NWS forecast, the forecasts the input
     came from, by name."""
-    if not forecast.uses_long_range:
+    providers = forecast.weather.forecast_from[name]
+    if not forecast.uses_long_range or not providers:
         return "forecast"
-    return f"{' and '.join(forecast.weather.forecast_from[name])} forecast"
+    return f"{' and '.join(providers)} forecast"
 
 
 def _long_range_note(forecast: Forecast) -> str:
+    if forecast.lead_days == 0:
+        return (
+            "The NWS forecast doesn't cover all of today's hours, so inputs marked"
+            " Open-Meteo come from its forecast."
+        )
     return (
         f"This count is {forecast.lead_days} days out, past the end of the NWS forecast, so"
         " inputs marked Open-Meteo come from its longer-range forecast. Forecasts more than a"

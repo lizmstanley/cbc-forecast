@@ -25,9 +25,9 @@ FREEZING_F = 32.0
 SNOW_DEPTH_READ_AT = time(12, tzinfo=UTC)
 
 
-class CountDateNotAheadError(ValueError):
+class CountDatePastError(ValueError):
     def __init__(self, count_date: date, today: date) -> None:
-        super().__init__(f"forecast: {count_date} is not after today ({today})")
+        super().__init__(f"forecast: {count_date} is before today ({today})")
         self.count_date = count_date
         self.today = today
 
@@ -70,10 +70,12 @@ class Provider(StrEnum):
 
 @dataclass(frozen=True)
 class Observed:
-    """Airport readings before the count: hourly °F by UTC hour start, and the latest snow
-    depth in the daily climate record."""
+    """Airport readings: hourly °F and mph by UTC hour start, from the 14 days before the count
+    through any count-day hours already reported, and the latest snow depth in the daily
+    climate record before count day."""
 
     temperature_f: HourlyValues
+    wind_mph: HourlyValues
     snow_depth_in: float
     snow_depth_on: date
 
@@ -91,53 +93,66 @@ class CountDayWeather:
     observed_freezing_days: int
     forecast_from: Mapping[str, tuple[Provider, ...]]
     """Each weather input's forecast providers, by input name, NWS first."""
+    observed_inputs: frozenset[str] = frozenset()
+    """The count-day inputs that took observed hours of count day."""
 
 
-def check_ahead(count_date: date, today: date) -> None:
-    """@raises CountDateNotAheadError: the count is today or past."""
-    if count_date <= today:
-        raise CountDateNotAheadError(count_date, today)
+def check_not_past(count_date: date, today: date) -> None:
+    """@raises CountDatePastError: the count was before today."""
+    if count_date < today:
+        raise CountDatePastError(count_date, today)
 
 
 def check_reaches(forecast: HourlyForecast, count_date: date, today: date, zone: ZoneInfo) -> None:
-    """@raises CountDateNotAheadError: the count is today or past.
+    """@raises CountDatePastError: the count was before today.
     @raises TooFarAheadError: a layer the count day needs ends too soon; names the first day
         a forecast of the same length reaches it.
     """
-    check_ahead(count_date, today)
+    check_not_past(count_date, today)
     shortfall = _shortfall(forecast, count_date, zone)
     if shortfall > timedelta(0):
         days_short = math.ceil(shortfall / timedelta(days=1))
         raise TooFarAheadError(count_date, today + timedelta(days=days_short))
 
 
-def falls_short(forecast: HourlyForecast, count_date: date, zone: ZoneInfo) -> bool:
-    """Whether a layer the count needs ends before the count needs it."""
-    return _shortfall(forecast, count_date, zone) > timedelta(0)
+def reaches(forecast: HourlyForecast, count_date: date, zone: ZoneInfo) -> bool:
+    """Whether every layer runs to the end of what the count needs."""
+    return _shortfall(forecast, count_date, zone) <= timedelta(0)
+
+
+def falls_short(
+    forecast: HourlyForecast, observed: Observed, count_date: date, zone: ZoneInfo
+) -> bool:
+    """Whether a layer misses an hour the count needs from the forecast."""
+    return any(
+        _first_missing(forecast_values, needed) is not None
+        for forecast_values, needed in _needs(forecast, observed, count_date, zone).values()
+    )
 
 
 def extend(
-    nws: HourlyForecast, long_range: HourlyForecast, count_date: date, zone: ZoneInfo
+    nws: HourlyForecast,
+    long_range: HourlyForecast,
+    observed: Observed,
+    count_date: date,
+    zone: ZoneInfo,
 ) -> HourlyForecast:
-    """NWS hours, then long-range hours in each layer the NWS forecast ends short of what the
-    count needs.
+    """NWS hours, then long-range hours in each layer the NWS forecast misses an hour the count
+    needs from the forecast: the count-day hours after the last observed one, and the snowfall
+    hours to the count morning.
 
-    A layer NWS ends inside the count day takes the whole count day from the long-range
+    A layer NWS misses a count-day hour of takes the whole count day from the long-range
     forecast, so no count-day value mixes two forecasts.
     """
     count_day_start = local_midnight(count_date, zone)
-    day_end = local_midnight(count_date + timedelta(days=1), zone)
     snow_time = _snow_depth_time(count_date)
+    needs = _needs(nws, observed, count_date, zone)
     temperature, temperature_from = _extend_layer(
-        nws.temperature_f, long_range.temperature_f, day_end, count_day_start
+        needs["temperature_f"], long_range.temperature_f, count_day_start
     )
-    wind, wind_from = _extend_layer(nws.wind_mph, long_range.wind_mph, day_end, count_day_start)
-    precip, precip_from = _extend_layer(
-        nws.precip_in, long_range.precip_in, day_end, count_day_start
-    )
-    snowfall, snowfall_from = _extend_layer(
-        nws.snowfall_in, long_range.snowfall_in, snow_time, snow_time
-    )
+    wind, wind_from = _extend_layer(needs["wind_mph"], long_range.wind_mph, count_day_start)
+    precip, precip_from = _extend_layer(needs["precip_in"], long_range.precip_in, count_day_start)
+    snowfall, snowfall_from = _extend_layer(needs["snowfall_in"], long_range.snowfall_in, snow_time)
     starts = {
         "temperature_f": temperature_from,
         "wind_mph": wind_from,
@@ -158,14 +173,18 @@ def count_day_weather(
 ) -> CountDayWeather:
     """Model weather inputs for the count, defined as airport_weather_on defines them.
 
-    Snow depth is the latest observed depth plus the snowfall forecast from that reading, or
-    from the forecast's first hour if later, to the count morning, with no settling or melt.
+    Count-day temperature and wind take observed hours where there are any, and forecast hours
+    for the rest. Snow depth is the latest observed depth plus the snowfall forecast from that
+    reading, or from the forecast's first hour if later, to the count morning, with no settling
+    or melt.
 
     @raises MissingHoursError: the count day, or one of the 14 days before, has too few hours.
     @raises ForecastGapError: an hour of precipitation or snowfall to be summed is missing.
     """
-    temperatures = _full_day(forecast.temperature_f, count_date, zone, "forecast temperature")
-    winds = _full_day(forecast.wind_mph, count_date, zone, "forecast wind")
+    temperatures = _full_day(
+        {**forecast.temperature_f, **observed.temperature_f}, count_date, zone, "temperature"
+    )
+    winds = _full_day({**forecast.wind_mph, **observed.wind_mph}, count_date, zone, "wind")
     precip = _sum_over(
         forecast.precip_in,
         local_midnight(count_date, zone),
@@ -187,8 +206,11 @@ def count_day_weather(
     }
     starts = forecast.long_range_from
     count_day_temperatures = _providers(
-        _day_hours(forecast.temperature_f, count_date, zone), starts.get("temperature_f")
+        _forecast_hours_on(forecast.temperature_f, observed.temperature_f, count_date, zone),
+        starts.get("temperature_f"),
     )
+    observed_temperature = _day_hours(observed.temperature_f, count_date, zone)
+    observed_wind = _day_hours(observed.wind_mph, count_date, zone)
     return CountDayWeather(
         low_f=min(temperatures),
         high_f=max(temperatures),
@@ -203,7 +225,8 @@ def count_day_weather(
             "low_f": count_day_temperatures,
             "high_f": count_day_temperatures,
             "mean_wind_mph": _providers(
-                _day_hours(forecast.wind_mph, count_date, zone), starts.get("wind_mph")
+                _forecast_hours_on(forecast.wind_mph, observed.wind_mph, count_date, zone),
+                starts.get("wind_mph"),
             ),
             "precip_in": _providers(
                 _span(
@@ -224,6 +247,15 @@ def count_day_weather(
                 starts.get("temperature_f"),
             ),
         },
+        observed_inputs=frozenset(
+            name
+            for name, hours in (
+                ("low_f", observed_temperature),
+                ("high_f", observed_temperature),
+                ("mean_wind_mph", observed_wind),
+            )
+            if hours
+        ),
     )
 
 
@@ -276,6 +308,13 @@ def _day_hours(values: HourlyValues, day: date, zone: ZoneInfo) -> list[datetime
     return [hour for hour in values if local_day(hour, zone) == day]
 
 
+def _forecast_hours_on(
+    forecast: HourlyValues, observed: HourlyValues, day: date, zone: ZoneInfo
+) -> list[datetime]:
+    """The day's hours taken from the forecast: those with no observed value."""
+    return [hour for hour in _day_hours(forecast, day, zone) if hour not in observed]
+
+
 def _providers(
     hours: Collection[datetime], long_range_from: datetime | None
 ) -> tuple[Provider, ...]:
@@ -297,15 +336,47 @@ def _shortfall(forecast: HourlyForecast, count_date: date, zone: ZoneInfo) -> ti
     return max(need - ends_at(values) for values, need in needed)
 
 
+def _needs(
+    forecast: HourlyForecast, observed: Observed, count_date: date, zone: ZoneInfo
+) -> dict[str, tuple[HourlyValues, list[datetime]]]:
+    """Each layer, by field name, with the hours the count needs from the forecast."""
+    day_start = local_midnight(count_date, zone)
+    day_end = local_midnight(count_date + timedelta(days=1), zone)
+    snow_time = _snow_depth_time(count_date)
+    return {
+        "temperature_f": (
+            forecast.temperature_f,
+            _span(_observed_until(observed.temperature_f, day_start, day_end), day_end),
+        ),
+        "wind_mph": (
+            forecast.wind_mph,
+            _span(_observed_until(observed.wind_mph, day_start, day_end), day_end),
+        ),
+        "precip_in": (forecast.precip_in, _span(day_start, day_end)),
+        "snowfall_in": (forecast.snowfall_in, _span(min(forecast.snowfall_in), snow_time)),
+    }
+
+
+def _observed_until(observed: HourlyValues, day_start: datetime, day_end: datetime) -> datetime:
+    """The end of the day's last observed hour, or the day's start when none was observed."""
+    return max((hour + HOUR for hour in observed if day_start <= hour < day_end), default=day_start)
+
+
+def _first_missing(values: HourlyValues, needed: list[datetime]) -> datetime | None:
+    return next((hour for hour in needed if hour not in values), None)
+
+
 def _extend_layer(
-    nws: HourlyValues, long_range: HourlyValues, needed_until: datetime, latest_switch: datetime
+    need: tuple[HourlyValues, list[datetime]], long_range: HourlyValues, latest_switch: datetime
 ) -> tuple[HourlyValues, datetime | None]:
-    """The layer and the first hour taken from `long_range`, None when NWS reaches
-    `needed_until`. The switch comes where NWS ends, or at `latest_switch` if that is earlier."""
-    nws_end = ends_at(nws)
-    if nws_end >= needed_until:
+    """The layer and the first hour taken from `long_range`, None when NWS has every needed
+    hour. The switch comes at the first needed hour NWS misses or where NWS ends, or at
+    `latest_switch` if that is earlier."""
+    nws, needed = need
+    missing = _first_missing(nws, needed)
+    if missing is None:
         return nws, None
-    switch = min(nws_end, latest_switch)
+    switch = min(missing, ends_at(nws), latest_switch)
     return {
         **{hour: value for hour, value in nws.items() if hour < switch},
         **{hour: value for hour, value in long_range.items() if hour >= switch},

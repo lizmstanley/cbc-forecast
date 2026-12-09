@@ -8,6 +8,8 @@ from cbc_forecast.forecast.nws import HOUR, HourlyForecast
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 FORECAST_DAYS = 16
+# A count-day run after midnight UTC still needs the hours from local midnight.
+PAST_DAYS = 1
 CREDIT = (
     "Longer-range forecast: weather data by Open-Meteo.com (https://open-meteo.com),"
     " CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
@@ -45,7 +47,8 @@ SNOWFALL = Variable("snowfall", "inch", is_amount=True)
 def fetch_hourly_forecast(
     get_bytes: Callable[[str], bytes], lat: float, lon: float
 ) -> HourlyForecast:
-    """The 16-day hourly forecast for the point, in one request.
+    """The hourly forecast for the point, from the day before today through 16 days, in one
+    request.
 
     @raises OpenMeteoFormatError: the response does not parse.
     """
@@ -63,6 +66,7 @@ def forecast_url(lat: float, lon: float) -> str:
         "precipitation_unit": "inch",
         "timezone": "GMT",
         "forecast_days": FORECAST_DAYS,
+        "past_days": PAST_DAYS,
     }
     return f"{OPEN_METEO_URL}?{urlencode(query)}"
 

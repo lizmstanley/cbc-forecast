@@ -648,3 +648,59 @@ def test_river_discharge_joins_the_weather_discussion_and_credits_usgs() -> None
     usgs = "River data: U.S. Geological Survey (https://waterdata.usgs.gov)"
     assert usgs in document["attribution"]
     assert usgs not in _document(FORECAST)["attribution"]
+
+
+COUNT_DAY = replace(
+    FORECAST,
+    lead_days=0,
+    weather=replace(
+        FORECAST.weather,
+        observed_inputs=frozenset({"low_f", "high_f", "mean_wind_mph"}),
+        forecast_freezing_days=0,
+        observed_freezing_days=14,
+    ),
+)
+
+
+def test_a_count_day_forecast_names_observed_hours_in_its_sources() -> None:
+    inputs = _document(COUNT_DAY)["inputs"]
+    markdown = to_markdown(COUNT_DAY)
+
+    assert inputs["low_f"]["source"] == "observed and forecast"
+    assert inputs["mean_wind_mph"]["source"] == "observed and forecast"
+    assert inputs["precip_in"]["source"] == "forecast"
+    assert inputs["freezing_degree_days"]["source"] == "observed"
+    assert "| Low | 14 °F | observed and forecast |" in markdown
+
+
+def test_a_count_day_input_with_every_hour_observed_says_observed() -> None:
+    all_observed = replace(
+        COUNT_DAY,
+        weather=replace(
+            COUNT_DAY.weather, forecast_from={**COUNT_DAY.weather.forecast_from, "low_f": ()}
+        ),
+    )
+
+    assert _document(all_observed)["inputs"]["low_f"]["source"] == "observed"
+
+
+def test_a_count_day_forecast_with_open_meteo_hours_says_why_without_a_lead_time() -> None:
+    open_meteo_today = replace(
+        COUNT_DAY,
+        weather=replace(
+            COUNT_DAY.weather,
+            forecast_from={
+                **COUNT_DAY.weather.forecast_from,
+                "low_f": (Provider.OPEN_METEO,),
+                "precip_in": (Provider.OPEN_METEO,),
+            },
+        ),
+    )
+    document = _document(open_meteo_today)
+
+    assert document["inputs"]["low_f"]["source"] == "observed and Open-Meteo forecast"
+    assert document["inputs"]["precip_in"]["source"] == "Open-Meteo forecast"
+    assert document["long_range"]["note"].startswith(
+        "The NWS forecast doesn't cover all of today's hours"
+    )
+    assert "days out" not in to_markdown(open_meteo_today)
