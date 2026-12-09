@@ -8,7 +8,7 @@ Every number below is from the Bloomington circle, over the 58 counts from 1968 
 
 ### Bird counts
 
-The count history comes from the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)): for each year, the count date, each species with the number seen and whether it was seen only in count week, and the MOU's mark for that species in that year (occasional, rare, or a first winter record for the county). A compiler of another circle can load the same history from their own Audubon CBC data instead.
+The numbers in this document come from the count history in the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)): for each year, the count date, each species with the number seen and whether it was seen only in count week, and the MOU's mark for that species in that year (occasional, rare, or a first winter record for the county). Bloomington's settings now load the compiler's own Audubon CBC raw data download instead, with counts newer than the download added from the MOU's published CBC results. That load has no MOU marks, party hours come from the download, and participants are Audubon's field counters, so a refit on it gives somewhat different numbers. A compiler of another circle can load their own Audubon CBC data the same way, adding newer counts from the MOU's published CBC results or from their own report files. The cleaning and participant steps below are those of the MOU load.
 
 Cleaning:
 

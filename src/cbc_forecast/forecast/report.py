@@ -22,13 +22,17 @@ from cbc_forecast.forecast.turnout import EXTRA_COUNTERS, Turnout
 from cbc_forecast.model.candidates import LAKES_FROZEN, Candidate, display
 from cbc_forecast.model.numbers import MIN_YEARS_COUNTED
 
-BIRD_DATA_CREDITS = {
-    ResultsSource.MOU: "Bird data: the MOU's published CBC results (https://moumn.org/CBC/)",
+# The compiler's own count files need no credit line.
+BIRD_DATA_CREDITS: dict[ResultsSource, tuple[str, ...]] = {
+    ResultsSource.MOU: ("Bird data: the MOU's published CBC results (https://moumn.org/CBC/)",),
     # Audubon's terms of use require this credit line wherever its CBC data is published.
-    ResultsSource.AUDUBON: "Bird data: Audubon Christmas Bird Count results"
-    " (https://www.christmasbirdcount.org). CBC data assets are provided by the National"
-    " Audubon Society and through the generous efforts of Birds Canada and countless"
-    " volunteers across the Western Hemisphere.",
+    ResultsSource.AUDUBON: (
+        "Bird data: Audubon Christmas Bird Count results"
+        " (https://www.christmasbirdcount.org). CBC data assets are provided by the National"
+        " Audubon Society and through the generous efforts of Birds Canada and countless"
+        " volunteers across the Western Hemisphere.",
+    ),
+    ResultsSource.FILE: (),
 }
 NWS_CREDIT = "Forecast: National Weather Service (https://www.weather.gov)"
 IEM_CREDIT = (
@@ -80,10 +84,11 @@ class Forecast:
     `lead_days` counts from the run's local day to the count. `sightings` is None when no
     eBird key was set; `outlook` is None when the season has no
     irruption outlook; `mou_statuses` is empty when the circle's results have no MOU marks.
+    `count_sources` lists where the past counts came from, the circle's results source first.
     """
 
     circle_name: str
-    results_source: ResultsSource
+    count_sources: Sequence[ResultsSource]
     count_date: date
     generated_at: datetime
     lead_days: int
@@ -119,7 +124,8 @@ class Forecast:
     @property
     def attribution(self) -> tuple[str, ...]:
         long_range = (OPEN_METEO_CREDIT,) if self.uses_long_range else ()
-        credits = (BIRD_DATA_CREDITS[self.results_source], NWS_CREDIT, *long_range, IEM_CREDIT)
+        birds = tuple(line for s in self.count_sources for line in BIRD_DATA_CREDITS[s])
+        credits = (*birds, NWS_CREDIT, *long_range, IEM_CREDIT)
         river = (USGS_CREDIT,) if self.discussion.rivers else ()
         lakes = (
             (DNR_CREDIT,)
@@ -204,7 +210,7 @@ def to_markdown(forecast: Forecast) -> str:
         *_outlook_markdown(forecast.outlook),
         "## Turnout",
         "",
-        forecast.turnout.text(forecast.results_source),
+        forecast.turnout.text(forecast.count_sources),
         "",
         "## Worth noting",
         "",
@@ -318,7 +324,7 @@ def _turnout_json(forecast: Forecast) -> dict[str, object]:
         "extra_species": round(turnout.extra_species, 2),
         "extra_birds": round(turnout.extra_birds, 1),
         "species_against_average_turnout": round(turnout.against_average_species, 2),
-        "text": turnout.text(forecast.results_source),
+        "text": turnout.text(forecast.count_sources),
     }
 
 

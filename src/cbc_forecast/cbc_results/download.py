@@ -24,7 +24,7 @@ from cbc_forecast.cbc_results.audubon import (
     effort_row,
     species_row,
 )
-from cbc_forecast.cbc_results.load import CircleResults
+from cbc_forecast.cbc_results.load import CircleResults, ResultsSource
 from cbc_forecast.count_weather.page import Measurements, PublishedWeather
 from cbc_forecast.land_cover.load import LatLon
 
@@ -140,17 +140,57 @@ def read_download(download: Path, code: str, current_names: Mapping[str, str]) -
     @raises AudubonFileError: a report lacks a column, or a value doesn't parse.
     @raises AudubonResultsError: the circle has no rows, or its rows disagree on a count.
     """
-    species_rows = [
+    species_rows = _species_rows(download, code)
+    circle = _circle_download(download, code, current_names, species_rows, frozenset(Report))
+    latest = max(count.count_number for count in circle.results.counts)
+    return replace(circle, results=replace(circle.results, center=_center(species_rows, latest)))
+
+
+def read_report_files(path: Path, code: str, current_names: Mapping[str, str]) -> CircleDownload:
+    """The circle's counts from a zip or folder the compiler made in the download's layout.
+
+    Only the species report is required; effort and weather load from their reports when the
+    folder has them. Each count's source is `ResultsSource.FILE`. The center is left out, since
+    the download gives it.
+
+    @raises AudubonDownloadError: the path is not a zip or folder, it has no species report,
+        or it has a report more than once.
+    @raises AudubonFileError: a report lacks a column, or a value doesn't parse.
+    @raises AudubonResultsError: the circle has no rows, or its rows disagree on a count.
+    """
+    present = frozenset(
+        report
+        for report in Report
+        if any(PurePosixPath(name).name.endswith(report.value) for name in _entry_names(path))
+    )
+    circle = _circle_download(path, code, current_names, _species_rows(path, code), present)
+    counts = tuple(replace(c, source=ResultsSource.FILE) for c in circle.results.counts)
+    return replace(circle, results=replace(circle.results, counts=counts))
+
+
+def _species_rows(download: Path, code: str) -> list[SpeciesRow]:
+    rows = [
         species_row(ReportKind.SPECIES, row) for row in _circle_rows(download, Report.SPECIES, code)
     ]
-    if not species_rows:
-        raise AudubonResultsError(f"the download has no species rows for circle {code}")
+    if not rows:
+        raise AudubonResultsError(f"{download} has no species rows for circle {code}")
+    return rows
+
+
+def _circle_download(
+    download: Path,
+    code: str,
+    current_names: Mapping[str, str],
+    species_rows: Sequence[SpeciesRow],
+    reports: Set[Report],
+) -> CircleDownload:
+    """@param reports: the effort and weather reports to read; the rest are left unread."""
     # A count whose species rows all lack a number found nothing, so it doesn't load.
     loaded = {r.count_number for r in species_rows if r.number is not None}
-    results = circle_results(species_rows, _efforts(download, code, loaded), current_names)
+    efforts = _efforts(download, code, loaded, reports)
     return CircleDownload(
-        results=replace(results, center=_center(species_rows, max(loaded))),
-        weather=tuple(_weather(download, code, loaded)),
+        results=circle_results(species_rows, efforts, current_names),
+        weather=tuple(_weather(download, code, loaded)) if Report.WEATHER in reports else (),
     )
 
 
@@ -190,6 +230,13 @@ def _loaded_rows(download: Path, report: Report, code: str, loaded: Set[int]) ->
     return [row for number, row in rows if number in loaded]
 
 
+def _present_rows(
+    download: Path, report: Report, code: str, loaded: Set[int], reports: Set[Report]
+) -> list[Row]:
+    """`_loaded_rows`, or none when the report is not among `reports`."""
+    return _loaded_rows(download, report, code, loaded) if report in reports else []
+
+
 @contextmanager
 def _open_report(download: Path, report: Report) -> Iterator[tuple[Path, TextIO]]:
     if download.is_dir():
@@ -211,6 +258,18 @@ def _open_report(download: Path, report: Report) -> Iterator[tuple[Path, TextIO]
         raise AudubonDownloadError(download, f"is a damaged zip file: {err}") from err
 
 
+def _entry_names(download: Path) -> list[str]:
+    if download.is_dir():
+        return [entry.name for entry in download.iterdir()]
+    if not zipfile.is_zipfile(download):
+        raise AudubonDownloadError(download, "is not a zip file or a folder")
+    try:
+        with zipfile.ZipFile(download) as archive:
+            return archive.namelist()
+    except zipfile.BadZipFile as err:
+        raise AudubonDownloadError(download, f"is a damaged zip file: {err}") from err
+
+
 def _only_match(download: Path, report: Report, names: Iterable[str]) -> str:
     matches = sorted(name for name in names if PurePosixPath(name).name.endswith(report.value))
     if len(matches) != 1:
@@ -220,7 +279,7 @@ def _only_match(download: Path, report: Report, names: Iterable[str]) -> str:
     return matches[0]
 
 
-def _efforts(download: Path, code: str, loaded: Set[int]) -> list[EffortRow]:
+def _efforts(download: Path, code: str, loaded: Set[int], reports: Set[Report]) -> list[EffortRow]:
     """One effort row per transportation row, each with its count's field counters, plus a
     row with no hours for a count with no transportation rows.
 
@@ -228,7 +287,7 @@ def _efforts(download: Path, code: str, loaded: Set[int]) -> list[EffortRow]:
     read with the other's column blank. Identical rows are one row repeated.
     """
     counters: dict[int, EffortRow] = {}
-    for row in _loaded_rows(download, Report.EFFORT_SUMMARY, code, loaded):
+    for row in _present_rows(download, Report.EFFORT_SUMMARY, code, loaded, reports):
         summary = effort_row(_with_blank(row, "HOURS"))
         known = counters.setdefault(summary.count_number, summary)
         if known.participants != summary.participants:
@@ -238,7 +297,7 @@ def _efforts(download: Path, code: str, loaded: Set[int]) -> list[EffortRow]:
             )
     hours = [
         effort_row(_with_blank(row, "FIELD COUNTERS"))
-        for row in _distinct(_loaded_rows(download, Report.EFFORT_TYPES, code, loaded))
+        for row in _distinct(_present_rows(download, Report.EFFORT_TYPES, code, loaded, reports))
     ]
     with_hours = {r.count_number for r in hours}
     return [

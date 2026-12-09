@@ -28,7 +28,7 @@ The full method, with the numbers behind each choice and its known limits, is in
 
 ## Data sources
 
-- **CBC results:** the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)) for the Bloomington count circle, or, for any circle, the compiler's own [Audubon CBC data](https://www.audubon.org/community-science/christmas-bird-count/access-christmas-bird-count-results) files.
+- **CBC results:** the compiler's own [Audubon CBC raw data download](https://www.audubon.org/community-science/christmas-bird-count/explore-christmas-bird-count-data), with counts newer than the download added from the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)) for the Bloomington count circle. A circle without a download can load the MOU's published CBC results or Audubon report files instead.
 - **Forecast:** the [National Weather Service](https://www.weather.gov/documentation/services-web-api) forecast for count day, and past its range, the [Open-Meteo](https://open-meteo.com) forecast ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for non-commercial use).
 - **Weather:** hourly airport observations (ASOS) and the daily climate records for Minneapolis-St. Paul, Duluth, Grand Rapids, and International Falls from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM) at Iowa State University.
 - **Rivers:** daily discharge and water temperature from U.S. Geological Survey stream gauges, through the [USGS Water Data APIs](https://api.waterdata.usgs.gov/).
@@ -66,9 +66,22 @@ time_zone = "America/Chicago"   # count days and weather windows are local days 
 lat = 44.8127
 lon = -93.2199
 
-[results]
-source = "mou"                  # the MOU's published results
+# The bird counts: your own Audubon CBC raw data download, requested at
+# https://www.audubon.org/community-science/christmas-bird-count/explore-christmas-bird-count-data
+# Use follows Audubon's CBC data terms of use. If you publish work that uses CBC data,
+# such as a forecast page or a post, complete Audubon's online data use form on that page.
+[audubon_download]
+audubon_code = "MNBL"           # the circle's code in Audubon's data
+path = "audubon/20250205_FullSet_AllCountries_AllYears_CBC_Data_Request.zip"  # zip or folder
+
+# Supplements only add counts newer than the download's last count.
+[[supplement]]                  # supplement 1: the MOU's published CBC results
+source = "mou"
 circle_id = 157                 # the cid in the circle's page URL on the MOU site
+
+# [[supplement]]                # supplement 2, if needed: your own reports for a newer count
+# source = "file"
+# path = "audubon/newer_counts"
 
 [airport_weather]
 hourly_stations = ["MSP", "FCM"]  # IEM ASOS ids; the first is preferred, the rest fill gaps
@@ -93,12 +106,12 @@ gauges = [
 ]
 ```
 
-Every field is required except the `[north_snow]`, `[lake_ice]`, and `[rivers]` tables: a circle without one skips `load-north-snow`, `load-lake-ice`, or `load-rivers`. A missing field, or one with the wrong type or shape, stops the command and names the file and field. Commands look for `circles/` in the current directory, so run them from the repository root.
+The bird counts come from `[audubon_download]`, with any `[[supplement]]` entries after it (see [From your own Audubon CBC data](#from-your-own-audubon-cbc-data)). A circle without a download sets `[results]` instead, to the MOU's published CBC results (`source = "mou"` and `circle_id`) or to Audubon report files; it takes no supplements. Every other field is required except the `[north_snow]`, `[lake_ice]`, and `[rivers]` tables: a circle without one skips `load-north-snow`, `load-lake-ice`, or `load-rivers`. A missing field, or one with the wrong type or shape, stops the command and names the file and field. Commands look for `circles/` in the current directory, so run them from the repository root.
 
 ### Add a circle
 
 1. Copy `circles/bloomington.toml` to `circles/<name>.toml`, with `<name>` in lowercase letters, digits, `-`, and `_`.
-2. Set `center` to the circle's center, and `[results]` to where its history comes from: for an MOU circle, `circle_id` is the `cid` in the circle's page URL on the [MOU site](https://moumn.org/CBC/); for any other circle, see [From your own Audubon CBC data](#from-your-own-audubon-cbc-data).
+2. Set `center` to the circle's center, and `[audubon_download]` to your Audubon download (see [From your own Audubon CBC data](#from-your-own-audubon-cbc-data)). Without a download, replace it with `[results]`: for an MOU circle, `source = "mou"` and `circle_id`, the `cid` in the circle's page URL on the [MOU site](https://moumn.org/CBC/).
 3. Set `time_zone` to the circle's [IANA time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), such as `America/New_York`.
 4. Pick airport stations near the circle with IEM's [ASOS download service](https://mesonet.agron.iastate.edu/request/download.phtml) station picker: the long-running one first. Pick the daily climate record from IEM's [daily climate data](https://mesonet.agron.iastate.edu/request/coop/fe.phtml) for the circle's state; `daily_network` is the state's climate network, such as `WICLIMATE`, and `daily_station` a station in it with snow depth for every count year.
 5. For snow depth up north, add a `[north_snow]` table with daily climate records north of the circle in one IEM network. For a Minnesota circle, add a `[lake_ice]` table with nearby lakes from the DNR's [lake ice data](https://www.dnr.state.mn.us/ice_out/index.html), using each lake's 8-digit DNR id. For river flow, add a `[rivers]` table with the nearest USGS gauge on each river through the circle that has a daily discharge record still running; find them on the [USGS water data map](https://waterdata.usgs.gov/), and write each site number with its `USGS-` prefix. Leave out any of these tables the circle has no source for.
@@ -110,7 +123,7 @@ Every field is required except the `[north_snow]`, `[lake_ice]`, and `[rivers]` 
 uv run cbc-forecast load-cbc
 ```
 
-This loads every count year for the circle from the MOU's published CBC results: the count date; each species with the number seen, the count week flag, and the MOU's status mark; and the number of participants.
+For a circle set to `[results] source = "mou"`, this loads every count year from the MOU's published CBC results: the count date; each species with the number seen, the count week flag, and the MOU's status mark; and the number of participants.
 
 - **Polite fetching.** It waits at least one second between requests, retries HTTP 429 and 503 with growing waits, and keeps each page it fetches in `.cache/moumn/` (gitignored, since the MOU's pages are All Rights Reserved). A rerun reads the cache, so it makes no requests and stores the same rows. Delete the cache to pick up a new count year.
 - **Cross-check.** Each year's results page is the source, since only it gives the count date and the count week flag. The loader also reads the circle's all-years species table and checks every species and year against the results pages. A species found only in count week shows 0 in both. Any difference stops the load and names the species, the year, and both numbers, so a page parsed wrong never stores wrong numbers. The table is cached with the other pages, so if the MOU corrects a past count, delete the cache to fetch both again.
@@ -121,19 +134,25 @@ This loads every count year for the circle from the MOU's published CBC results:
 ### From your own Audubon CBC data
 
 ```toml
-[results]
-source = "audubon"
-audubon_code = "MNBL"           # the circle's Audubon count code, as the data gives it
-download = "audubon/CBC_Data_Request.zip"   # the zip as Audubon sends it, or its unzipped folder
-# or per-circle report files instead of a download:
-# files = ["audubon/count_report.csv"]
+[audubon_download]
+audubon_code = "MNBL"           # the circle's code in Audubon's data
+path = "audubon/CBC_Data_Request.zip"   # the zip as Audubon sends it, or its unzipped folder
 ```
 
-A compiler of any circle can load its history from Audubon's CBC data instead of the MOU's pages. The command reads only the data you point it at and never contacts Audubon.
+Or, for per-circle report files instead of a download, in place of `[audubon_download]`:
 
-1. Get your data from [Audubon's CBC results page](https://www.audubon.org/community-science/christmas-bird-count/access-christmas-bird-count-results): the full download from a raw data request, or your circle's historical results from the online portal (the count report). Audubon's [terms of use](https://www.audubon.org/content/policy-regarding-use-christmas-bird-count-data) forbid automated access to the portal, so download by hand.
+```toml
+[results]
+source = "audubon"
+audubon_code = "MNBL"
+files = ["audubon/count_report.csv"]
+```
+
+A compiler of any circle can load its history from Audubon's CBC data. The command reads only the data you point it at and never contacts Audubon.
+
+1. Request your data on [Audubon's CBC data page](https://www.audubon.org/community-science/christmas-bird-count/explore-christmas-bird-count-data): the full download from a raw data request, or your circle's historical results from the online portal (the count report). Audubon's [terms of use](https://www.audubon.org/content/policy-regarding-use-christmas-bird-count-data) forbid automated access to the portal, so download by hand.
 2. Put the download (the zip as Audubon sends it, or its unzipped folder) or the report files in `audubon/` in this folder. `audubon/` is gitignored, so the data stays on your machine. Save a portal report as CSV (from Excel, save each sheet as its own CSV file).
-3. In the circle's settings, set `[results]` as above, with the path from the repository root, and run `load-cbc --circle <name>`. The database gives the circle an id the first time, and the other commands find it by the code, so run `load-cbc` first. Reloading the same circle keeps its id and replaces its rows, so a second load of the same data stores the same rows.
+3. In the circle's settings, set `[audubon_download]` or `[results]` as above, with the path from the repository root, and run `load-cbc --circle <name>`. The database gives the circle an id the first time, and the other commands find it by the code, so run `load-cbc` first. Reloading the same circle keeps its id and replaces its rows, so a second load of the same data stores the same rows.
 
 Loading works for any circle. `load-land-cover` and `forecast` need a circle in the contiguous US, the area Annual NLCD and the NWS forecast cover. `fit-model` stops and names any modeled species missing from [`species_groups.csv`](src/cbc_forecast/model/species_groups.csv), which lists Bloomington's species; add them and rerun.
 
@@ -152,6 +171,33 @@ The download holds every circle in the hemisphere in four reports, found by the 
 - **Center.** The latest count's `latitude` and `longitude`, stored on `cbc_circle` as `audubon_center`. Set `[center]` in the settings to the same point; `load-land-cover` stores that one as the circle's `center`.
 - **Weather.** `load-cbc` stores the count-day weather in `cbc_count_weather`, in the report's units (°F, mph, inches): low and high temperature, rounded to whole degrees; low and high wind, with the day's one wind direction on both; `max_snow` as the snow depth; still water as lake ice and moving water as stream ice. Cloud keeps Audubon's terms (`clear`, `partly_clear`, `partly_cloudy`, `cloudy`, `fog`, `local_fog`). Each half day's precipitation is the heaviest rain and snow any party reported: `none`, `light_rain`, `heavy_rain`, `light_snow`, `heavy_snow`, or `rain_and_snow`. `Unknown`, blank, and a negative wind speed load as blank, and a day with nothing recorded stores no row. A value the loader doesn't know stops the load and names the column and row.
 - **Skipped.** Effort and weather for a count that loads no species are listed in the log and skipped.
+
+#### Counts newer than the download
+
+A download stops at the last count Audubon had when it was sent. Supplements add the counts after it:
+
+```toml
+[audubon_download]
+audubon_code = "MNBL"
+path = "audubon/CBC_Data_Request.zip"
+
+# Supplements only add counts newer than the download's last count.
+[[supplement]]                  # supplement 1: the MOU's published CBC results, Minnesota circles
+source = "mou"
+circle_id = 157
+
+[[supplement]]                  # supplement 2: your own reports, a folder or zip
+source = "file"
+path = "audubon/newer"
+```
+
+Supplements are numbered in the order listed, and messages name them that way.
+
+- **What loads.** From each supplement, only counts with a count number above the download's last count, with their species numbers, count-week species, participants and party hours, and count-day weather where the supplement has them. Counts the download has come only from the download. A circle with no `[[supplement]]` entries loads the download alone.
+- **The MOU.** `circle_id` is the `cid` in the circle's page URL on the [MOU site](https://moumn.org/CBC/). The loader reads the circle's results the same way as [Load CBC results](#load-cbc-results), with the same checks, one-second spacing, and `.cache/moumn/` cache, so the first load fetches every count year's page and a new count year needs the cache deleted. A supplement that adds no count is named in a warning. Participants come from the MOU's charts; party hours aren't published. MOU status marks aren't stored for these counts, since the download's counts have none to compare them with.
+- **Your own reports.** A folder or zip with files named like the download's reports. `*_CBC_Circle_Species_Report.csv` is required, with the columns in the table above (`latitude` and `longitude` may be blank); the effort and weather reports are optional. Use it for a count the download doesn't have yet.
+- **Checks.** The load stops when two supplements give the same count, naming the count and both supplements, or when a supplement's count year isn't 1899 plus its count number.
+- **Credit.** Each count's `source` is stored on `cbc_count`. A forecast for a circle with counts from the MOU credits the MOU's published CBC results after Audubon's credit line, and the turnout sentence names both.
 
 #### Report files
 
@@ -175,13 +221,13 @@ The loader finds each file's header row (title lines above it are skipped) and r
 - **Checks.** The load stops and says why when the data lists a species twice in a count, or gives one count different dates or efforts.
 - **Not loaded.** Editor comments, and feeder and nocturnal effort. Compiler and participant names are never read. The model leaves out a count with no participants. Pick airport stations near the circle as in [Add a circle](#add-a-circle).
 
-Audubon's terms of use apply to the data and to anything you publish from them. Raw data is for your own use and isn't shared, and keeping it in a permanent, queryable database needs Audubon's written permission, so check with Audubon (cbcadmin@audubon.org) that your use fits before loading. Published results such as the forecast carry Audubon's required credit line:
+Audubon's terms of use apply to the data and to anything you publish from them. Raw data is for your own use and isn't shared, and keeping it in a permanent, queryable database needs Audubon's written permission, so check with Audubon (cbcadmin@audubon.org) that your use fits before loading. If you publish work that uses CBC data, such as a forecast page or a post, complete Audubon's online data use form on [Audubon's CBC data page](https://www.audubon.org/community-science/christmas-bird-count/explore-christmas-bird-count-data). Published results such as the forecast carry Audubon's required credit line:
 
 > CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
 
 ### Tables
 
-`cbc_circle` (with its results `source`, `mou` or `audubon`, the Audubon circle code, and the center from an Audubon download), `cbc_count` (one row per count year, with `party_hours` when the source gives them), and `cbc_species_count` (one row per species reported, with `reported_name`, the mapped `species`, and `mou_status`; Audubon rows have no `mou_bird_id` or `mou_status`). Two reported forms can map to the same species in a year, so sum by `species` when counting individuals. Migrations in `src/cbc_forecast/migrations/` run in order at the start of each load. Set `DATABASE_URL` to load somewhere other than the local PostGIS.
+`cbc_circle` (with its results `source`, `mou` or `audubon`, the Audubon circle code, and the center from an Audubon download), `cbc_count` (one row per count year, with `party_hours` when the source gives them, and the count's `source`: `mou`, `audubon`, or `file` for your own reports), and `cbc_species_count` (one row per species reported, with `reported_name`, the mapped `species`, and `mou_status`; Audubon rows have no `mou_bird_id` or `mou_status`). Two reported forms can map to the same species in a year, so sum by `species` when counting individuals. Migrations in `src/cbc_forecast/migrations/` run in order at the start of each load. Set `DATABASE_URL` to load somewhere other than the local PostGIS.
 
 ## Load count-day weather
 
@@ -492,7 +538,7 @@ total_range = (prediction.total_low, prediction.expected_total, prediction.total
 
 `build_model` fits at call time from the database, so there's no saved model file to go stale.
 
-Bird data: the MOU's published CBC results, or for a circle loaded from Audubon data, Audubon's CBC data with its credit line above. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
+Bird data: the MOU's published CBC results, or for a circle loaded from Audubon data, Audubon's CBC data with its credit line above, plus the MOU's published CBC results when a supplement added counts from them. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
 
 ## Forecast a count
 
@@ -539,7 +585,7 @@ What the numbers show: for waterfowl and gulls, a sentence gives the median grou
 
 General birding knowledge comes from a fixed table, labeled as such and not drawn from this circle's counts: snow cover (1 inch or more) concentrating ground feeders at feeders, or no cover spreading them out; a mild stretch (low third of freezing degree-days) leaving waterfowl and gulls spread across open lakes, or a cold one (high third) pushing them onto the last open water or out of the area; a cold low (low third) or strong wind (high third) cutting how many birds counters find.
 
-**Turnout.** Expected counters, where that number came from, and the low, high, and average on the past counts with full weather. Then what 10 more counters add, with the weather and the year held the same: the forecast is run again with only the counters raised by 10, and the change in the expected species total and in the summed typical numbers is the answer. Last, the expected species total at this year's counters against the total at the past average, and where the per-year counter counts come from: the MOU's published CBC results, or the compiler's Audubon CBC data.
+**Turnout.** Expected counters, where that number came from, and the low, high, and average on the past counts with full weather. Then what 10 more counters add, with the weather and the year held the same: the forecast is run again with only the counters raised by 10, and the change in the expected species total and in the summed typical numbers is the answer. Last, the expected species total at this year's counters against the total at the past average, and where the per-year counter counts come from: the MOU's published CBC results, the compiler's Audubon CBC data, or for a circle with supplements, each source its counts came from.
 
 **Worth noting.** Long shots and unlikely species eBird shows in the circle this week; species seen this week under a name not found on any past count day (spuhs, slashes, hybrids, and domestic forms left out), which may be new to the count day, a count week bird, or a name eBird spells differently; species in the forecast's tables (5% or more) that the MOU marks rare or a first county winter record on the latest past count that recorded them, with how many past counts found each; up to 5 weather-model species whose weather-model chance, before any added measure, differs by 5 points or more from the version without weather; forecast species the irruption outlook expects in or expects to be scarce; and the expected total against the record and the last count, from every past count, dated or not. Without an eBird key, the two eBird items are left out. A circle loaded from Audubon data has no MOU marks, so that item is left out.
 
@@ -547,7 +593,7 @@ General birding knowledge comes from a fixed table, labeled as such and not draw
 
 **JSON.** For the site that publishes the forecast: `date`, `generated_at`, `inputs` (each with its value and whether it was forecast, observed, or both, naming the forecasts when Open-Meteo was used), `long_range` (null unless Open-Meteo was used; else `lead_days`, the days from the run's local day to the count, and `note`, the reliability sentence), `added_inputs` (each candidate measure added to some species' versions, with its `name`, `label`, latest `value` before the count, null when there was none, how many `species` it was added to for chances, and how many `number_species` for numbers), `species` (each with `chance`, `band`, `model`, `added_input`, null when none was added, `number`, `mou_status`, the MOU's mark on the latest past count that recorded the species, null for a circle loaded from Audubon data, and `seen_recently` when eBird was used; `number` is null for a species seen on fewer than 10 past counts, else `typical`, the typical number seen, `range_80`, its low and high, `model`, `weather` or `without_weather`, and `added_input`, the measure added to its number, or null), `total` (`expected`, `range_80`, `history_average`, and the held-out mean errors), `turnout` (`counters`, `past_counts`, `past_range`, `past_average`, `extra_counters`, `extra_species`, `extra_birds`, `species_against_average_turnout`, and its sentence), `ebird` (null without a key), `weather_discussion` (`conditions`, each with its value, the past counts below, the same, and above, `as_extreme_since`, `counts_with_none`, the past counts that read as none (0.5 in or less for snow, 0 for the rest), its third, and its sentence; `rivers`, each gauge's latest discharge with its day, the past count days below, the same, and above, and its sentence; `what_the_counts_show`, null when no sentence applies, with `groups_using_weather`, the groups whose weather test passed; `what_the_numbers_show`, for waterfowl and gulls, each with its `group`, the past counts in this year's third and their freezing degree-day span, the median totals in and out of it, the `passed` measures, and its sentence; `general_context`), `irruption_outlook` (`source`, `links`, `summary`, and `species` with each direction; null when the season has no entry), `worth_noting` (`items`, the sentences in order, and the numbers behind each, with `mou_marks` null for a circle loaded from Audubon data and `irruption_outlook` null when the season has no entry), `attribution`, and `method_url`, a link to [`docs/method.md`](docs/method.md) on GitHub.
 
-Forecast data from the National Weather Service. Longer-range forecast, when used: weather data by [Open-Meteo.com](https://open-meteo.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Bird data: the MOU's published CBC results, or for a circle loaded from Audubon data, Audubon's CBC data with its credit line above. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University. River data: U.S. Geological Survey. Lake ice data, when the share of lakes frozen was used: Minnesota Department of Natural Resources, State Climatology Office. Irruption outlook summarized from the Finch Research Network's Winter Finch Forecast.
+Forecast data from the National Weather Service. Longer-range forecast, when used: weather data by [Open-Meteo.com](https://open-meteo.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Bird data: the MOU's published CBC results, or for a circle loaded from Audubon data, Audubon's CBC data with its credit line above, plus the MOU's published CBC results when a supplement added counts from them. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University. River data: U.S. Geological Survey. Lake ice data, when the share of lakes frozen was used: Minnesota Department of Natural Resources, State Climatology Office. Irruption outlook summarized from the Finch Research Network's Winter Finch Forecast.
 
 ## License
 

@@ -14,6 +14,7 @@ CIRCLES_DIR = Path("circles")
 DEFAULT_CIRCLE = "bloomington"
 CIRCLE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 RESULTS_SOURCES = ("mou", "audubon")
+SUPPLEMENT_SOURCES = ("mou", "file")
 LAKE_ICE_SOURCES = ("mn_dnr",)
 # The same shapes the weather tables accept, so a typo stops here instead of at insert.
 HOURLY_STATION = re.compile(r"[A-Z0-9]{3,4}")
@@ -48,18 +49,32 @@ class MouResults:
 
 
 @dataclass(frozen=True)
+class ReportFiles:
+    """Report files the compiler made in the Audubon download's layout.
+
+    @param path: a zip or folder, relative to the working directory.
+    """
+
+    path: Path
+
+
+@dataclass(frozen=True)
 class AudubonResults:
     """The compiler's own Audubon CBC data: the full download, or per-circle report files.
 
     @param code: the circle's Audubon count code; the files must be for this circle.
-    @param download: Audubon's full download, a zip or its unzipped folder, relative to the
-        working directory; None when `files` are given instead.
-    @param files: CSV reports, relative to the working directory; empty with a download.
+    @param download: Audubon's full download, from `[audubon_download]`: a zip or its
+        unzipped folder, relative to the working directory; None when `files` are given instead.
+    @param files: CSV reports from `[results]`, relative to the working directory; empty with a
+        download.
+    @param supplements: sources of counts newer than the download, in the order listed; empty
+        without a download.
     """
 
     code: str
     download: Path | None
     files: tuple[Path, ...]
+    supplements: tuple[MouResults | ReportFiles, ...]
 
 
 @dataclass(frozen=True)
@@ -134,7 +149,7 @@ def load_circle_settings(path: Path) -> CircleSettings:
         raise CircleSettingsError(path, f"not valid TOML: {err}") from err
     fields = _Fields(path, document)
     return CircleSettings(
-        results=_results(fields.section("results")),
+        results=_bird_data(fields),
         center=_center(fields.section("center")),
         time_zone=_zone(path, fields.text("time_zone")),
         airport=_airport(fields.section("airport_weather")),
@@ -198,8 +213,10 @@ class _Fields:
             raise self.error(key, "must be a non-empty list")
         if not all(isinstance(item, dict) for item in value):
             raise self.error(key, "must be a list of tables")
+        # Numbered from 1, the way a compiler counts entries in the file.
         return tuple(
-            _Fields(self._path, item, f"{self._prefix}{key}[{i}].") for i, item in enumerate(value)
+            _Fields(self._path, item, f"{self._prefix}{key} {i} ")
+            for i, item in enumerate(value, start=1)
         )
 
     def has(self, key: str) -> bool:
@@ -214,28 +231,53 @@ class _Fields:
         return CircleSettingsError(self._path, f"{self._prefix}{key} {detail}")
 
 
+def _bird_data(fields: _Fields) -> MouResults | AudubonResults:
+    """The circle's counts: an Audubon download with its supplements, or `[results]`."""
+    if fields.has("audubon_download") == fields.has("results"):
+        raise fields.error("audubon_download", "or [results] must be set, and not both")
+    if fields.has("results"):
+        if fields.has("supplement"):
+            raise fields.error("supplement", "needs an [audubon_download] to add counts to")
+        return _results(fields.section("results"))
+    download = fields.section("audubon_download")
+    return AudubonResults(
+        code=download.text("audubon_code", AUDUBON_CODE),
+        download=Path(download.text("path", NON_EMPTY)),
+        files=(),
+        supplements=_supplements(fields) if fields.has("supplement") else (),
+    )
+
+
 def _results(fields: _Fields) -> MouResults | AudubonResults:
     if fields.choice("source", RESULTS_SOURCES) == "audubon":
-        return _audubon_results(fields)
+        return AudubonResults(
+            code=fields.text("audubon_code", AUDUBON_CODE),
+            download=None,
+            files=tuple(Path(name) for name in fields.texts("files", NON_EMPTY)),
+            supplements=(),
+        )
+    return _mou_results(fields)
+
+
+def _mou_results(fields: _Fields) -> MouResults:
     circle_id = fields.integer("circle_id")
     if circle_id <= 0:
         raise fields.error("circle_id", f"must be positive, got {circle_id}")
     return MouResults(circle_id)
 
 
-def _audubon_results(fields: _Fields) -> AudubonResults:
-    code = fields.text("audubon_code", AUDUBON_CODE)
-    if fields.has("download") == fields.has("files"):
-        raise fields.error("download", "or files must be set, and not both")
-    if fields.has("download"):
-        return AudubonResults(
-            code=code, download=Path(fields.text("download", NON_EMPTY)), files=()
-        )
-    return AudubonResults(
-        code=code,
-        download=None,
-        files=tuple(Path(name) for name in fields.texts("files", NON_EMPTY)),
+def _supplements(fields: _Fields) -> tuple[MouResults | ReportFiles, ...]:
+    supplements = tuple(
+        _mou_results(entry)
+        if entry.choice("source", SUPPLEMENT_SOURCES) == "mou"
+        else ReportFiles(Path(entry.text("path", NON_EMPTY)))
+        for entry in fields.tables("supplement")
     )
+    for later, supplement in enumerate(supplements):
+        if supplement in supplements[:later]:
+            first = supplements.index(supplement) + 1
+            raise fields.error("supplement", f"{later + 1} repeats supplement {first}")
+    return supplements
 
 
 def _center(fields: _Fields) -> LatLon:

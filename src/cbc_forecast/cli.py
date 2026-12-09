@@ -2,7 +2,7 @@ import argparse
 import http.client
 import logging
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -20,15 +20,27 @@ from cbc_forecast.cbc_results.audubon import (
     AudubonResultsError,
     read_audubon_files,
 )
-from cbc_forecast.cbc_results.download import AudubonDownloadError, read_download
+from cbc_forecast.cbc_results.download import (
+    AudubonDownloadError,
+    CircleDownload,
+    read_download,
+    read_report_files,
+)
 from cbc_forecast.cbc_results.load import (
     AudubonCircle,
     CircleResults,
+    ResultsSource,
     fetch_circle_results,
     store_circle,
     stored_audubon_circle_id,
 )
 from cbc_forecast.cbc_results.names import NAMES_FILE, load_current_names
+from cbc_forecast.cbc_results.supplement import (
+    SupplementConflictError,
+    SupplementYearError,
+    fetch_mou_supplement,
+    with_supplements,
+)
 from cbc_forecast.circle import (
     CIRCLES_DIR,
     DEFAULT_CIRCLE,
@@ -37,6 +49,7 @@ from cbc_forecast.circle import (
     CircleSettings,
     CircleSettingsError,
     MouResults,
+    ReportFiles,
     circle_settings_path,
     load_circle_settings,
 )
@@ -44,7 +57,7 @@ from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.count_weather.load import load_circle_weather
 from cbc_forecast.count_weather.page import parse_weather_summary, weather_summary_url
 from cbc_forecast.db import database_url, migrate
-from cbc_forecast.fetch import CachedFetcher, PoliteDownloader, retrying
+from cbc_forecast.fetch import CachedFetcher, Fetcher, PoliteDownloader, retrying
 from cbc_forecast.forecast.build import fit_models
 from cbc_forecast.forecast.candidate_report import write_candidate_results
 from cbc_forecast.forecast.count_day import (
@@ -131,7 +144,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.command == "forecast":
         _forecast(settings, args)
     elif isinstance(settings.results, AudubonResults) and settings.results.download is not None:
-        _load_audubon_download(settings.results.code, settings.results.download)
+        _load_audubon_download(settings.results, settings.results.download, args.cache_dir)
     elif isinstance(settings.results, AudubonResults):
         _load_audubon(settings.results)
     else:
@@ -342,10 +355,21 @@ def _load_audubon(source: AudubonResults) -> None:
     _log_unmapped(results)
 
 
-def _load_audubon_download(code: str, download: Path) -> None:
+def _load_audubon_download(source: AudubonResults, download: Path, cache_dir: Path) -> None:
+    names = load_current_names()
+    fetcher = CachedFetcher(cache_dir, PoliteDownloader())
     try:
-        circle = read_download(download, code, load_current_names())
-    except (AudubonDownloadError, AudubonFileError, AudubonResultsError, OSError) as err:
+        alone = read_download(download, source.code, names)
+        supplements = [_read_supplement(s, source.code, names, fetcher) for s in source.supplements]
+        circle = with_supplements(alone, supplements)
+    except (
+        AudubonDownloadError,
+        AudubonFileError,
+        AudubonResultsError,
+        SupplementConflictError,
+        SupplementYearError,
+        OSError,
+    ) as err:
         raise SystemExit(f"load-cbc: {err}") from err
     with psycopg.connect(database_url()) as conn:
         migrate(conn)
@@ -354,7 +378,46 @@ def _load_audubon_download(code: str, download: Path) -> None:
             weather = load_circle_weather(conn, circle_id, circle.weather)
     _log_loaded(circle.results)
     logger.info("stored as circle %d, with weather for %d count days", circle_id, len(weather))
+    _log_supplemented(circle.results)
+    _warn_unused(supplements, alone, cache_dir)
     _log_unmapped(circle.results)
+
+
+def _read_supplement(
+    supplement: MouResults | ReportFiles, code: str, names: Mapping[str, str], fetcher: Fetcher
+) -> CircleDownload:
+    if isinstance(supplement, ReportFiles):
+        return read_report_files(supplement.path, code, names)
+    return fetch_mou_supplement(fetcher, supplement.circle_id, names, load_weather_codes())
+
+
+def _warn_unused(
+    supplements: Sequence[CircleDownload],
+    download: CircleDownload,
+    cache_dir: Path,
+) -> None:
+    last = max(c.count_number for c in download.results.counts)
+    for index, supplement in enumerate(supplements):
+        if all(c.count_number <= last for c in supplement.results.counts):
+            logger.warning(
+                "supplement %d has no count after the download's last, %d; for the"
+                " MOU, delete %s to fetch a new count year",
+                index + 1,
+                last,
+                cache_dir,
+            )
+
+
+def _log_supplemented(results: CircleResults) -> None:
+    for source in (ResultsSource.MOU, ResultsSource.FILE):
+        numbers = [c.count_number for c in results.counts if c.source is source]
+        if numbers:
+            logger.info("counts %s come from the %s supplement", numbers, source)
+    if results.approximate_participants:
+        logger.warning(
+            "participants approximate for %s",
+            ", ".join(str(year) for year in sorted(results.approximate_participants)),
+        )
 
 
 def _log_loaded(results: CircleResults) -> None:
