@@ -74,8 +74,12 @@ class SpeciesTableMismatchError(ValueError):
 
 
 class ResultsSource(StrEnum):
+    """Where a circle's or a count's results come from. `FILE` is the compiler's own report
+    files, which only supply counts newer than an Audubon download."""
+
     MOU = "mou"
     AUDUBON = "audubon"
+    FILE = "file"
 
 
 @dataclass(frozen=True)
@@ -107,6 +111,7 @@ class SpeciesCount:
 
 @dataclass(frozen=True)
 class CountRecord:
+    source: ResultsSource
     count_number: int
     count_year: int
     count_date: date | None
@@ -169,6 +174,7 @@ def fetch_circle_results(
     )
     counts = tuple(
         CountRecord(
+            source=ResultsSource.MOU,
             count_number=link.count_number,
             count_year=link.year,
             count_date=count.count_date,
@@ -277,11 +283,13 @@ def store_circle(conn: psycopg.Connection, results: CircleResults) -> int:
         )
         cur.executemany(
             "INSERT INTO public.cbc_count"
-            " (circle_id, count_number, count_year, count_date, participants, party_hours)"
-            " VALUES (%s, %s, %s, %s, %s, %s)",
+            " (circle_id, source, count_number, count_year, count_date, participants,"
+            "  party_hours)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
             [
                 (
                     circle_id,
+                    c.source.value,
                     c.count_number,
                     c.count_year,
                     c.count_date,

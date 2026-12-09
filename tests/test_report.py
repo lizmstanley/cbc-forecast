@@ -53,7 +53,7 @@ PAST = tuple(
 )
 FORECAST = Forecast(
     circle_name="Example Lake",
-    results_source=ResultsSource.MOU,
+    count_sources=(ResultsSource.MOU,),
     count_date=date(2026, 12, 19),
     generated_at=datetime(2026, 12, 17, 15, 30, tzinfo=UTC),
     lead_days=2,
@@ -246,7 +246,7 @@ def test_turnout_says_what_10_more_counters_add_and_where_counter_counts_come_fr
 
 def test_turnout_for_an_audubon_circle_names_the_compilers_audubon_data() -> None:
     turnout = replace(FORECAST.turnout, counters_set=True, against_average_species=-1.26)
-    text = turnout.text(ResultsSource.AUDUBON)
+    text = turnout.text((ResultsSource.AUDUBON,))
 
     assert text.startswith("Expect about 60 counters, set for this forecast.")
     assert "the expected species total is about 1.3 species below the total at an" in text
@@ -551,7 +551,7 @@ def test_markdown_keeps_general_birding_knowledge_apart_from_the_counts() -> Non
 def test_output_credits_audubon_instead_of_the_mou_for_an_audubon_circle() -> None:
     audubon = replace(
         FORECAST,
-        results_source=ResultsSource.AUDUBON,
+        count_sources=(ResultsSource.AUDUBON,),
         mou_statuses={},
         worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, None, {}),
     )
@@ -704,3 +704,21 @@ def test_a_count_day_forecast_with_open_meteo_hours_says_why_without_a_lead_time
         "The NWS forecast doesn't cover all of today's hours"
     )
     assert "days out" not in to_markdown(open_meteo_today)
+
+
+def test_a_supplemented_audubon_circle_credits_every_count_source() -> None:
+    supplemented = replace(
+        FORECAST,
+        count_sources=(ResultsSource.AUDUBON, ResultsSource.MOU, ResultsSource.FILE),
+        mou_statuses={},
+    )
+
+    attribution = _document(supplemented)["attribution"]
+
+    assert attribution[0].startswith("Bird data: Audubon Christmas Bird Count results")
+    assert attribution[1] == "Bird data: the MOU's published CBC results (https://moumn.org/CBC/)"
+    assert attribution[2].startswith("Forecast: National Weather Service")
+    assert supplemented.turnout.text(supplemented.count_sources).endswith(
+        "come from the compiler's Audubon CBC data and the MOU's published CBC results and the"
+        " compiler's own count files."
+    )

@@ -7,10 +7,32 @@ time_zone = "America/Chicago"
 lat = 44.8127
 lon = -93.2199
 
-[results]
+# The bird counts: your own Audubon CBC raw data download.
+# Request the data from Audubon at
+#   https://www.audubon.org/community-science/christmas-bird-count/explore-christmas-bird-count-data
+# Use of the data follows Audubon's CBC data terms of use. If you publish work that uses CBC
+# data, such as a forecast page or a post, complete Audubon's online data use form on that page.
+# The download stays on your computer: put it in the audubon/ folder, which git never saves.
+[audubon_download]
+# The circle's code in Audubon's data.
+audubon_code = "MNBL"
+# The zip as Audubon sent it, or its unzipped folder.
+path = "audubon/20250205_FullSet_AllCountries_AllYears_CBC_Data_Request.zip"
+
+# Supplements only add counts newer than the download's last count. Counts the download has
+# always come from the download. List as many as you need, each starting with [[supplement]].
+
+# Supplement 1: the MOU's published CBC results, for Minnesota circles. circle_id is the cid
+# in the circle's page URL on the MOU site.
+[[supplement]]
 source = "mou"
-# The cid in the circle's page URL on the MOU site.
 circle_id = 157
+
+# Supplement 2, if you need one: your own reports for a count the download doesn't have yet,
+# in a folder or zip named like the download's reports.
+# [[supplement]]
+# source = "file"
+# path = "audubon/newer_counts"
 
 [airport_weather]
 # Minneapolis-St. Paul (from 1931) first; Flying Cloud (from 1983, with gaps) fills a value

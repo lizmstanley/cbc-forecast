@@ -164,7 +164,7 @@ def build_forecast(
     )
     return Forecast(
         circle_name=circle.name,
-        results_source=circle.results_source,
+        count_sources=circle.count_sources,
         count_date=count_date,
         generated_at=generated_at,
         lead_days=lead_days,

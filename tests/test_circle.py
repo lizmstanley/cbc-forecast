@@ -12,6 +12,7 @@ from cbc_forecast.circle import (
     LakeIceSettings,
     MouResults,
     NorthSnowStations,
+    ReportFiles,
     circle_settings_path,
     load_circle_settings,
 )
@@ -48,7 +49,12 @@ def _settings_file(tmp_path: Path, text: str) -> Path:
 def test_bloomington_settings_name_its_sources() -> None:
     settings = load_circle_settings(circle_settings_path("bloomington", CIRCLES))
 
-    assert settings.results == MouResults(157)
+    assert settings.results == AudubonResults(
+        "MNBL",
+        Path("audubon/20250205_FullSet_AllCountries_AllYears_CBC_Data_Request.zip"),
+        (),
+        (MouResults(157),),
+    )
     assert settings.center == LatLon(lat=44.8127, lon=-93.2199)
     assert settings.time_zone == ZoneInfo("America/Chicago")
     assert settings.airport == AirportStations(
@@ -88,8 +94,8 @@ def test_river_gauges_load_when_the_table_is_present(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("gauges", "detail"),
     [
-        ('[{ site_id = "06714000", river = "R", name = "N" }]', r"rivers.gauges\[0\].site_id"),
-        ('[{ site_id = "USGS-06714000", name = "N" }]', r"rivers.gauges\[0\].river is missing"),
+        ('[{ site_id = "06714000", river = "R", name = "N" }]', r"rivers.gauges 1 site_id"),
+        ('[{ site_id = "USGS-06714000", name = "N" }]', r"rivers.gauges 1 river is missing"),
         (
             '[{ site_id = "USGS-06714000", river = "R", name = "A" },'
             ' { site_id = "USGS-06714000", river = "R", name = "B" }]',
@@ -119,8 +125,8 @@ def test_lake_ice_lakes_load_when_the_table_is_present(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("lakes", "detail"),
     [
-        ('[{ dnr_lake_id = "1900210", name = "A" }]', r"lake_ice.lakes\[0\].dnr_lake_id invalid"),
-        ('[{ dnr_lake_id = "19002100" }]', r"lake_ice.lakes\[0\].name is missing"),
+        ('[{ dnr_lake_id = "1900210", name = "A" }]', r"lake_ice.lakes 1 dnr_lake_id invalid"),
+        ('[{ dnr_lake_id = "19002100" }]', r"lake_ice.lakes 1 name is missing"),
         ('["19002100"]', "lake_ice.lakes must be a list of tables"),
         (
             '[{ dnr_lake_id = "19002100", name = "A" }, { dnr_lake_id = "19002100", name = "B" }]',
@@ -253,36 +259,104 @@ def test_an_audubon_circle_names_its_code_and_files(tmp_path: Path) -> None:
     settings = load_circle_settings(_settings_file(tmp_path, text))
 
     assert settings.results == AudubonResults(
-        "ZZEX", None, (Path("audubon/a.csv"), Path("audubon/b.csv"))
+        "ZZEX", None, (Path("audubon/a.csv"), Path("audubon/b.csv")), ()
     )
 
 
-def test_an_audubon_circle_names_its_download(tmp_path: Path) -> None:
+MOU_RESULTS = '[results]\nsource = "mou"\ncircle_id = 900'
+DOWNLOAD = '[audubon_download]\naudubon_code = "ZZEX"\npath = "audubon/request.zip"'
+
+
+def test_an_audubon_download_lists_its_supplements_in_order(tmp_path: Path) -> None:
     text = VALID.replace(
-        'source = "mou"\ncircle_id = 900',
-        'source = "audubon"\naudubon_code = "ZZEX"\ndownload = "audubon/request.zip"',
+        MOU_RESULTS,
+        f"{DOWNLOAD}\n\n"
+        '[[supplement]]\nsource = "file"\npath = "audubon/newer"\n\n'
+        '[[supplement]]\nsource = "mou"\ncircle_id = 157',
     )
 
     settings = load_circle_settings(_settings_file(tmp_path, text))
 
-    assert settings.results == AudubonResults("ZZEX", Path("audubon/request.zip"), ())
+    assert settings.results == AudubonResults(
+        "ZZEX",
+        Path("audubon/request.zip"),
+        (),
+        (ReportFiles(Path("audubon/newer")), MouResults(157)),
+    )
+
+
+def test_an_audubon_download_without_supplements_loads_alone(tmp_path: Path) -> None:
+    settings = load_circle_settings(_settings_file(tmp_path, VALID.replace(MOU_RESULTS, DOWNLOAD)))
+
+    assert settings.results == AudubonResults("ZZEX", Path("audubon/request.zip"), (), ())
 
 
 @pytest.mark.parametrize(
-    "fields",
+    ("supplements", "message"),
     [
-        pytest.param("", id="neither"),
-        pytest.param('\ndownload = "audubon/request.zip"\nfiles = ["a.csv"]', id="both"),
+        pytest.param(
+            '[[supplement]]\nsource = "ebird"',
+            r"supplement 1 source must be one of mou, file",
+            id="unknown source",
+        ),
+        pytest.param(
+            '[[supplement]]\nsource = "mou"\ncircle_id = 0',
+            r"supplement 1 circle_id must be positive",
+            id="bad circle id",
+        ),
+        pytest.param(
+            '[[supplement]]\nsource = "file"',
+            r"supplement 1 path is missing",
+            id="no path",
+        ),
+        pytest.param(
+            '[[supplement]]\nsource = "mou"\ncircle_id = 157\n\n'
+            '[[supplement]]\nsource = "mou"\ncircle_id = 157',
+            "supplement 2 repeats supplement 1",
+            id="twice",
+        ),
     ],
 )
-def test_an_audubon_circle_needs_a_download_or_files_but_not_both(
-    tmp_path: Path, fields: str
+def test_a_supplement_that_cannot_load_stops_with_its_field(
+    tmp_path: Path, supplements: str, message: str
 ) -> None:
+    text = VALID.replace(MOU_RESULTS, f"{DOWNLOAD}\n\n{supplements}")
+
+    with pytest.raises(CircleSettingsError, match=message):
+        load_circle_settings(_settings_file(tmp_path, text))
+
+
+@pytest.mark.parametrize(
+    "results",
+    [
+        pytest.param(MOU_RESULTS, id="mou"),
+        pytest.param(
+            '[results]\nsource = "audubon"\naudubon_code = "ZZEX"\nfiles = ["a.csv"]', id="files"
+        ),
+    ],
+)
+def test_a_supplement_without_an_audubon_download_stops(tmp_path: Path, results: str) -> None:
     text = VALID.replace(
-        'source = "mou"\ncircle_id = 900', f'source = "audubon"\naudubon_code = "ZZEX"{fields}'
+        MOU_RESULTS, f'{results}\n\n[[supplement]]\nsource = "mou"\ncircle_id = 157'
     )
 
-    with pytest.raises(CircleSettingsError, match="results.download or files must be set"):
+    with pytest.raises(CircleSettingsError, match=r"supplement needs an \[audubon_download\]"):
+        load_circle_settings(_settings_file(tmp_path, text))
+
+
+@pytest.mark.parametrize(
+    "bird_data",
+    [
+        pytest.param("", id="neither"),
+        pytest.param(f"{MOU_RESULTS}\n\n{DOWNLOAD}", id="both"),
+    ],
+)
+def test_a_circle_needs_an_audubon_download_or_results_but_not_both(
+    tmp_path: Path, bird_data: str
+) -> None:
+    text = VALID.replace(MOU_RESULTS, bird_data)
+
+    with pytest.raises(CircleSettingsError, match=r"audubon_download or \[results\] must be set"):
         load_circle_settings(_settings_file(tmp_path, text))
 
 

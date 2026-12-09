@@ -3,12 +3,16 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from conftest import CIRCLE_ID, FixtureFetcher
 
 from cbc_forecast.cbc_results.download import read_download
-from cbc_forecast.cbc_results.load import store_circle
+from cbc_forecast.cbc_results.load import ResultsSource, store_circle
 from cbc_forecast.cbc_results.names import load_current_names
+from cbc_forecast.cbc_results.supplement import fetch_mou_supplement, with_supplements
+from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.count_weather.load import load_circle_weather
 from cbc_forecast.db import database_url, migrate
+from cbc_forecast.forecast.data import load_circle
 
 DOWNLOAD = Path(__file__).parent / "fixtures" / "audubon_download"
 STORED = {
@@ -60,3 +64,38 @@ def test_a_second_load_of_the_same_download_changes_nothing(conn: psycopg.Connec
     assert [row[0] for row in first["weather"]] == [124, 125]
     assert first["weather"][1][5:] == ("fog", "local_fog", "rain_and_snow", "heavy_rain")
     assert first["weather"][0][5:7] == ("partly_clear", "cloudy")
+
+
+def test_each_stored_count_keeps_its_source_and_the_forecast_reads_them(
+    conn: psycopg.Connection,
+) -> None:
+    names = load_current_names()
+    circle = with_supplements(
+        read_download(DOWNLOAD, "ZZEX", names),
+        [fetch_mou_supplement(FixtureFetcher(), CIRCLE_ID, names, load_weather_codes())],
+    )
+    circle_id = store_circle(conn, circle.results)
+    load_circle_weather(conn, circle_id, circle.weather)
+    conn.execute(
+        "UPDATE public.cbc_circle"
+        " SET center = audubon_center, boundary = ST_Buffer(audubon_center, 0.1)"
+        " WHERE circle_id = %s",
+        (circle_id,),
+    )
+
+    stored = conn.execute(
+        "SELECT c.count_number, c.source, count(s.*) FILTER (WHERE s.mou_status IS NOT NULL)"
+        " FROM public.cbc_count AS c"
+        " JOIN public.cbc_species_count AS s USING (circle_id, count_number)"
+        " WHERE c.circle_id = %s GROUP BY c.count_number, c.source ORDER BY c.count_number",
+        (circle_id,),
+    ).fetchall()
+    assert stored == [(124, "audubon", 0), (125, "audubon", 0), (126, "mou", 0)]
+    weather = conn.execute(
+        "SELECT count_number, low_temp_f FROM public.cbc_count_weather WHERE circle_id = %s"
+        " ORDER BY count_number",
+        (circle_id,),
+    ).fetchall()
+    # The MOU lists 2025 twice; the row dated on the count date wins.
+    assert weather[2] == (126, 12)
+    assert load_circle(conn, circle_id).count_sources == (ResultsSource.AUDUBON, ResultsSource.MOU)

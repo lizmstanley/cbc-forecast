@@ -113,24 +113,38 @@ class NoMouStatusesError(LookupError):
 
 @dataclass(frozen=True)
 class Circle:
+    """@param count_sources: where the circle's counts come from: its results source, then any
+    supplement source, in `ResultsSource` order."""
+
     circle_id: int
     name: str
     lat: float
     lon: float
     results_source: ResultsSource
+    count_sources: tuple[ResultsSource, ...]
 
 
 def load_circle(conn: psycopg.Connection, circle_id: int) -> Circle:
     """@raises CenterNotLoadedError: the circle is missing or has no center."""
     row = conn.execute(
-        "SELECT name, ST_Y(center), ST_X(center), source FROM public.cbc_circle"
-        " WHERE circle_id = %s AND center IS NOT NULL",
-        (circle_id,),
+        "SELECT name, ST_Y(center), ST_X(center), source,"
+        " ARRAY(SELECT DISTINCT source FROM public.cbc_count WHERE circle_id = %(id)s)"
+        " FROM public.cbc_circle WHERE circle_id = %(id)s AND center IS NOT NULL",
+        {"id": circle_id},
     ).fetchone()
     if row is None:
         raise CenterNotLoadedError(circle_id)
-    name, lat, lon, source = row
-    return Circle(circle_id, name, lat, lon, ResultsSource(source))
+    name, lat, lon, source, count_sources = row
+    results_source = ResultsSource(source)
+    supplements = {ResultsSource(s) for s in count_sources} - {results_source}
+    return Circle(
+        circle_id,
+        name,
+        lat,
+        lon,
+        results_source,
+        (results_source, *(s for s in ResultsSource if s in supplements)),
+    )
 
 
 def load_observed(

@@ -13,6 +13,7 @@ from cbc_forecast.cbc_results.load import (
     AudubonCircle,
     CircleResults,
     CountRecord,
+    ResultsSource,
     SpeciesCount,
 )
 from cbc_forecast.cbc_results.names import current_name
@@ -314,6 +315,7 @@ def _count(
     if repeated:
         raise AudubonResultsError(f"count {count_number} lists {repeated} more than once")
     return CountRecord(
+        source=ResultsSource.AUDUBON,
         count_number=count_number,
         count_year=count_year,
         count_date=count_date,

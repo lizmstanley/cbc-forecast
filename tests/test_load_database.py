@@ -162,13 +162,13 @@ def test_mou_circle_loaded_without_marks_says_to_load_again(conn: psycopg.Connec
 
 
 def _circle(circle_id: int, source: ResultsSource) -> Circle:
-    return Circle(circle_id, "Example Lake", 44.8, -93.2, source)
+    return Circle(circle_id, "Example Lake", 44.8, -93.2, source, (source,))
 
 
 def test_migrate_applies_each_migration_once(conn: psycopg.Connection) -> None:
     assert migrate(conn) == []
     row = conn.execute("SELECT max(version) FROM public.schema_migration").fetchone()
-    assert row == (12,)
+    assert row == (13,)
 
 
 def test_audubon_circle_keeps_its_id_and_rows_across_reloads(conn: psycopg.Connection) -> None:
@@ -227,4 +227,6 @@ def test_forecast_circle_says_it_came_from_audubon(conn: psycopg.Connection) -> 
         (circle_id,),
     )
 
-    assert load_circle(conn, circle_id).results_source is ResultsSource.AUDUBON
+    circle = load_circle(conn, circle_id)
+    assert circle.results_source is ResultsSource.AUDUBON
+    assert circle.count_sources == (ResultsSource.AUDUBON,)

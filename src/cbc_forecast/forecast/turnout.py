@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from cbc_forecast.cbc_results.load import ResultsSource
@@ -6,6 +7,7 @@ EXTRA_COUNTERS = 10
 COUNTERS_SOURCES = {
     ResultsSource.MOU: "the MOU's published CBC results",
     ResultsSource.AUDUBON: "the compiler's Audubon CBC data",
+    ResultsSource.FILE: "the compiler's own count files",
 }
 
 
@@ -31,8 +33,8 @@ class Turnout:
     extra_birds: float
     against_average_species: float
 
-    def text(self, results_source: ResultsSource) -> str:
-        """@param results_source: where the circle's counts, and so its counters, come from."""
+    def text(self, count_sources: Sequence[ResultsSource]) -> str:
+        """@param count_sources: where the circle's counts, and so its counters, come from."""
         expected = (
             "set for this forecast" if self.counters_set else "the average of the last 5 counts"
         )
@@ -45,7 +47,7 @@ class Turnout:
             f" {_change(self.extra_birds, 'birds', 0)} of the species given a number. At"
             f" {self.counters} counters, the expected species total is"
             f" {_against(self.against_average_species)} at an average turnout. Counters per year"
-            f" come from {COUNTERS_SOURCES[results_source]}."
+            f" come from {' and '.join(COUNTERS_SOURCES[s] for s in count_sources)}."
         )
 
 
