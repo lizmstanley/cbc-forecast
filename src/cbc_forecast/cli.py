@@ -20,22 +20,43 @@ from cbc_forecast.count_weather.load import load_circle_weather
 from cbc_forecast.count_weather.page import parse_weather_summary, weather_summary_url
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.fetch import CachedFetcher, PoliteDownloader
+from cbc_forecast.land_cover.chart import group_shares, write_chart
+from cbc_forecast.land_cover.load import (
+    LatLon,
+    circle_name,
+    fetch_class_shares,
+    mrlc_fetcher,
+    projected_circle,
+    store_land_cover,
+    stored_class_shares,
+)
 
 logger = logging.getLogger(__name__)
 
 BLOOMINGTON_CIRCLE_ID = 157
+# The junction of MN Highway 77 and Old Highway 13, as the MOU's circle page gives it.
+BLOOMINGTON_CENTER = LatLon(lat=44.8127, lon=-93.2199)
 DEFAULT_CACHE_DIR = Path(".cache/moumn")
 DEFAULT_WEATHER_CACHE_DIR = Path(".cache/iem")
+DEFAULT_LAND_COVER_CACHE_DIR = Path(".cache/mrlc")
+DEFAULT_OUTPUT_DIR = Path("output")
 IEM_REQUEST_INTERVAL_S = 2.0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    # tifffile warns on every MRLC GeoTIFF that its no-data tag is "250.0", not an integer.
+    logging.getLogger("tifffile").setLevel(logging.ERROR)
     if args.command == "load-weather":
         _load_weather(args.circle, args.cache_dir)
     elif args.command == "load-airport-weather":
         _load_airport_weather(args.date, args.cache_dir)
+    elif args.command == "load-land-cover":
+        _load_land_cover(args.circle, _center(parser, args), args.cache_dir)
+    elif args.command == "chart-land-cover":
+        _chart_land_cover(args.circle, args.output_dir)
     else:
         _load_cbc(args.circle, args.cache_dir)
     return 0
@@ -44,13 +65,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cbc-forecast")
     commands = parser.add_subparsers(dest="command", required=True)
-    circle_options = argparse.ArgumentParser(add_help=False)
-    circle_options.add_argument(
+    circle_option = argparse.ArgumentParser(add_help=False)
+    circle_option.add_argument(
         "--circle",
         type=_positive_int,
         default=BLOOMINGTON_CIRCLE_ID,
         help=f"MOU circle id (default {BLOOMINGTON_CIRCLE_ID}, Bloomington)",
     )
+    circle_options = argparse.ArgumentParser(add_help=False, parents=[circle_option])
     circle_options.add_argument(
         "--cache-dir",
         type=Path,
@@ -82,7 +104,44 @@ def _parser() -> argparse.ArgumentParser:
         default=DEFAULT_WEATHER_CACHE_DIR,
         help=f"where fetched downloads are kept (default {DEFAULT_WEATHER_CACHE_DIR})",
     )
+    load_land_cover = commands.add_parser(
+        "load-land-cover",
+        parents=[circle_option],
+        help="store a count circle's boundary and each year's land cover shares; run load-cbc"
+        " first",
+    )
+    load_land_cover.add_argument(
+        "--center",
+        type=_lat_lon,
+        help="circle center as lat,lon (required unless the circle is Bloomington)",
+    )
+    load_land_cover.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=DEFAULT_LAND_COVER_CACHE_DIR,
+        help=f"where fetched rasters are kept (default {DEFAULT_LAND_COVER_CACHE_DIR})",
+    )
+    chart_land_cover = commands.add_parser(
+        "chart-land-cover",
+        parents=[circle_option],
+        help="chart a circle's stored land cover shares over time",
+    )
+    chart_land_cover.add_argument(
+        "--output-dir",
+        type=Path,
+        default=DEFAULT_OUTPUT_DIR,
+        help=f"where the chart is written (default {DEFAULT_OUTPUT_DIR})",
+    )
     return parser
+
+
+def _center(parser: argparse.ArgumentParser, args: argparse.Namespace) -> LatLon:
+    if args.center is not None:
+        center: LatLon = args.center
+        return center
+    if args.circle != BLOOMINGTON_CIRCLE_ID:
+        parser.error(f"load-land-cover: --center is required for circle {args.circle}")
+    return BLOOMINGTON_CENTER
 
 
 def _load_cbc(circle_id: int, cache_dir: Path) -> None:
@@ -150,6 +209,45 @@ def _load_airport_weather(target: date | None, cache_dir: Path) -> None:
         sum(len(w.hourly) for w in weather),
         sum(len(w.daily) for w in weather),
     )
+
+
+def _load_land_cover(circle_id: int, center: LatLon, cache_dir: Path) -> None:
+    fetcher = mrlc_fetcher(cache_dir)
+    with psycopg.connect(database_url(), autocommit=True) as conn:
+        migrate(conn)
+        circle = projected_circle(conn, circle_id, center)
+        shares = fetch_class_shares(fetcher, circle)
+        store_land_cover(conn, circle_id, center, shares)
+    years = sorted({s.year for s in shares})
+    logger.info(
+        "loaded land cover for circle %d: %d years (%d-%d), %d class shares",
+        circle_id,
+        len(years),
+        years[0],
+        years[-1],
+        len(shares),
+    )
+
+
+def _chart_land_cover(circle_id: int, output_dir: Path) -> None:
+    with psycopg.connect(database_url()) as conn:
+        name = circle_name(conn, circle_id)
+        shares = stored_class_shares(conn, circle_id)
+    if not shares:
+        raise SystemExit(f"chart-land-cover: no land cover stored for circle {circle_id}")
+    path = output_dir / f"land_cover_{circle_id}.png"
+    write_chart(path, f"Land cover inside the {name} count circle", group_shares(shares))
+    logger.info("wrote %s", path)
+
+
+def _lat_lon(text: str) -> LatLon:
+    try:
+        lat, lon = (float(part) for part in text.split(","))
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(f"must be lat,lon in degrees, got {text}") from err
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise argparse.ArgumentTypeError(f"lat,lon out of range, got {text}")
+    return LatLon(lat=lat, lon=lon)
 
 
 def _positive_int(text: str) -> int:

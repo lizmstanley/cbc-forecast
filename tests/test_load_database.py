@@ -80,4 +80,4 @@ def test_stored_rows_keep_count_week_and_mapped_names(conn: psycopg.Connection) 
 def test_migrate_applies_each_migration_once(conn: psycopg.Connection) -> None:
     assert migrate(conn) == []
     row = conn.execute("SELECT max(version) FROM public.schema_migration").fetchone()
-    assert row == (3,)
+    assert row == (4,)
