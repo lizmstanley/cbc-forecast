@@ -8,6 +8,7 @@ from cbc_forecast.forecast.count_day import CountDayWeather, Observed, count_yea
 from cbc_forecast.forecast.data import Circle
 from cbc_forecast.forecast.discussion import discuss_weather, note
 from cbc_forecast.forecast.ebird import Sighting, match
+from cbc_forecast.forecast.outlook import IrruptionOutlook
 from cbc_forecast.forecast.report import Forecast
 from cbc_forecast.forecast.species import SpeciesForecast
 from cbc_forecast.model.data import CountYear, Inputs
@@ -56,11 +57,13 @@ def build_forecast(
     observed: Observed,
     participants: Participants,
     inside_circle: Sequence[Sighting] | None,
+    outlook: IrruptionOutlook | None,
 ) -> Forecast:
     """@param counts: the counts the models were fitted to, in year order.
     @param found: species found by count year, for every count of the circle.
     @param groups: species group by species, as `species_groups.csv` gives it.
     @param inside_circle: eBird sightings inside the circle; None without an eBird key.
+    @param outlook: the season's irruption outlook; None when the season has none.
     """
     year = count_year(count_date)
     inputs = Inputs(
@@ -108,10 +111,12 @@ def build_forecast(
         history_average=fmean(len(c.found) for c in models.weather.history(year)),
         sightings=sightings,
         discussion=discuss_weather(inputs, past, species, groups),
+        outlook=outlook,
         worth_noting=note(
             species,
             sightings,
             {y: names for y, names in found.items() if y < year},
             expected_total,
+            outlook,
         ),
     )

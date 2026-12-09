@@ -1,0 +1,23 @@
+{
+  "2026": {
+    "links": [
+      {
+        "title": "Winter Finch Forecast 2026-2027",
+        "url": "https://finchnetwork.org/winter-finch-forecast-2026-2027"
+      },
+      {
+        "title": "Irruption Alert 2026-2027 for central and western areas",
+        "url": "https://finchnetwork.org/winter-finch-forecast-2026-2027-update"
+      }
+    ],
+    "summary": "Minnesota sits between the two halves of this year's outlook: seed and berry crops are good across the eastern boreal forest, while pine crops failed across much of the West. Pine Siskins, Red Crossbills (mostly Type 2, moving east), and Evening Grosbeaks look likely to push south into the region, but heavy mountain-ash and spruce crops up north should keep most Pine Grosbeaks, Bohemian Waxwings, and White-winged Crossbills there. Redpolls, Purple Finches, and Red-breasted Nuthatches could go either way.",
+    "species": {
+      "Pine Siskin": "expected in",
+      "Red Crossbill": "expected in",
+      "Evening Grosbeak": "expected in",
+      "Pine Grosbeak": "expected scarce",
+      "Bohemian Waxwing": "expected scarce",
+      "White-winged Crossbill": "expected scarce"
+    }
+  }
+}

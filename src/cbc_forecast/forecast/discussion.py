@@ -6,6 +6,7 @@ from statistics import fmean
 from cbc_forecast.airport_weather.iem import DAYS_BEFORE
 from cbc_forecast.forecast.choose import ChanceSource
 from cbc_forecast.forecast.ebird import DAYS_BACK, RecentSightings
+from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook
 from cbc_forecast.forecast.species import Band, SpeciesForecast
 from cbc_forecast.model.data import CountYear, Inputs
 
@@ -237,12 +238,20 @@ class PastTotal:
 
 
 @dataclass(frozen=True)
+class OutlookMark:
+    species: SpeciesForecast
+    direction: Direction
+
+
+@dataclass(frozen=True)
 class WorthNoting:
-    """`seen_but_unlikely` and `not_on_past_counts` are None without eBird sightings."""
+    """`seen_but_unlikely` and `not_on_past_counts` are None without eBird sightings;
+    `outlook_marks` is None when the season has no irruption outlook."""
 
     seen_but_unlikely: tuple[SpeciesForecast, ...] | None
     not_on_past_counts: tuple[str, ...] | None
     weather_moved: tuple[SpeciesForecast, ...]
+    outlook_marks: tuple[OutlookMark, ...] | None
     expected_total: float
     record: PastTotal
     last_count: PastTotal
@@ -270,6 +279,11 @@ class WorthNoting:
                 "Chances that differ most between the weather model and the version without"
                 f" it: {moved}."
             )
+        for direction in Direction:
+            marked = [m.species for m in self.outlook_marks or () if m.direction is direction]
+            if marked:
+                names = ", ".join(f"{s.species} ({s.chance:.0%})" for s in marked)
+                items.append(f"Irruption outlook for Minnesota, {direction}: {names}.")
         items.append(
             f"Expected species total {self.expected_total:.0f}, against the record of"
             f" {self.record.species} in {self.record.year} and {self.last_count.species} on"
@@ -386,8 +400,11 @@ def note(
     sightings: RecentSightings | None,
     past_found: Mapping[int, frozenset[str]],
     expected_total: float,
+    outlook: IrruptionOutlook | None,
 ) -> WorthNoting:
-    """@param past_found: species found by count year, for every count before this year."""
+    """@param past_found: species found by count year, for every count before this year.
+    @param outlook: this season's irruption outlook; None when the season has none.
+    """
     totals = [PastTotal(year, len(found)) for year, found in sorted(past_found.items())]
     return WorthNoting(
         seen_but_unlikely=None
@@ -397,6 +414,13 @@ def note(
         if sightings is None
         else _not_on_past_counts(sightings, past_found.values()),
         weather_moved=_weather_moved(species),
+        outlook_marks=None
+        if outlook is None
+        else tuple(
+            OutlookMark(s, outlook.directions[s.species])
+            for s in species
+            if s.species in outlook.directions
+        ),
         expected_total=expected_total,
         record=max(totals, key=lambda t: (t.species, -t.year)),
         last_count=totals[-1],

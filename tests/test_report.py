@@ -10,6 +10,7 @@ from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
 from cbc_forecast.forecast.count_day import CountDayWeather
 from cbc_forecast.forecast.discussion import discuss_weather, note
 from cbc_forecast.forecast.ebird import RecentSightings
+from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook, Link
 from cbc_forecast.forecast.report import Forecast, to_json, to_markdown
 from cbc_forecast.forecast.species import Band, SpeciesForecast
 from cbc_forecast.model.data import CountYear, Inputs
@@ -54,13 +55,27 @@ FORECAST = Forecast(
     history_average=2.4,
     sightings=None,
     discussion=discuss_weather(THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}),
-    worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999),
+    outlook=None,
+    worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, None),
 )
 SEEN = RecentSightings(frozenset({"Smew", "Gadwall"}), ("gull sp.",))
 WITH_EBIRD = replace(
     FORECAST,
     sightings=SEEN,
-    worth_noting=note(SPECIES, SEEN, {c.year: c.found for c in PAST}, 2.0999),
+    worth_noting=note(SPECIES, SEEN, {c.year: c.found for c in PAST}, 2.0999, None),
+)
+OUTLOOK = IrruptionOutlook(
+    (
+        Link("Winter Finch Forecast", "https://example.org/a"),
+        Link("Alert", "https://example.org/b"),
+    ),
+    "Smews push south this winter.",
+    {"Smew": Direction.EXPECTED_IN, "Pine Grosbeak": Direction.EXPECTED_SCARCE},
+)
+WITH_OUTLOOK = replace(
+    FORECAST,
+    outlook=OUTLOOK,
+    worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, OUTLOOK),
 )
 
 
@@ -233,3 +248,45 @@ def test_output_credits_audubon_instead_of_the_mou_for_an_audubon_circle() -> No
     )
     assert f"{attribution[0]}  " in markdown
     assert "National Weather Service" in markdown
+
+
+def test_with_an_outlook_markdown_summarizes_links_and_credits_it() -> None:
+    markdown = to_markdown(WITH_OUTLOOK)
+
+    assert (
+        "## Irruption outlook\n\nSmews push south this winter.\n\nOur summary of the Finch"
+        " Research Network's [Winter Finch Forecast](https://example.org/a) and"
+        " [Alert](https://example.org/b).\n\n## Worth noting"
+    ) in markdown
+    assert "- Irruption outlook for Minnesota, expected in: Smew (30%)." in markdown
+    assert (
+        "Irruption outlook summarized from the Finch Research Network (https://finchnetwork.org)"
+    ) in markdown
+
+
+def test_with_an_outlook_json_carries_the_note_and_the_marked_species() -> None:
+    document = _document(WITH_OUTLOOK)
+
+    assert document["irruption_outlook"] == {
+        "source": "Finch Research Network",
+        "links": [
+            {"title": "Winter Finch Forecast", "url": "https://example.org/a"},
+            {"title": "Alert", "url": "https://example.org/b"},
+        ],
+        "summary": "Smews push south this winter.",
+        "species": {"Smew": "expected in", "Pine Grosbeak": "expected scarce"},
+    }
+    assert document["worth_noting"]["irruption_outlook"] == [
+        {"species": "Smew", "chance": 0.3, "direction": "expected in"}
+    ]
+    assert document["attribution"][-1].startswith("Irruption outlook summarized from")
+
+
+def test_without_an_outlook_there_is_no_note_and_no_credit() -> None:
+    document = _document(FORECAST)
+    markdown = to_markdown(FORECAST)
+
+    assert document["irruption_outlook"] is None
+    assert document["worth_noting"]["irruption_outlook"] is None
+    assert "Irruption outlook" not in markdown
+    assert "Finch Research Network" not in markdown

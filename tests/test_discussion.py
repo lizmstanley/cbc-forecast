@@ -12,6 +12,7 @@ from cbc_forecast.forecast.discussion import (
     third,
 )
 from cbc_forecast.forecast.ebird import RecentSightings
+from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook
 from cbc_forecast.forecast.species import SpeciesForecast
 from cbc_forecast.model.data import CountYear, Inputs
 
@@ -223,7 +224,7 @@ def test_worth_noting_lists_unlikely_species_seen_and_species_new_to_the_count()
         ),
     )
 
-    noted = note(species, sightings, {2000: frozenset({"Mallard", "Smew"})}, 3.2)
+    noted = note(species, sightings, {2000: frozenset({"Mallard", "Smew"})}, 3.2, None)
 
     assert [s.species for s in noted.seen_but_unlikely or ()] == ["Snowy Owl", "Smew"]
     assert noted.not_on_past_counts == ("Ross's Goose",)
@@ -236,7 +237,9 @@ def test_worth_noting_lists_unlikely_species_seen_and_species_new_to_the_count()
 
 
 def test_without_ebird_worth_noting_leaves_the_sightings_out() -> None:
-    noted = note([_species("Mallard", 0.9, ChanceSource.FOUND_RATE)], None, {2000: frozenset()}, 1)
+    noted = note(
+        [_species("Mallard", 0.9, ChanceSource.FOUND_RATE)], None, {2000: frozenset()}, 1, None
+    )
 
     assert (noted.seen_but_unlikely, noted.not_on_past_counts) == (None, None)
     assert noted.items == (
@@ -257,7 +260,7 @@ def test_weather_moved_keeps_the_five_largest_weather_model_changes_of_5_points_
         _species("H", 0.50, ChanceSource.WITHOUT_WEATHER, 0.50),
     ]
 
-    noted = note(species, None, {2000: frozenset()}, 4)
+    noted = note(species, None, {2000: frozenset()}, 4, None)
 
     assert [s.species for s in noted.weather_moved] == ["A", "B", "G", "F", "E"]
     assert noted.items[0].startswith(
@@ -274,10 +277,50 @@ def test_the_record_is_the_first_count_to_reach_it_and_last_count_the_latest() -
         2002: frozenset({"A", "C", "D"}),
     }
 
-    noted = note([], None, past, 2.6)
+    noted = note([], None, past, 2.6, None)
 
     assert (noted.record, noted.last_count) == (PastTotal(2001, 3), PastTotal(2003, 1))
     assert noted.items == (
         "Expected species total 3, against the record of 3 in 2001 and 1 on the last count,"
         " in 2003.",
     )
+
+
+def test_outlook_marks_forecast_species_it_covers_by_direction_in_chance_order() -> None:
+    outlook = IrruptionOutlook(
+        (),
+        "Summary.",
+        {
+            "Pine Grosbeak": Direction.EXPECTED_SCARCE,
+            "Red Crossbill": Direction.EXPECTED_IN,
+            "Pine Siskin": Direction.EXPECTED_IN,
+            "Bohemian Waxwing": Direction.EXPECTED_SCARCE,
+        },
+    )
+    species = [
+        _species("Pine Siskin", 0.6, ChanceSource.FOUND_RATE),
+        _species("Mallard", 0.5, ChanceSource.FOUND_RATE),
+        _species("Pine Grosbeak", 0.2, ChanceSource.FOUND_RATE),
+        _species("Red Crossbill", 0.1, ChanceSource.FOUND_RATE),
+    ]
+
+    noted = note(species, None, {2000: frozenset()}, 1.4, outlook)
+
+    assert [(m.species.species, m.direction) for m in noted.outlook_marks or ()] == [
+        ("Pine Siskin", Direction.EXPECTED_IN),
+        ("Pine Grosbeak", Direction.EXPECTED_SCARCE),
+        ("Red Crossbill", Direction.EXPECTED_IN),
+    ]
+    assert noted.items[:2] == (
+        "Irruption outlook for Minnesota, expected in: Pine Siskin (60%), Red Crossbill (10%).",
+        "Irruption outlook for Minnesota, expected scarce: Pine Grosbeak (20%).",
+    )
+
+
+def test_without_an_outlook_worth_noting_marks_no_species() -> None:
+    species = [_species("Pine Siskin", 0.6, ChanceSource.FOUND_RATE)]
+
+    noted = note(species, None, {2000: frozenset()}, 1, None)
+
+    assert noted.outlook_marks is None
+    assert not any("Irruption outlook" in item for item in noted.items)

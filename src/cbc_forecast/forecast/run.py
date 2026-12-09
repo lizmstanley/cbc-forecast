@@ -15,6 +15,7 @@ from cbc_forecast.forecast.data import (
 )
 from cbc_forecast.forecast.ebird import fetch_recent
 from cbc_forecast.forecast.nws import fetch_hourly_forecast, local_day
+from cbc_forecast.forecast.outlook import load_outlook
 from cbc_forecast.forecast.report import Forecast
 from cbc_forecast.model.data import load_counts, load_found_species
 from cbc_forecast.model.report import load_species_groups
@@ -56,6 +57,7 @@ def run_forecast(
     @raises NoParticipantsError: no earlier count has participants, and none were given.
     """
     today = local_day(now)
+    year = count_year(count_date)
     circle = load_circle(conn, circle_id)
     hourly = fetch_hourly_forecast(sources.nws, circle.lat, circle.lon)
     check_reaches(hourly, count_date, today)
@@ -65,9 +67,7 @@ def run_forecast(
     turnout = (
         Participants(participants, is_set_by_user=True)
         if participants is not None
-        else Participants(
-            recent_participants(conn, circle_id, count_year(count_date)), is_set_by_user=False
-        )
+        else Participants(recent_participants(conn, circle_id, year), is_set_by_user=False)
     )
     sightings = (
         None
@@ -88,4 +88,5 @@ def run_forecast(
         observed,
         turnout,
         sightings,
+        load_outlook(year),
     )
