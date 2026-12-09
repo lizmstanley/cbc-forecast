@@ -28,21 +28,48 @@ The full method, with the numbers behind each choice and its known limits, is in
 
 ## Data sources
 
-- **CBC results:** the compiler's own [Audubon CBC raw data download](https://www.audubon.org/community-science/christmas-bird-count/explore-christmas-bird-count-data), with counts newer than the download added from the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)) for the Bloomington count circle. A circle without a download can load the MOU's published CBC results or Audubon report files instead.
+- **CBC results:** the base data is your own Audubon CBC raw data download, from a data request at [Audubon's CBC data page](https://www.audubon.org/community-science/christmas-bird-count/explore-christmas-bird-count-data), used under Audubon's CBC data terms of use. If you publish work that uses CBC data, such as a forecast page or a post, complete Audubon's online data use form on that page. Supplements only add counts newer than the download: for the Bloomington count circle, the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)). A circle without a download can load the MOU's published CBC results or Audubon report files instead.
 - **Forecast:** the [National Weather Service](https://www.weather.gov/documentation/services-web-api) forecast for count day, and past its range, the [Open-Meteo](https://open-meteo.com) forecast ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), free for non-commercial use).
 - **Weather:** hourly airport observations (ASOS) and the daily climate records for Minneapolis-St. Paul, Duluth, Grand Rapids, and International Falls from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM) at Iowa State University.
 - **Rivers:** daily discharge and water temperature from U.S. Geological Survey stream gauges, through the [USGS Water Data APIs](https://api.waterdata.usgs.gov/).
 - **Land cover:** [Annual National Land Cover Database](https://www.mrlc.gov/data) (Annual NLCD) from the Multi-Resolution Land Characteristics Consortium (MRLC).
 - **Lake ice:** ice-in and ice-out dates from the [Minnesota DNR](https://www.dnr.state.mn.us/ice_in/index.html) State Climatology Office, as LakeFinder shows them.
 
-## Setup
+## Quickstart
 
-Requires Docker and [uv](https://docs.astral.sh/uv/).
+Requires Docker and [uv](https://docs.astral.sh/uv/), plus your own Audubon CBC download (see [Data sources](#data-sources)). Put the download in the `audubon/` folder, which git never saves. Run every command from the repository root.
 
-```sh
-docker compose up -d --wait
-uv sync
-```
+1. Install, and start the database:
+
+   ```sh
+   docker compose up -d --wait
+   uv sync
+   ```
+
+2. Write your circle's settings, with its code in Audubon's data (`MNBL` for Bloomington):
+
+   ```sh
+   uv run cbc-forecast init MNBL --data audubon/20250205_FullSet_AllCountries_AllYears_CBC_Data_Request.zip
+   ```
+
+   This writes `circles/mnbl.toml`. Read it over: each source says why it was picked, and you can change any of them (see [Circle settings](#circle-settings)).
+
+3. Load the counts and the weather, river, lake ice, snow, and land cover records:
+
+   ```sh
+   for command in load-cbc load-airport-weather load-north-snow load-lake-ice load-rivers load-land-cover; do
+     uv run cbc-forecast $command --circle mnbl
+   done
+   ```
+
+4. Fit the model, then forecast a count. `--out` keeps your fit out of `results/`, which holds the published Bloomington results:
+
+   ```sh
+   uv run cbc-forecast fit-model --circle mnbl --out output/mnbl
+   uv run cbc-forecast forecast --circle mnbl --date 2026-12-19
+   ```
+
+The eBird flags are optional: put `EBIRD_API_KEY=<your key>` in a `.env` file at the repository root (git never saves it). See [Recent eBird sightings](#forecast-a-count).
 
 PostGIS listens on `127.0.0.1:5433`, database and user `cbc_forecast`. Port 5433 leaves 5432 free for another local Postgres.
 
@@ -110,12 +137,23 @@ The bird counts come from `[audubon_download]`, with any `[[supplement]]` entrie
 
 ### Add a circle
 
-1. Copy `circles/bloomington.toml` to `circles/<name>.toml`, with `<name>` in lowercase letters, digits, `-`, and `_`.
-2. Set `center` to the circle's center, and `[audubon_download]` to your Audubon download (see [From your own Audubon CBC data](#from-your-own-audubon-cbc-data)). Without a download, replace it with `[results]`: for an MOU circle, `source = "mou"` and `circle_id`, the `cid` in the circle's page URL on the [MOU site](https://moumn.org/CBC/).
-3. Set `time_zone` to the circle's [IANA time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), such as `America/New_York`.
-4. Pick airport stations near the circle with IEM's [ASOS download service](https://mesonet.agron.iastate.edu/request/download.phtml) station picker: the long-running one first. Pick the daily climate record from IEM's [daily climate data](https://mesonet.agron.iastate.edu/request/coop/fe.phtml) for the circle's state; `daily_network` is the state's climate network, such as `WICLIMATE`, and `daily_station` a station in it with snow depth for every count year.
-5. For snow depth up north, add a `[north_snow]` table with daily climate records north of the circle in one IEM network. For a Minnesota circle, add a `[lake_ice]` table with nearby lakes from the DNR's [lake ice data](https://www.dnr.state.mn.us/ice_out/index.html), using each lake's 8-digit DNR id. For river flow, add a `[rivers]` table with the nearest USGS gauge on each river through the circle that has a daily discharge record still running; find them on the [USGS water data map](https://waterdata.usgs.gov/), and write each site number with its `USGS-` prefix. Leave out any of these tables the circle has no source for.
-6. Run the loaders and the forecast with `--circle <name>`.
+```sh
+uv run cbc-forecast init <code> --data <download>
+```
+
+`init` writes `circles/<code in lowercase>.toml` from your Audubon download and public listings. It reads the circle's name and its latest count's center from the download's species report, on your computer. Only the center goes out, to the services below. Each source in the file comes with a comment saying how it was picked, and a source the area lacks is left out with a comment saying what was searched, so the loaders skip it.
+
+- **Time zone:** [Open-Meteo](https://open-meteo.com)'s time zone at the center.
+- **Airport weather:** IEM's network list, which gives each network's area, then the station lists of the networks near the center, across state lines. The hourly stations are the 2 nearest online airports within 60 km whose hourly archive begins by 1990. The daily record is the nearest one within 60 km with snow depth on at least 90% of count-season days (December 14 to January 5) since 1965, IEM's threaded city records (such as `MNTMSP`, which joins the downtown and airport records) first. Listings don't say how much snow depth a record has, so `init` downloads each candidate's record since 1965 to check, up to 8 of them. Where snow is rare and no record reaches 90%, it takes the one checked with the most.
+- **Snow depth up north:** up to 3 records 150 to 500 km away and at least 150 km farther north, checked the same way, threaded records first, all in one IEM network.
+- **Lake ice:** every lake in the Minnesota DNR's ice-in list within 20 km of the center with at least 25 ice-in reports.
+- **Rivers:** a river runs through the circle when USGS lists a stream gauge on it inside the circle; for each, the nearest gauge on it within 50 km whose daily discharge record begins by 1990 and is still running.
+
+It takes a minute or two, most of it reading the download and checking snow depth records. The bird counts come from `[audubon_download]`. The supplements go in commented out, since `init` can't find them: for an MOU circle, set `circle_id` to the `cid` in the circle's page URL on the [MOU site](https://moumn.org/CBC/). `init` won't replace a settings file you've edited; pass `--force` to start over.
+
+For Bloomington, `init MNBL` picks the same lakes, river gauges, and daily record as [`circles/bloomington.toml`](circles/bloomington.toml), which was written by hand. The hourly stations differ: St. Paul downtown (STP) is nearer than Flying Cloud (FCM). Up north it picks Duluth, International Falls, and Isle, where the hand-written file has Grand Rapids for Isle.
+
+To write the settings by hand instead, copy `circles/bloomington.toml` to `circles/<name>.toml`, with `<name>` in lowercase letters, digits, `-`, and `_`, and set each table. Without a download, replace `[audubon_download]` with `[results]`: for an MOU circle, `source = "mou"` and `circle_id`. Then run the loaders and the forecast with `--circle <name>`.
 
 ## Load CBC results
 
@@ -575,7 +613,7 @@ Forecasts more than a week out are much less reliable. When Open-Meteo was used,
 
 **The species total.** The expected total is the sum of the chosen chances. The 80% range comes from the same held-out years: the expected total plus the 10th and 90th percentiles of how far each held-out year's actual total landed from its prediction under the same selection rule. So it's as wide as the model's real misses, instead of the Poisson-binomial range that held up only 40% of the time. Note that the tests pick weather and the added measures on those same years, so the range is probably a little narrow. The 10-count average sits next to it, along with each one's mean error, because history predicts the total about as well as the model does.
 
-**Recent eBird sightings (optional).** Set your own [eBird API key](https://ebird.org/api/keygen) as `EBIRD_API_KEY` and the forecast flags each species reported inside the circle in the last 7 days, next to its chance. The flag doesn't change the chance. It asks eBird for recent observations within 13 km of the center (the API takes whole km, and the circle's radius is 12.07 km), then keeps only the ones inside the circle's boundary. eBird returns the most recent report of each species, so a species whose latest report was just outside the circle isn't flagged even if it was seen inside earlier in the week. Names are matched to the model's species by common name; eBird names that match none (like `gull sp.`) are listed in the JSON. The key is sent in a request header only, never passed on to a redirect, and never logged or written to a file, and eBird responses aren't cached. A failed eBird request (a bad key, or eBird down) stops the run so you notice; unset `EBIRD_API_KEY` to forecast without the flags. Without a key there's no flag column and no eBird credit.
+**Recent eBird sightings (optional).** Put your own [eBird API key](https://ebird.org/api/keygen) in a `.env` file at the repository root, as `EBIRD_API_KEY=<your key>`, and the forecast flags each species reported inside the circle in the last 7 days, next to its chance. The flag doesn't change the chance. It asks eBird for recent observations within 13 km of the center (the API takes whole km, and the circle's radius is 12.07 km), then keeps only the ones inside the circle's boundary. eBird returns the most recent report of each species, so a species whose latest report was just outside the circle isn't flagged even if it was seen inside earlier in the week. Names are matched to the model's species by common name; eBird names that match none (like `gull sp.`) are listed in the JSON. The key is sent in a request header only, never passed on to a redirect, and never logged or written to a file, and eBird responses aren't cached. `.env` is gitignored, and a variable already set in the environment wins over the file, so a scheduled run can pass the key as a secret instead. A failed eBird request (a bad key, or eBird down) stops the run so you notice; remove the key to forecast without the flags. Without a key there's no flag column and no eBird credit.
 
 **This year's weather.** Each weather input gets one sentence ranking it against every past count with complete weather, such as "No snow on the ground, as in 17 of 59 past counts" or "Mean wind 16 mph: windier than 55 of 59 past counts, the windiest since 2004". Values are compared as the JSON rounds them. Snow depth of 0.5 in or less reads "No snow on the ground", with the depth in parentheses when it's above 0 ("a trace" under 0.05 in), and counts the past counts with 0.5 in or less. The "since" year is the latest past count at least as extreme, and shows only when 5 or more counts came after it. Each river gauge then gets one sentence comparing its latest daily discharge in the count's window, usually yesterday's, with its discharge on every past count day, such as "Minnesota River near Jordan, MN: 4,510 ft³/s on December 7, higher than on 50 of 59 past count days". It's a plain comparison. Discharge feeds the model only for species whose group passed its test (none on the current data), so the sentence claims no effect from it.
 
