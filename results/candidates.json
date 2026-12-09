@@ -1,0 +1,52 @@
+{
+  "min_value_share": 0.5,
+  "selected_chances": {
+    "mean_brier_after": 0.1411,
+    "mean_brier_before": 0.1442,
+    "total_mae_after": 6.5188,
+    "total_mae_before": 6.5966
+  },
+  "tested": {
+    "lakes_frozen_share": {
+      "counts": 59,
+      "counts_with_value": 57,
+      "hurt": 51,
+      "improved": 24,
+      "kept": 20,
+      "label": "share of lakes frozen",
+      "median_brier_change": 0.0009,
+      "species": 75
+    },
+    "log10_discharge_cfs:USGS-05330000": {
+      "counts": 59,
+      "counts_with_value": 59,
+      "hurt": 57,
+      "improved": 18,
+      "kept": 6,
+      "label": "discharge, Minnesota River near Jordan, MN",
+      "median_brier_change": 0.0011,
+      "species": 75
+    },
+    "log10_discharge_cfs:USGS-05331000": {
+      "counts": 59,
+      "counts_with_value": 59,
+      "hurt": 57,
+      "improved": 18,
+      "kept": 10,
+      "label": "discharge, Mississippi River at St. Paul, MN",
+      "median_brier_change": 0.001,
+      "species": 75
+    },
+    "north_snow_depth_in": {
+      "counts": 59,
+      "counts_with_value": 59,
+      "hurt": 56,
+      "improved": 19,
+      "kept": 14,
+      "label": "snow depth up north",
+      "median_brier_change": 0.0009,
+      "species": 75
+    }
+  },
+  "untested": {}
+}

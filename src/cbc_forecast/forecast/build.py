@@ -3,28 +3,58 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from statistics import fmean
 
-from cbc_forecast.forecast.choose import Selection, TotalCheck, check_total, select
+from cbc_forecast.forecast.choose import (
+    CandidateScore,
+    Selection,
+    TotalCheck,
+    check_total,
+    score_candidate,
+    select,
+)
 from cbc_forecast.forecast.count_day import CountDayWeather, Observed, count_year
 from cbc_forecast.forecast.data import Circle
 from cbc_forecast.forecast.discussion import discuss_weather, note
 from cbc_forecast.forecast.ebird import Sighting, match
 from cbc_forecast.forecast.outlook import IrruptionOutlook
-from cbc_forecast.forecast.report import Forecast
+from cbc_forecast.forecast.report import AddedInput, Forecast
 from cbc_forecast.forecast.species import SpeciesForecast
+from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.fit import Model
-from cbc_forecast.model.validate import leave_one_year_out, score
+from cbc_forecast.model.validate import (
+    HeldOutYear,
+    Validation,
+    add_candidate,
+    has_enough_values,
+    leave_one_year_out,
+    score,
+)
 from cbc_forecast.rivers.load import LatestDischarge
 
 
 @dataclass(frozen=True)
 class Models:
-    """Both model versions fitted to every count, and how validation says to combine them."""
+    """Both model versions fitted to every count, each kept candidate's versions, and how
+    validation says to combine them.
+
+    @param with_candidates: per kept candidate, its versions fitted for the species it was
+        added to.
+    @param before_candidates: the selection with no candidate added.
+    @param tested: the candidates with enough values to test, in the order given.
+    @param untested: the candidates without.
+    """
 
     weather: Model
     without_weather: Model
+    with_candidates: Mapping[str, tuple[Model, ...]]
     selection: Selection
     total_check: TotalCheck
+    held_out: Sequence[HeldOutYear]
+    validation: Validation
+    before_candidates: Selection
+    candidate_scores: tuple[CandidateScore, ...]
+    tested: tuple[Candidate, ...]
+    untested: tuple[Candidate, ...]
 
 
 @dataclass(frozen=True)
@@ -33,17 +63,48 @@ class Participants:
     is_set_by_user: bool
 
 
-def fit_models(counts: Sequence[CountYear]) -> Models:
-    """Fits both versions and runs leave-one-year-out validation, which takes a few minutes."""
+def fit_models(counts: Sequence[CountYear], candidates: Sequence[Candidate]) -> Models:
+    """Fits both versions and runs leave-one-year-out validation, then the same validation
+    with each candidate added in turn. Takes several minutes."""
     weather = Model(counts)
     held_out = leave_one_year_out(counts)
-    selection = select(score(held_out, weather.modeled), weather.modeled)
+    validation = score(held_out, weather.modeled)
+    before = select(validation, weather.modeled)
+    tested = tuple(c for c in candidates if has_enough_values(counts, c.name))
+    without_weather = before.modeled - before.helped
+    scores: list[CandidateScore] = []
+    for candidate in tested:
+        held_out = add_candidate(held_out, counts, candidate.name, before.helped, without_weather)
+        scores += score_candidate(held_out, validation, before, candidate.name)
+    selection = select(validation, weather.modeled, scores)
     return Models(
         weather,
         Model(counts, use_weather=False),
+        _candidate_models(counts, selection),
         selection,
         check_total(held_out, selection),
+        held_out,
+        validation,
+        before,
+        tuple(scores),
+        tested,
+        tuple(c for c in candidates if c not in tested),
     )
+
+
+def _candidate_models(
+    counts: Sequence[CountYear], selection: Selection
+) -> dict[str, tuple[Model, ...]]:
+    models: dict[str, tuple[Model, ...]] = {}
+    for candidate in sorted(set(selection.added.values())):
+        species = {s for s, c in selection.added.items() if c == candidate}
+        versions = ((True, species & selection.helped), (False, species - selection.helped))
+        models[candidate] = tuple(
+            Model(counts, use_weather=use_weather, candidate=candidate, species=names)
+            for use_weather, names in versions
+            if names
+        )
+    return models
 
 
 def build_forecast(
@@ -60,6 +121,7 @@ def build_forecast(
     inside_circle: Sequence[Sighting] | None,
     outlook: IrruptionOutlook | None,
     rivers: Sequence[LatestDischarge],
+    candidate_values: Mapping[str, float],
 ) -> Forecast:
     """@param counts: the counts the models were fitted to, in year order.
     @param found: species found by count year, for every count of the circle.
@@ -67,6 +129,8 @@ def build_forecast(
     @param inside_circle: eBird sightings inside the circle; None without an eBird key.
     @param outlook: the season's irruption outlook; None when the season has none.
     @param rivers: each gauge's latest discharge in the count's window.
+    @param candidate_values: each candidate's latest value before the count, by name; a
+        species whose added candidate has none takes its version's chance without it.
     """
     year = count_year(count_date)
     inputs = Inputs(
@@ -81,14 +145,26 @@ def build_forecast(
     )
     with_weather = models.weather.predict(inputs)
     without_weather = models.without_weather.predict(inputs)
+    with_candidates = {
+        name: {
+            s: chance
+            for model in versions
+            for s, chance in model.predict(inputs, candidate_values).chances.items()
+            if s in model.modeled
+        }
+        for name, versions in models.with_candidates.items()
+        if name in candidate_values
+    }
     selection = models.selection
     species = sorted(
         (
             SpeciesForecast(
                 s,
-                selection.chance(with_weather, without_weather, s),
+                selection.chance(with_weather, without_weather, s, with_candidates),
                 selection.source(s),
+                selection.chance(with_weather, without_weather, s),
                 without_weather.chances[s],
+                selection.added_input(s, with_candidates),
             )
             for s in with_weather.chances
         ),
@@ -109,6 +185,15 @@ def build_forecast(
         participants_set=participants.is_set_by_user,
         count_year=year,
         species=species,
+        added_inputs=tuple(
+            AddedInput(
+                c,
+                candidate_values.get(c.name),
+                sum(name == c.name for name in selection.added.values()),
+            )
+            for c in models.tested
+            if c.name in models.with_candidates
+        ),
         expected_total=expected_total,
         total_check=models.total_check,
         history_average=fmean(len(c.found) for c in models.weather.history(year)),

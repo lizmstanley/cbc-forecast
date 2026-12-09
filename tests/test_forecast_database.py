@@ -1,7 +1,9 @@
 import json
 import logging
+import math
 import urllib.request
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -21,6 +23,7 @@ from cbc_forecast.model.data import Inputs, load_counts
 from cbc_forecast.model.fit import Model
 
 CIRCLE_ID = 902
+JORDAN = "log10_discharge_cfs:USGS-05330000"
 NO_CENTER_CIRCLE_ID = 903
 COUNT_DATE = date(2026, 12, 19)
 # Noon Central on Dec 14: observed hours run to here, and the fixture forecast starts here.
@@ -167,6 +170,19 @@ def _river_discharge(conn: psycopg.Connection) -> None:
     )
 
 
+def _discharge_tracking_snowy_owl(conn: psycopg.Connection) -> None:
+    """The day before each count, 8000 ft³/s in the even years Snowy Owl is found and 1000 in
+    odd years, so discharge predicts it better than either model version."""
+    _river_discharge(conn)
+    conn.execute(
+        "INSERT INTO public.river_daily"
+        " (site_id, observed_on, measure, value, is_approved, qualifiers)"
+        " SELECT 'USGS-05330000', make_date(y, 12, 14), 'discharge_cfs',"
+        "   CASE WHEN y % 2 = 0 THEN 8000 ELSE 1000 END, true, '{}'"
+        " FROM generate_series(2010, 2023) AS y"
+    )
+
+
 def _sources(
     refreshed: list[date], environ: dict[str, str], rivers_refreshed: list[date] | None = None
 ) -> Sources:
@@ -175,6 +191,8 @@ def _sources(
         ebird=keyed_downloader(environ),
         refresh_airport_weather=refreshed.append,
         refresh_rivers=(rivers_refreshed if rivers_refreshed is not None else []).append,
+        refresh_north_snow=lambda day: None,
+        refresh_lake_ice=lambda: None,
     )
 
 
@@ -183,7 +201,12 @@ def _snowy_owl_chance(
 ) -> float:
     """Snowy Owl's chance from one model version, refitted here."""
     model = Model(load_counts(conn, CIRCLE_ID, EXAMPLE_CIRCLE), use_weather=use_weather)
-    inputs = Inputs(
+    return model.predict(_inputs(weather)).chances["Snowy Owl"]
+
+
+def _inputs(weather: CountDayWeather) -> Inputs:
+    """The count's inputs with the recent mean of 44 participants."""
+    return Inputs(
         weather.low_f,
         weather.high_f,
         weather.mean_wind_mph,
@@ -193,7 +216,6 @@ def _snowy_owl_chance(
         participants=44,
         count_year=2026,
     )
-    return model.predict(inputs).chances["Snowy Owl"]
 
 
 def test_forecast_combines_observed_and_forecast_weather_with_the_model(
@@ -249,6 +271,61 @@ def test_forecast_combines_observed_and_forecast_weather_with_the_model(
     worth_noting = forecast.worth_noting
     assert (worth_noting.record.year, worth_noting.record.species) == (2012, 3)
     assert (worth_noting.last_count.year, worth_noting.last_count.species) == (2023, 1)
+
+
+def test_a_kept_candidate_feeds_its_species_with_its_latest_value(
+    conn: psycopg.Connection, requests: list[urllib.request.Request]
+) -> None:
+    _discharge_tracking_snowy_owl(conn)
+    refreshed: list[object] = []
+    sources = replace(
+        _sources([], {}),
+        refresh_north_snow=refreshed.append,
+        refresh_lake_ice=lambda: refreshed.append("lake ice"),
+    )
+
+    forecast = run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, sources)
+
+    assert refreshed == [COUNT_DATE, "lake ice"]
+    owl = next(s for s in forecast.species if s.species == "Snowy Owl")
+    assert owl.added_input == JORDAN
+    assert [(a.candidate.name, a.species) for a in forecast.added_inputs] == [(JORDAN, 1)]
+    assert forecast.added_inputs[0].value == pytest.approx(math.log10(3000))
+    counts = load_counts(conn, CIRCLE_ID, EXAMPLE_CIRCLE)
+    model = Model(
+        counts,
+        use_weather=owl.source is ChanceSource.WEATHER,
+        candidate=JORDAN,
+        species={"Snowy Owl"},
+    )
+    expected = model.predict(_inputs(forecast.weather), {JORDAN: math.log10(3000)})
+    assert owl.chance == pytest.approx(expected.chances["Snowy Owl"])
+    use_weather = owl.source is ChanceSource.WEATHER
+    assert owl.version_chance == pytest.approx(
+        _snowy_owl_chance(conn, forecast.weather, use_weather=use_weather)
+    )
+    assert owl.version_chance != pytest.approx(owl.chance)
+
+
+def test_a_kept_candidate_with_no_reading_leaves_its_species_on_their_version(
+    conn: psycopg.Connection, requests: list[urllib.request.Request]
+) -> None:
+    _discharge_tracking_snowy_owl(conn)
+    conn.execute("DELETE FROM public.river_daily WHERE observed_on > '2026-01-01'")
+
+    forecast = run_forecast(
+        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources([], {})
+    )
+
+    owl = next(s for s in forecast.species if s.species == "Snowy Owl")
+    assert owl.added_input is None
+    assert [(a.candidate.name, a.value, a.species) for a in forecast.added_inputs] == [
+        (JORDAN, None, 1)
+    ]
+    use_weather = owl.source is ChanceSource.WEATHER
+    assert owl.chance == pytest.approx(
+        _snowy_owl_chance(conn, forecast.weather, use_weather=use_weather)
+    )
 
 
 def test_the_record_counts_a_count_with_no_date_or_participants(

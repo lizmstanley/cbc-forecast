@@ -1,5 +1,5 @@
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -15,6 +15,7 @@ from cbc_forecast.forecast.outlook import CREDIT as OUTLOOK_CREDIT
 from cbc_forecast.forecast.outlook import SOURCE as OUTLOOK_SOURCE
 from cbc_forecast.forecast.outlook import IrruptionOutlook
 from cbc_forecast.forecast.species import Band, SpeciesForecast
+from cbc_forecast.model.candidates import LAKES_FROZEN, Candidate, display
 
 BIRD_DATA_CREDITS = {
     ResultsSource.MOU: "Bird data: the MOU's published CBC results (https://moumn.org/CBC/)",
@@ -30,6 +31,10 @@ WEATHER_CREDITS = (
     " (https://mesonet.agron.iastate.edu)",
 )
 USGS_CREDIT = "River data: U.S. Geological Survey (https://waterdata.usgs.gov)"
+DNR_CREDIT = (
+    "Lake ice data: Minnesota Department of Natural Resources, State Climatology Office"
+    " (https://www.dnr.state.mn.us/ice_in/index.html)"
+)
 SOURCE_LABELS = {
     ChanceSource.WEATHER: "weather",
     ChanceSource.WITHOUT_WEATHER: "without weather",
@@ -42,6 +47,20 @@ BAND_HEADINGS = {
     Band.POSSIBLE: "Possible (30% to 70%)",
     Band.LONG_SHOT: "Long shots (5% to 30%)",
 }
+
+
+@dataclass(frozen=True)
+class AddedInput:
+    """A candidate measure validation added to some species' versions.
+
+    @param value: its latest value before the count; None when there was none, so those
+        species take their version's chance without it.
+    @param species: how many species it was added to.
+    """
+
+    candidate: Candidate
+    value: float | None
+    species: int
 
 
 @dataclass(frozen=True)
@@ -63,6 +82,7 @@ class Forecast:
     participants_set: bool
     count_year: int
     species: Sequence[SpeciesForecast]
+    added_inputs: Sequence[AddedInput]
     expected_total: float
     total_check: TotalCheck
     history_average: float
@@ -83,9 +103,16 @@ class Forecast:
     def attribution(self) -> tuple[str, ...]:
         credits = (BIRD_DATA_CREDITS[self.results_source], *WEATHER_CREDITS)
         river = (USGS_CREDIT,) if self.discussion.rivers else ()
+        lakes = (
+            (DNR_CREDIT,)
+            if any(
+                a.candidate.name == LAKES_FROZEN and a.value is not None for a in self.added_inputs
+            )
+            else ()
+        )
         ebird = () if self.sightings is None else (EBIRD_CREDIT,)
         outlook = () if self.outlook is None else (OUTLOOK_CREDIT,)
-        return (*credits, *river, *ebird, *outlook)
+        return (*credits, *river, *lakes, *ebird, *outlook)
 
 
 def write_forecast(out: Path, forecast: Forecast) -> tuple[Path, Path]:
@@ -110,6 +137,15 @@ def to_json(forecast: Forecast) -> dict[str, object]:
         "date": forecast.count_date.isoformat(),
         "generated_at": forecast.generated_at.isoformat(timespec="seconds"),
         "inputs": _inputs_json(forecast),
+        "added_inputs": [
+            {
+                "name": a.candidate.name,
+                "label": a.candidate.label,
+                "value": None if a.value is None else round(a.value, 4),
+                "species": a.species,
+            }
+            for a in forecast.added_inputs
+        ],
         "species": [_species_json(s, sightings) for s in forecast.species],
         "total": _total_json(forecast),
         "weather_discussion": _discussion_json(forecast.discussion),
@@ -147,7 +183,8 @@ def to_markdown(forecast: Forecast) -> str:
         "",
         "Chances under 5% are in the JSON file. Model: *weather* where held-out years showed"
         " weather improves the species' chance, *without weather* for other modeled species,"
-        " *found rate* for species found nearly every year or rarely.",
+        " *found rate* for species found nearly every year or rarely. A measure after *+* was"
+        " added to that version where held-out years showed it improves the chance further.",
         "",
         "---",
         "",
@@ -190,6 +227,7 @@ def _species_json(species: SpeciesForecast, sightings: RecentSightings | None) -
         "chance": round(species.chance, 3),
         "band": species.band,
         "model": species.source,
+        "added_input": species.added_input,
     }
     if sightings is not None:
         entry["seen_recently"] = species.species in sightings.species
@@ -245,7 +283,7 @@ def _worth_noting_json(worth_noting: WorthNoting) -> dict[str, object]:
         "weather_moved": [
             {
                 "species": s.species,
-                "chance": round(s.chance, 3),
+                "chance": round(s.version_chance, 3),
                 "chance_without_weather": round(s.chance_without_weather, 3),
             }
             for s in worth_noting.weather_moved
@@ -335,6 +373,16 @@ def _input_rows(forecast: Forecast) -> list[tuple[str, str, str]]:
             f" ({weather.forecast_freezing_days} of {DAYS_BEFORE} days forecast)",
         ),
         ("Participants", str(forecast.participants), _participants_source(forecast)),
+        *(
+            (
+                a.candidate.label[:1].upper() + a.candidate.label[1:],
+                "not available" if a.value is None else display(a.candidate.name, a.value),
+                f"latest before the count; added for {a.species} species"
+                if a.value is not None
+                else f"no reading, so its {a.species} species go without it",
+            )
+            for a in forecast.added_inputs
+        ),
     ]
 
 
@@ -344,12 +392,20 @@ def _species_table(forecast: Forecast, band: Band) -> list[str]:
         return ["None."]
     flagged = forecast.sightings
     header = ["Species", "Chance", "Model"] + ([] if flagged is None else ["Seen last 7 days"])
+    labels = {a.candidate.name: a.candidate.label for a in forecast.added_inputs}
     rows = [
-        [s.species, f"{s.chance:.0%}", SOURCE_LABELS[s.source]]
+        [s.species, f"{s.chance:.0%}", _model_label(s, labels)]
         + ([] if flagged is None else ["yes" if s.species in flagged.species else ""])
         for s in sorted(members, key=lambda s: (-s.chance, s.species))
     ]
     return [_row(header), _row(["---"] * len(header)), *map(_row, rows)]
+
+
+def _model_label(species: SpeciesForecast, labels: Mapping[str, str]) -> str:
+    source = SOURCE_LABELS[species.source]
+    if species.added_input is None:
+        return source
+    return f"{source} + {labels[species.added_input]}"
 
 
 def _row(cells: Sequence[str]) -> str:

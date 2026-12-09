@@ -20,17 +20,17 @@ hourly_stations = ["MSP", "FCM"]
 daily_station = "MNTMSP"
 daily_network = "MNCLIMATE"
 
-# Snow depth up north, for comparison only. Duluth Area and International Falls Area threaded
-# records, and the Grand Rapids Forest Lab co-op station: each has snow depth on nearly every
-# count-season day since 1965. Brainerd's records miss it in most seasons since 1998.
+# Snow depth up north, a candidate model input. Duluth Area and International Falls Area
+# threaded records, and the Grand Rapids Forest Lab co-op station: each has snow depth on nearly
+# every count-season day since 1965. Brainerd's records miss it in most seasons since 1998.
 # Leave this table out for a circle with no stations up north; load-north-snow then skips it.
 [north_snow]
 daily_stations = ["MNTDLH", "MN3303", "MNTINL"]
 daily_network = "MNCLIMATE"
 
-# Lake ice-in and ice-out dates, for comparison only: every lake in the Minnesota DNR's ice-in
-# list within 20 km of the center with at least 25 ice-in reports. Leave this table out for a
-# circle with no lake ice source; load-lake-ice then skips it.
+# Lake ice-in and ice-out dates, a candidate model input: every lake in the Minnesota DNR's
+# ice-in list within 20 km of the center with at least 25 ice-in reports. Leave this table out
+# for a circle with no lake ice source; load-lake-ice then skips it.
 [lake_ice]
 source = "mn_dnr"
 lakes = [
@@ -45,10 +45,10 @@ lakes = [
     { dnr_lake_id = "27065500", name = "Loring" },
 ]
 
-# River flow and temperature, for comparison only: the nearest USGS gauge with a daily record
-# still running on each river through the circle. Jordan is upstream of the circle; St. Paul is
-# downstream of the confluence, so it carries both rivers. Leave this table out for a circle
-# with no gauges; load-rivers then skips it.
+# River flow and temperature, with discharge a candidate model input: the nearest USGS gauge
+# with a daily record still running on each river through the circle. Jordan is upstream of
+# the circle; St. Paul is downstream of the confluence, so it carries both rivers. Leave this
+# table out for a circle with no gauges; load-rivers then skips it.
 [rivers]
 gauges = [
     { site_id = "USGS-05330000", river = "Minnesota River", name = "Minnesota River near Jordan, MN" },

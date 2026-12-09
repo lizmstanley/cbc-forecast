@@ -19,6 +19,7 @@ from cbc_forecast.forecast.ebird import fetch_recent
 from cbc_forecast.forecast.nws import fetch_hourly_forecast, local_day
 from cbc_forecast.forecast.outlook import load_outlook
 from cbc_forecast.forecast.report import Forecast
+from cbc_forecast.model.candidates import circle_candidates, load_forecast_values
 from cbc_forecast.model.data import load_counts, load_found_species
 from cbc_forecast.model.report import load_species_groups
 from cbc_forecast.rivers.load import latest_discharge
@@ -32,14 +33,20 @@ class Sources:
 
     @param ebird: None when the forecaster has set no eBird key.
     @param refresh_airport_weather: stores observed airport weather for the count's window.
-    @param refresh_rivers: stores river readings for the count's window; it should not raise
-        when the readings can't be fetched, since they aren't a model input.
+    @param refresh_rivers: stores river readings for the count's window.
+    @param refresh_north_snow: stores snow depth up north for the count's window.
+    @param refresh_lake_ice: stores the lakes' ice-in and ice-out dates.
+
+    The three refreshes should not raise when their readings can't be fetched: a species whose
+    added measure has no reading takes its chance without it.
     """
 
     nws: Callable[[str], bytes]
     ebird: Callable[[str], bytes] | None
     refresh_airport_weather: Callable[[date], None]
     refresh_rivers: Callable[[date], None]
+    refresh_north_snow: Callable[[date], None]
+    refresh_lake_ice: Callable[[], None]
 
 
 def run_forecast(
@@ -71,7 +78,10 @@ def run_forecast(
     check_reaches(hourly, count_date, today, zone)
     sources.refresh_airport_weather(count_date)
     sources.refresh_rivers(count_date)
-    observed = load_observed(conn, settings.airport, Window(count_date, zone), today)
+    sources.refresh_north_snow(count_date)
+    sources.refresh_lake_ice()
+    window = Window(count_date, zone)
+    observed = load_observed(conn, settings.airport, window, today)
     weather = count_day_weather(hourly, observed, count_date, zone)
     turnout = (
         Participants(participants, is_set_by_user=True)
@@ -84,9 +94,12 @@ def run_forecast(
         else inside_circle(conn, circle_id, fetch_recent(sources.ebird, circle.lat, circle.lon))
     )
     counts = load_counts(conn, circle_id, settings)
-    logger.info("fitting and validating both model versions; this takes a few minutes")
+    logger.info(
+        "fitting and validating both model versions and each candidate measure;"
+        " this takes several minutes"
+    )
     return build_forecast(
-        fit_models(counts),
+        fit_models(counts, circle_candidates(settings)),
         counts,
         load_found_species(conn, circle_id),
         load_species_groups(),
@@ -98,5 +111,6 @@ def run_forecast(
         turnout,
         sightings,
         load_outlook(year),
-        latest_discharge(conn, circle_id, settings.rivers or (), Window(count_date, zone)),
+        latest_discharge(conn, circle_id, settings.rivers or (), window),
+        load_forecast_values(conn, settings, window.first_day, count_date),
     )
