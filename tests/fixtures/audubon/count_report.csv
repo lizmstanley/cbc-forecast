@@ -1,0 +1,12 @@
+Made-up count report shaped like Audubon's documented fields
+Example Lake (ZZEX)
+
+COUNT NAME,COUNT CODE,LATITUDE,LONGITUDE,YEAR,COUNT DATE,NUM. PARTICIPANTS,NUM. HOURS,SPECIES,NUMBER,NUM/PARTY HRS,FLAGS,COMPILER(S)
+Example Lake,ZZEX,45.0001,-93.0001,2023 [124],12/16/2023,31,62.5,Canada Goose [Branta canadensis],"1,204",19.26,,Pat Example
+Example Lake,ZZEX,45.0001,-93.0001,2023 [124],12/16/2023,31,62.5,Herring Gull [Larus argentatus],0,0,,Pat Example
+Example Lake,ZZEX,45.0001,-93.0001,2023 [124],12/16/2023,31,62.5,Smew [Mergellus albellus],,,,Pat Example
+Example Lake,ZZEX,45.0001,-93.0001,2024 [125],12/14/2024,0,,Canada Goose [Branta canadensis],880,,,Pat Example
+Example Lake,ZZEX,45.0001,-93.0001,2024 [125],12/14/2024,0,,Common Redpoll [Acanthis flammea],12,,RN,Pat Example
+Example Lake,ZZEX,45.0001,-93.0001,2024 [125],12/14/2024,0,,gull sp.,3,,,Pat Example
+Example Lake Area,ZZEX,45.0001,-93.0001,2025 [126],1/2/2026,28,70,Canada Goose [Branta canadensis],415,5.93,,Pat Example
+Example Lake Area,ZZEX,45.0001,-93.0001,2025 [126],1/2/2026,28,70,Made-up Warbler [Fictus avis],1,0.01,UR,Pat Example

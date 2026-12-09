@@ -70,12 +70,12 @@ def test_results_keep_each_count_and_map_species_names(fixture_fetcher: FixtureF
         (126, 2025),
     ]
     first = results.counts[0]
-    assert [(s.reported.common_name, s.species) for s in first.species] == [
+    assert [(s.reported_name, s.species) for s in first.species] == [
         ("Canada Goose", "Canada Goose"),
         ("Redpoll (Hoary)", "Redpoll"),
     ]
     assert results.unmapped_names == {"Example Warbler"}
-    warbler = next(s for s in results.counts[2].species if s.reported.mou_bird_id == 9999)
+    warbler = next(s for s in results.counts[2].species if s.mou_bird_id == 9999)
     assert warbler.species == "Example Warbler"
 
 
