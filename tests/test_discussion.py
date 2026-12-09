@@ -64,6 +64,27 @@ def test_a_zero_value_counts_the_past_counts_that_also_had_none() -> None:
     assert ranked.text == "No snow on the ground, as in 2 of 4 past counts."
 
 
+@pytest.mark.parametrize(
+    ("snow", "text"),
+    [
+        pytest.param(
+            0.0001, "No snow on the ground (a trace), as in 3 of 5 past counts.", id="trace"
+        ),
+        pytest.param(0.5, "No snow on the ground (0.5 in), as in 3 of 5 past counts.", id="half"),
+        pytest.param(0.6, "Snow depth 0.6 in: more snow than 3 of 5 past counts.", id="over-half"),
+    ],
+)
+def test_snow_up_to_half_an_inch_reads_as_none_against_past_counts_with_as_little(
+    snow: float, text: str
+) -> None:
+    past = [_inputs(2000 + i, snow=s) for i, s in enumerate((0, 0.0001, 0.5, 0.7, 3))]
+
+    ranked = rank(CONDITION["snow_depth_in"], _inputs(snow=snow), past)
+
+    assert ranked.counts_with_none == 3
+    assert ranked.text == text
+
+
 def test_a_zero_value_no_past_count_had_says_so() -> None:
     past = [_inputs(2000 + i, freezing=f) for i, f in enumerate((40, 90))]
 
@@ -181,11 +202,13 @@ def test_the_freeze_finding_compares_waterfowl_and_gulls_found_in_this_years_thi
     assert (finding.similar_counts, finding.similar_low, finding.similar_high) == (2, 10, 20)
     assert (finding.found_similar, finding.other_counts, finding.found_other) == (2, 4, 0.5)
     assert (finding.species_fitted, finding.species_using_weather) == (2, 1)
+    assert finding.groups_using_weather == ("gulls",)
     assert finding.text == (
         "In the 2 mildest past counts (freezing degree-days 10 to 20), counters found 2.0 of"
-        " the 2 waterfowl and gull species the model fits on average, against 0.5 in the other"
-        " 4. Counts also changed over the decades, so this is not the weather's effect alone."
-        " Weather beat chance on held-out years for gulls, so 1 of the 2 uses"
+        " 2 waterfowl and gull species on average, against 0.5 in the other 4. The 2 leave out"
+        " species found nearly every year or rarely. Counts also changed over the decades, so"
+        " this is not the weather's effect alone. In past counts, weather predicted which gulls"
+        " were found better than the same weather shuffled at random did, so 1 of the 2 uses"
         " this year's weather here."
     )
 
@@ -211,7 +234,7 @@ def test_the_freeze_finding_names_this_years_third(freezing: float, opening: str
     finding = freeze_finding(freezing, past, species, GROUPS)
 
     assert finding is not None
-    assert finding.text.startswith(f"{opening}, counters found 0.0 of the 1 ")
+    assert finding.text.startswith(f"{opening}, counters found 0.0 of 1 ")
 
 
 def _numbers_count(year: int, freezing: float, numbers: dict[str, int]) -> CountYear:
@@ -246,8 +269,9 @@ def test_the_numbers_finding_compares_a_groups_median_total_in_this_years_third(
     assert finding.text == (
         "In the 2 mildest past counts (freezing degree-days 10 to 20), counters tallied a median"
         " of 560 waterfowl, against 3,000 in the other 4. Counts also changed over the decades,"
-        " so this is not the weather's effect alone. On held-out years, freezing degree-days and"
-        " share of lakes frozen beat chance for total waterfowl."
+        " so this is not the weather's effect alone. In past counts, freezing degree-days and"
+        " share of lakes frozen each predicted total waterfowl better than their values"
+        " shuffled at random did."
     )
 
 
@@ -257,7 +281,10 @@ def test_the_numbers_finding_says_when_no_measure_beat_chance_for_the_total() ->
     finding = numbers_finding("gulls", 3, past, GROUPS, (), {})
 
     assert finding is not None
-    assert finding.text.endswith("On held-out years, no measure beat chance for total gulls.")
+    assert finding.text.endswith(
+        "In past counts, nothing tested predicted total gulls better than the same values"
+        " shuffled at random did."
+    )
 
 
 def test_the_numbers_finding_needs_past_counts_outside_this_years_third() -> None:
@@ -365,8 +392,7 @@ def test_weather_moved_keeps_the_five_largest_weather_model_changes_of_5_points_
 
     assert [s.species for s in noted.weather_moved] == ["A", "B", "G", "F", "E"]
     assert noted.items[0].startswith(
-        "Chances that differ most between the weather model and the version without it:"
-        " A 50% (10% without weather), B 50%"
+        "Chances that change most when weather is left out: A 50% (10% without weather), B 50%"
     )
 
 

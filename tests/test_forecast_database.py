@@ -246,7 +246,7 @@ def test_forecast_combines_observed_and_forecast_weather_with_the_model(
     assert weather.freezing_degree_days == pytest.approx(9 * 12 + (32 - 21.5) + 4 * 9)
     assert weather.forecast_freezing_days == 5
     # 2019 to 2023: 40 plus 3, 4, 5, 6, 0.
-    assert (forecast.participants, forecast.participants_set) == (44, False)
+    assert (forecast.turnout.counters, forecast.turnout.counters_set) == (44, False)
     assert forecast.count_year == 2026
     chances = {s.species: s for s in forecast.species}
     assert chances["Mallard"].source is ChanceSource.FOUND_RATE
@@ -277,6 +277,38 @@ def test_forecast_combines_observed_and_forecast_weather_with_the_model(
     worth_noting = forecast.worth_noting
     assert (worth_noting.record.year, worth_noting.record.species) == (2012, 3)
     assert (worth_noting.last_count.year, worth_noting.last_count.species) == (2023, 1)
+
+
+def test_turnout_predicts_the_chosen_chances_again_with_only_the_counters_changed(
+    conn: psycopg.Connection, requests: list[urllib.request.Request]
+) -> None:
+    forecast = run_forecast(
+        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources([], {})
+    )
+
+    # Snowy Owl is the only modeled species: Mallard keeps its found rate and Smew is rare.
+    owl = next(s for s in forecast.species if s.species == "Snowy Owl")
+    counts = load_counts(conn, CIRCLE_ID, EXAMPLE_CIRCLE)
+    model = Model(counts, use_weather=owl.source is ChanceSource.WEATHER)
+    inputs = _inputs(forecast.weather)
+    counters = [c.inputs.participants for c in counts if c.inputs is not None]
+    average = sum(counters) / len(counters)
+
+    def owl_chance(participants: int) -> float:
+        return model.predict(replace(inputs, participants=participants)).chances["Snowy Owl"]
+
+    turnout = forecast.turnout
+    assert turnout.extra_species == pytest.approx(owl_chance(54) - owl.chance)
+    assert turnout.extra_species != pytest.approx(0)
+    assert turnout.against_average_species == pytest.approx(owl.chance - owl_chance(round(average)))
+    # One Mallard on every count, so more counters add no birds.
+    assert turnout.extra_birds == pytest.approx(0)
+    assert (turnout.past_counts, turnout.past_low, turnout.past_high) == (
+        len(counters),
+        min(counters),
+        max(counters),
+    )
+    assert turnout.past_average == pytest.approx(average)
 
 
 def test_a_kept_candidate_feeds_its_species_with_its_latest_value(
@@ -363,7 +395,7 @@ def test_participants_set_by_the_forecaster_replace_the_recent_mean(
 ) -> None:
     forecast = run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, 75, _sources([], {}))
 
-    assert (forecast.participants, forecast.participants_set) == (75, True)
+    assert (forecast.turnout.counters, forecast.turnout.counters_set) == (75, True)
 
 
 def test_ebird_flags_sightings_inside_the_circle_and_the_key_stays_out_of_output_and_logs(
