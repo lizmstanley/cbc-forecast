@@ -4,7 +4,7 @@ How much does count-day weather shape Christmas Bird Count (CBC) results, and wh
 
 A CBC is a one-day bird census inside a fixed circle 15 miles across. Each year's totals swing for many reasons. Weather on count day is one the counters cannot control: snow cover, wind, cold, and open water change both where birds are and how well people find them. This project measures that effect, with habitat held constant, and turns it into the CBC Forecast: before a count, it uses the weather forecast for count day to predict which species the count will likely find and the expected species total.
 
-Status: CBC results and the weather counters recorded on count day load into PostGIS. Airport weather, land cover, and the analysis come next.
+Status: CBC results, the weather counters recorded on count day, and airport weather load into PostGIS. Land cover and the analysis come next.
 
 ## Approach
 
@@ -19,7 +19,7 @@ Status: CBC results and the weather counters recorded on count day load into Pos
 
 - **CBC results:** the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)) for the Bloomington count circle.
 - **Forecast:** the [National Weather Service](https://www.weather.gov/documentation/services-web-api) forecast for count day.
-- **Weather:** ASOS station observations from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/request/download.phtml) archive.
+- **Weather:** hourly airport observations (ASOS) and the daily climate record for Minneapolis-St. Paul from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM) at Iowa State University.
 - **Land cover:** [National Land Cover Database](https://www.mrlc.gov/data) (NLCD) from the Multi-Resolution Land Characteristics Consortium.
 
 ## Setup
@@ -77,6 +77,29 @@ Cleaning rules:
 - **Missing values** load as null. A zero in a real row is a real zero, such as 0 °F or no snow.
 
 Table: `cbc_count_weather`, one row per count, keyed like `cbc_count` by `(circle_id, count_number)`.
+
+## Load airport weather
+
+```sh
+uv run cbc-forecast load-airport-weather
+uv run cbc-forecast load-airport-weather --date 2026-12-19
+```
+
+The first form loads weather for every count date in `cbc_count`, so run `load-cbc` first. The second loads one date, such as an upcoming count. Each date's window is that day and the 14 days before it, as local (Central) days.
+
+- **Hourly observations** come from IEM's [ASOS download service](https://mesonet.agron.iastate.edu/request/download.phtml): routine hourly reports of temperature and wind speed from Minneapolis-St. Paul (`MSP`, from 1931) and Flying Cloud (`FCM`, from 1983 with gaps). One request per station per window.
+- **Snow depth and precipitation** come from IEM's [daily climate data](https://mesonet.agron.iastate.edu/request/coop/fe.phtml) for the Minneapolis-St Paul Area threaded record (`MNTMSP`), which joins the downtown and airport records. Its daily snow depth starts in 1899, and since 1966 it misses only part of March and April 1997, so it covers every count season. The airport's own climate station (`MN5435`) starts snow depth in 1938, and IEM's ASOS daily summaries have no snow depth for MSP in the 1960s. A missing value loads as null. A trace loads as 0.0001, as IEM reports it. Hourly reports carry no snow depth, and before the 1990s only some hours carry precipitation, so both come from the daily record.
+- **Polite fetching.** IEM answers requests a bare second apart with HTTP 429, so the loader waits two seconds between requests. Downloads are kept in `.cache/iem/` (gitignored). A window that ended less than three days ago is downloaded fresh each run instead, because IEM is still filling it in. A rerun replaces each window's rows, so it stores the same rows. A download that does not parse stops the load and names its URL; delete its file in `.cache/iem/` and rerun.
+
+Tables: `weather_hourly` (one row per station and report, in UTC) and `weather_daily` (one row per day of the daily record). The view `cbc_count_airport_weather` gives one row per count and hourly station, and the function `airport_weather_on(date)` gives the same measures for any loaded date:
+
+- `low_f`, `high_f`, `mean_wind_mph`: from the count day's hourly reports.
+- `freezing_degree_days`: the sum over the 14 days before the count of max(0, 32 °F minus the day's mean temperature), where a day's mean is the mean of its hourly readings.
+- `snow_depth_in`, `precip_in`: the count day's values from the daily record, the same for both stations.
+
+A day with fewer than 20 hourly readings gets no low, high, mean, or wind, and freezing degree-days stay null unless all 14 days before have a mean. Before a count, `freezing_degree_days` is ready once the day before is observed; the count-day values fill in on a rerun after the count.
+
+Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
 
 ## License
 
