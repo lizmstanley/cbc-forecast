@@ -150,14 +150,14 @@ def test_real_changes_match_leave_one_year_out_with_the_model(
     weather = {t.group: t for t in tests if t.measure == WEATHER}
     for s in species:
         expected = validation[s].brier_model - validation[s].brier_without_weather
-        assert weather[GROUPS[s]].brier_change == pytest.approx(expected, abs=1e-8)
+        assert weather[GROUPS[s]].change == pytest.approx(expected, abs=1e-8)
     uses_weather = {s for s in species if weather[GROUPS[s]].passes}
     with_water = add_candidate(held_out, counts, WATER, uses_weather, set(species) - uses_weather)
     water = {t.group: t for t in tests if t.measure == WATER}
     for s in species:
         version = "weather" if s in uses_weather else "without"
         expected = _change(with_water, s, version, WATER)
-        assert water[GROUPS[s]].brier_change == pytest.approx(expected, abs=1e-8)
+        assert water[GROUPS[s]].change == pytest.approx(expected, abs=1e-8)
 
 
 def test_measures_pass_only_for_the_groups_they_predict() -> None:
@@ -174,7 +174,7 @@ def test_measures_pass_only_for_the_groups_they_predict() -> None:
     passing = [t for t in tests if t.passes]
     assert [t.p_value for t in passing] == [1 / (1 + SHUFFLES)] * 2
     assert [t.adjusted_p_value for t in passing] == pytest.approx([9 / 2 / (1 + SHUFFLES)] * 2)
-    assert goldeneye.brier_change < goldeneye.shuffled_median
+    assert goldeneye.change < goldeneye.shuffled_median
 
 
 def test_the_shuffles_repeat_run_to_run() -> None:

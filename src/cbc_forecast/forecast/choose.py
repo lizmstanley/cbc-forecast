@@ -90,15 +90,15 @@ def select(
     tests: Sequence[MeasureTest], groups: Mapping[str, str], modeled: Collection[str]
 ) -> Selection:
     """Gives the weather version to each species whose group passed the weather test, and adds
-    to each the candidate with the lowest Brier change among those its group passed, ties
-    going to the first name.
+    to each the candidate with the lowest change in squared error among those its group passed,
+    ties going to the first name.
 
-    @param tests: `measure_tests` for the modeled species.
+    @param tests: the tests for the modeled species, on chances or on numbers.
     """
     passed = [t for t in tests if t.passes]
     weather = {t.group for t in passed if t.measure == WEATHER}
     best: dict[str, str] = {}
-    for t in sorted(passed, key=lambda t: (t.brier_change, t.measure)):
+    for t in sorted(passed, key=lambda t: (t.change, t.measure)):
         if t.measure != WEATHER:
             best.setdefault(t.group, t.measure)
     helped = {s for s in modeled if groups[s] in weather}

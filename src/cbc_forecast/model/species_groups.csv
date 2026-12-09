@@ -1,15 +1,21 @@
 species,group
 American Black Duck,waterfowl
 American Coot,waterfowl
+American Crow,other
+American Goldfinch,finches and irruptives
 American Goshawk,raptors
 American Herring Gull,gulls
 American Kestrel,raptors
 American Robin,other
+American Tree Sparrow,ground feeders
 American White Pelican,waterfowl
 American Wigeon,waterfowl
 Bald Eagle,raptors
 Barred Owl,owls
 Belted Kingfisher,other
+Black-capped Chickadee,other
+Blue Jay,other
+Brown Creeper,other
 Brown Thrasher,other
 Brown-headed Cowbird,ground feeders
 Bufflehead,waterfowl
@@ -20,11 +26,15 @@ Cedar Waxwing,finches and irruptives
 Chipping Sparrow,ground feeders
 Common Goldeneye,waterfowl
 Common Grackle,ground feeders
+Common Merganser,waterfowl
 Cooper's Hawk,raptors
+Dark-eyed Junco,ground feeders
 Double-crested Cormorant,waterfowl
+Downy Woodpecker,woodpeckers
 Eastern Bluebird,other
 Eastern Marsh-Wren,other
 Eastern Screech-Owl,owls
+European Starling,ground feeders
 Evening Grosbeak,finches and irruptives
 Fox Sparrow,ground feeders
 Gadwall,waterfowl
@@ -33,15 +43,19 @@ Golden-crowned Kinglet,other
 Great Blue Heron,other
 Great Horned Owl,owls
 Green-winged Teal,waterfowl
+Hairy Woodpecker,woodpeckers
 Hermit Thrush,other
 Hooded Merganser,waterfowl
 Horned Lark,ground feeders
 House Finch,finches and irruptives
+House Sparrow,ground feeders
 Iceland Gull,gulls
 Lesser Scaup,waterfowl
 Long-eared Owl,owls
+Mallard,waterfowl
 Merlin,raptors
 Mourning Dove,ground feeders
+Northern Cardinal,ground feeders
 Northern Flicker,woodpeckers
 Northern Harrier,raptors
 Northern Pintail,waterfowl
@@ -49,13 +63,16 @@ Northern Shoveler,waterfowl
 Northern Shrike,other
 Peregrine Falcon,raptors
 Pied-billed Grebe,waterfowl
+Pileated Woodpecker,woodpeckers
 Pine Grosbeak,finches and irruptives
 Pine Siskin,finches and irruptives
 Purple Finch,finches and irruptives
+Red-bellied Woodpecker,woodpeckers
 Red-breasted Merganser,waterfowl
 Red-breasted Nuthatch,finches and irruptives
 Red-headed Woodpecker,woodpeckers
 Red-shouldered Hawk,raptors
+Red-tailed Hawk,raptors
 Red-winged Blackbird,ground feeders
 Redhead,waterfowl
 Redpoll,finches and irruptives
@@ -73,6 +90,7 @@ Song Sparrow,ground feeders
 Swamp Sparrow,ground feeders
 Trumpeter Swan,waterfowl
 Tufted Titmouse,other
+White-breasted Nuthatch,other
 White-crowned Sparrow,ground feeders
 White-throated Sparrow,ground feeders
 White-winged Crossbill,finches and irruptives

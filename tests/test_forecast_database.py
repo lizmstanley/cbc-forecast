@@ -250,6 +250,12 @@ def test_forecast_combines_observed_and_forecast_weather_with_the_model(
     assert forecast.count_year == 2026
     chances = {s.species: s for s in forecast.species}
     assert chances["Mallard"].source is ChanceSource.FOUND_RATE
+    # One Mallard on every count, so its number and range are 1; Snowy Owl's 7 counts are
+    # too few to model its number.
+    mallard = chances["Mallard"].number
+    assert mallard is not None
+    assert (mallard.typical, mallard.low, mallard.high) == pytest.approx((1, 1, 1))
+    assert chances["Snowy Owl"].number is None
     assert chances["Snowy Owl"].source in {ChanceSource.WEATHER, ChanceSource.WITHOUT_WEATHER}
     by_version = {
         version: _snowy_owl_chance(conn, forecast.weather, use_weather=version)

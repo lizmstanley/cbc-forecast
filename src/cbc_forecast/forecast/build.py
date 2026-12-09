@@ -8,6 +8,7 @@ from cbc_forecast.forecast.count_day import CountDayWeather, Observed, count_yea
 from cbc_forecast.forecast.data import Circle
 from cbc_forecast.forecast.discussion import discuss_weather, note
 from cbc_forecast.forecast.ebird import Sighting, match
+from cbc_forecast.forecast.numbers import NumberModels, fit_numbers, forecast_numbers
 from cbc_forecast.forecast.outlook import IrruptionOutlook
 from cbc_forecast.forecast.report import AddedInput, Forecast
 from cbc_forecast.forecast.species import SpeciesForecast
@@ -37,6 +38,7 @@ class Models:
     @param tests: weather's and each tested candidate's test, by species group.
     @param tested: the candidates with enough values to test, in the order given.
     @param untested: the candidates without.
+    @param numbers: the number models, tested and picked the same way.
     """
 
     weather: Model
@@ -50,6 +52,7 @@ class Models:
     tests: tuple[MeasureTest, ...]
     tested: tuple[Candidate, ...]
     untested: tuple[Candidate, ...]
+    numbers: NumberModels
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,7 @@ def fit_models(
         tests,
         tested,
         tuple(c for c in candidates if c not in tested),
+        fit_numbers(counts, [c.name for c in tested], groups),
     )
 
 
@@ -158,6 +162,7 @@ def build_forecast(
         if name in candidate_values
     }
     selection = models.selection
+    numbers = forecast_numbers(models.numbers, inputs, candidate_values)
     species = sorted(
         (
             SpeciesForecast(
@@ -167,6 +172,7 @@ def build_forecast(
                 selection.chance(with_weather, without_weather, s),
                 without_weather.chances[s],
                 selection.added_input(s, with_candidates),
+                numbers.get(s),
             )
             for s in with_weather.chances
         ),
@@ -192,15 +198,24 @@ def build_forecast(
                 c,
                 candidate_values.get(c.name),
                 sum(name == c.name for name in selection.added.values()),
+                sum(name == c.name for name in models.numbers.selection.added.values()),
             )
             for c in models.tested
-            if c.name in models.with_candidates
+            if c.name in models.with_candidates or c.name in models.numbers.with_candidates
         ),
         expected_total=expected_total,
         total_check=models.total_check,
         history_average=fmean(len(c.found) for c in models.weather.history(year)),
         sightings=sightings,
-        discussion=discuss_weather(inputs, past, species, groups, rivers),
+        discussion=discuss_weather(
+            inputs,
+            past,
+            species,
+            groups,
+            rivers,
+            models.numbers.group_totals,
+            {c.name: c.label for c in (*models.tested, *models.untested)},
+        ),
         outlook=outlook,
         worth_noting=note(
             species,

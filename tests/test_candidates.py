@@ -38,7 +38,8 @@ def _counts(seed: int = 11) -> list[CountYear]:
             found.add("Common Goldeneye")
         if rng.random() < 0.5:
             found.add("Gadwall")
-        counts.append(CountYear(1966 + i, frozenset(found), inputs, {OPEN_WATER: water}))
+        numbers = {s: 20 for s in found}
+        counts.append(CountYear(1966 + i, frozenset(found), inputs, {OPEN_WATER: water}, numbers))
     return counts
 
 
@@ -102,7 +103,7 @@ def test_a_candidate_needs_a_value_on_half_the_counts_with_inputs(
 def test_a_measure_that_predicts_a_group_is_added_to_it_and_reported(tmp_path: Path) -> None:
     counts = _counts()
     empty = Candidate("empty", "a measure with no readings")
-    groups = {"Common Goldeneye": "waterfowl", "Gadwall": "dabblers"}
+    groups = {"Common Goldeneye": "waterfowl", "Gadwall": "dabblers", "Mallard": "dabblers"}
 
     models = fit_models(counts, [Candidate(OPEN_WATER, "open water"), empty], groups)
     write_candidate_results(tmp_path, models, counts, groups)

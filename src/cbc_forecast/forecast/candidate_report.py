@@ -1,6 +1,6 @@
 import csv
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from statistics import fmean
 
@@ -26,33 +26,42 @@ def write_candidate_results(
     """Writes `measure_tests.csv` and `candidates.json`: the same files for the same inputs.
     Summaries only: no file holds a count's candidate value."""
     out.mkdir(parents=True, exist_ok=True)
-    with (out / "measure_tests.csv").open("w", encoding="utf-8", newline="") as file:
-        writer = csv.writer(file, lineterminator="\n")
-        writer.writerow(
-            [
-                "measure",
-                "group",
-                "species",
-                "brier_change",
-                "shuffled_median",
-                "share_of_shuffles_beaten",
-                "p_value",
-                "adjusted_p_value",
-                "passes",
-                "used",
-            ]
-        )
-        writer.writerows(
-            [t.measure, t.group, t.species]
-            + [f"{v:.{DIGITS}f}" for v in (t.brier_change, t.shuffled_median)]
-            + [f"{v:.3f}" for v in (t.share_beaten, t.p_value, t.adjusted_p_value)]
-            + [t.passes, is_used(t, models.selection, groups)]
-            for t in models.tests
-        )
+    write_tests(
+        out / "measure_tests.csv",
+        "brier_change",
+        models.tests,
+        lambda t: is_used(t, models.selection, groups),
+    )
     (out / "candidates.json").write_text(
         json.dumps(_summary(models, counts, groups), indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
+
+
+def write_tests(
+    path: Path,
+    change: str,
+    tests: Sequence[MeasureTest],
+    used: Callable[[MeasureTest], bool] | None,
+) -> None:
+    """@param change: the change column's name.
+    @param used: whether the forecast uses a test's measure for its group; None leaves the
+        column out."""
+    with path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file, lineterminator="\n")
+        writer.writerow(
+            ["measure", "group", "species", change, "shuffled_median", "share_of_shuffles_beaten"]
+            + ["p_value", "adjusted_p_value", "passes"]
+            + ([] if used is None else ["used"])
+        )
+        writer.writerows(
+            [t.measure, t.group, t.species]
+            + [f"{v:.{DIGITS}f}" for v in (t.change, t.shuffled_median)]
+            + [f"{v:.3f}" for v in (t.share_beaten, t.p_value, t.adjusted_p_value)]
+            + [t.passes]
+            + ([] if used is None else [used(t)])
+            for t in tests
+        )
 
 
 def is_used(test: MeasureTest, selection: Selection, groups: Mapping[str, str]) -> bool:
