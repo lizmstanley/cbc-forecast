@@ -1,5 +1,5 @@
 import csv
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from urllib.parse import urlencode
@@ -80,13 +80,13 @@ def hourly_url(station: str, window: Window) -> str:
     return f"{IEM_URL}asos.py?{query}"
 
 
-def daily_url(window: Window) -> str:
-    """The daily climate record; both day bounds are inclusive."""
+def daily_url(stations: Sequence[str], window: Window) -> str:
+    """The daily climate record for each station; both day bounds are inclusive."""
     first, last = window.first_day, window.target
     query = urlencode(
         [
             ("network", DAILY_NETWORK),
-            ("stations", DAILY_STATION),
+            *(("stations", station) for station in stations),
             ("year1", first.year),
             ("month1", first.month),
             ("day1", first.day),
@@ -113,7 +113,7 @@ def parse_hourly(
             temperature_f=_reading(row["tmpf"], url),
             wind_speed_kt=_reading(row["sknt"], url),
         )
-        for row in _rows(body, url, HOURLY_COLUMNS, station)
+        for row in _rows(body, url, HOURLY_COLUMNS, (station,))
     )
     outside = [
         o.observed_at
@@ -125,16 +125,18 @@ def parse_hourly(
     return observations
 
 
-def parse_daily(body: bytes, url: str, window: Window) -> tuple[DailyObservation, ...]:
+def parse_daily(
+    body: bytes, url: str, stations: Collection[str], window: Window
+) -> tuple[DailyObservation, ...]:
     """@raises IemFormatError: the header, a station, or a date is not what was asked for."""
     observations = tuple(
         DailyObservation(
-            station=DAILY_STATION,
+            station=row["station"],
             observed_on=_parsed(row["day"], url, _slash_date),
             snow_depth_in=_reading(row["snowd"], url),
             precip_in=_reading(row["precip"], url),
         )
-        for row in _rows(body, url, DAILY_COLUMNS, DAILY_STATION)
+        for row in _rows(body, url, DAILY_COLUMNS, stations)
     )
     outside = [
         o.observed_on
@@ -146,14 +148,18 @@ def parse_daily(body: bytes, url: str, window: Window) -> tuple[DailyObservation
     return observations
 
 
-def _rows(body: bytes, url: str, columns: list[str], station: str) -> Iterator[dict[str, str]]:
+def _rows(
+    body: bytes, url: str, columns: list[str], stations: Collection[str]
+) -> Iterator[dict[str, str]]:
     lines = [line for line in body.decode("utf-8").splitlines() if not line.startswith("#")]
     reader = csv.DictReader(lines)
     if reader.fieldnames != columns:
         raise IemFormatError(url, f"columns {reader.fieldnames}, expected {columns}")
     for row in reader:
-        if row["station"] != station:
-            raise IemFormatError(url, f"row for station {row['station']!r}, asked for {station}")
+        if row["station"] not in stations:
+            raise IemFormatError(
+                url, f"row for station {row['station']!r}, asked for {', '.join(stations)}"
+            )
         yield row
 
 

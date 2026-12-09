@@ -1,7 +1,7 @@
 import argparse
 import logging
 import os
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -45,6 +45,7 @@ from cbc_forecast.model.data import load_counts, load_freeze_by_lake_ice
 from cbc_forecast.model.fit import Model
 from cbc_forecast.model.report import load_species_groups, write_results
 from cbc_forecast.model.validate import leave_one_year_out, score
+from cbc_forecast.north_snow import load as north_snow
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +73,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         _load_weather(args.circle, args.cache_dir)
     elif args.command == "load-airport-weather":
         _load_airport_weather(args.date, args.cache_dir)
+    elif args.command == "load-north-snow":
+        _load_north_snow(args.date, args.cache_dir)
     elif args.command == "load-land-cover":
         _load_land_cover(args.circle, _center(parser, args), args.cache_dir)
     elif args.command == "chart-land-cover":
@@ -112,20 +115,28 @@ def _parser() -> argparse.ArgumentParser:
         parents=[circle_and_cache_options],
         help="load the weather counters recorded on each count day; run load-cbc first",
     )
-    load_airport_weather = commands.add_parser(
-        "load-airport-weather",
-        help="load airport weather for each count date and the 14 days before it",
-    )
-    load_airport_weather.add_argument(
+    iem_options = argparse.ArgumentParser(add_help=False)
+    iem_options.add_argument(
         "--date",
         type=date.fromisoformat,
         help="load this date (YYYY-MM-DD) instead of every count date, such as an upcoming count",
     )
-    load_airport_weather.add_argument(
+    iem_options.add_argument(
         "--cache-dir",
         type=Path,
         default=DEFAULT_WEATHER_CACHE_DIR,
         help=f"where fetched downloads are kept (default {DEFAULT_WEATHER_CACHE_DIR})",
+    )
+    commands.add_parser(
+        "load-airport-weather",
+        parents=[iem_options],
+        help="load airport weather for each count date and the 14 days before it",
+    )
+    commands.add_parser(
+        "load-north-snow",
+        parents=[iem_options],
+        help="load snow depth north of the Twin Cities for each count date and the 14 days"
+        " before it",
     )
     load_land_cover = commands.add_parser(
         "load-land-cover",
@@ -246,7 +257,10 @@ def _load_weather(circle_id: int, cache_dir: Path) -> None:
     )
 
 
-def _load_airport_weather(target: date | None, cache_dir: Path) -> None:
+def _fetch_iem_windows[T](
+    target: date | None, cache_dir: Path, fetch: Callable[[Callable[[str], bytes], Window], T]
+) -> list[T]:
+    """Fetches the target's window, or every count date's when no target is given."""
     # IEM answers 429 to requests a bare second apart.
     download = PoliteDownloader(min_interval_s=IEM_REQUEST_INTERVAL_S)
     cached = CachedFetcher(cache_dir, download)
@@ -256,10 +270,14 @@ def _load_airport_weather(target: date | None, cache_dir: Path) -> None:
         targets = [target] if target is not None else count_dates(conn)
     # An unsettled window is downloaded fresh each run, so a saved copy never hides
     # days observed since.
-    weather = [
-        fetch_window(cached.get_bytes if is_settled(w, now) else download, w)
+    return [
+        fetch(cached.get_bytes if is_settled(w, now) else download, w)
         for w in (Window(t) for t in targets)
     ]
+
+
+def _load_airport_weather(target: date | None, cache_dir: Path) -> None:
+    weather = _fetch_iem_windows(target, cache_dir, fetch_window)
     with psycopg.connect(database_url()) as conn:
         store_windows(conn, weather)
     logger.info(
@@ -267,6 +285,20 @@ def _load_airport_weather(target: date | None, cache_dir: Path) -> None:
         len(weather),
         sum(len(w.hourly) for w in weather),
         sum(len(w.daily) for w in weather),
+    )
+
+
+def _load_north_snow(target: date | None, cache_dir: Path) -> None:
+    snow = _fetch_iem_windows(target, cache_dir, north_snow.fetch_window)
+    with psycopg.connect(database_url()) as conn:
+        north_snow.store_windows(conn, snow)
+    missing = sum(1 for s in snow for d in s.depths if d.snow_depth_in is None)
+    logger.info(
+        "loaded snow depth north of the Twin Cities for %d dates: %d daily records, %d with"
+        " no depth",
+        len(snow),
+        sum(len(s.depths) for s in snow),
+        missing,
     )
 
 

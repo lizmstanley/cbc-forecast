@@ -39,10 +39,10 @@ def test_hourly_url_asks_one_station_for_routine_reports_across_the_window() -> 
     assert query["report_type"] == ["3"]
 
 
-def test_daily_url_asks_for_the_window_days_inclusive() -> None:
-    query = parse_qs(urlsplit(daily_url(WINDOW)).query)
+def test_daily_url_asks_for_each_station_across_the_window_days_inclusive() -> None:
+    query = parse_qs(urlsplit(daily_url(("MNTDLH", "MN3303"), WINDOW)).query)
 
-    assert query["stations"] == ["MNTMSP"]
+    assert query["stations"] == ["MNTDLH", "MN3303"]
     assert [query[k][0] for k in ("year1", "month1", "day1")] == ["2024", "11", "30"]
     assert [query[k][0] for k in ("year2", "month2", "day2")] == ["2024", "12", "14"]
     assert query["vars"] == ["snowd", "precip"]
@@ -59,13 +59,35 @@ def test_hourly_reports_read_as_utc_with_missing_values_null() -> None:
 
 
 def test_daily_records_skip_comments_and_keep_trace_as_reported() -> None:
-    observations = parse_daily(_fixture("daily_mntmsp.csv"), "url", WINDOW)
+    observations = parse_daily(_fixture("daily_mntmsp.csv"), "url", ("MNTMSP",), WINDOW)
 
     assert observations == (
         DailyObservation("MNTMSP", date(2024, 11, 30), None, 0.0),
         DailyObservation("MNTMSP", date(2024, 12, 13), 0.0001, 0.0001),
         DailyObservation("MNTMSP", date(2024, 12, 14), 3.0, 0.25),
     )
+
+
+def test_daily_records_keep_each_rows_station() -> None:
+    body = (
+        b"station,station_name,day,doy,snowd,precip\n"
+        b"MNTDLH,Duluth Area,2024/12/14,349,12.0,0.1\n"
+        b"MNTINL,International Falls Area,2024/12/14,349,M,M\n"
+    )
+
+    observations = parse_daily(body, "url", ("MNTDLH", "MNTINL"), WINDOW)
+
+    assert observations == (
+        DailyObservation("MNTDLH", date(2024, 12, 14), 12.0, 0.1),
+        DailyObservation("MNTINL", date(2024, 12, 14), None, None),
+    )
+
+
+def test_daily_record_for_a_station_not_asked_for_is_a_format_error() -> None:
+    body = b"station,station_name,day,doy,snowd,precip\nMNTMSP,x,2024/12/14,349,0.0,0.0\n"
+
+    with pytest.raises(IemFormatError, match="station 'MNTMSP', asked for MNTDLH, MNTINL"):
+        parse_daily(body, "url", ("MNTDLH", "MNTINL"), WINDOW)
 
 
 def test_empty_download_has_no_reports() -> None:
@@ -97,7 +119,7 @@ def test_daily_record_outside_the_window_is_a_format_error() -> None:
     body = b"station,station_name,day,doy,snowd,precip\nMNTMSP,x,2024/12/15,350,0.0,0.0\n"
 
     with pytest.raises(IemFormatError, match="outside"):
-        parse_daily(body, "url", WINDOW)
+        parse_daily(body, "url", ("MNTMSP",), WINDOW)
 
 
 def test_window_is_settled_three_days_after_it_ends() -> None:
