@@ -99,29 +99,38 @@ def test_a_candidate_needs_a_value_on_half_the_counts_with_inputs(
     assert has_enough_values(gaps + no_inputs, OPEN_WATER) is is_enough
 
 
-def test_a_measure_that_predicts_a_species_is_kept_for_it_and_reported(tmp_path: Path) -> None:
+def test_a_measure_that_predicts_a_group_is_added_to_it_and_reported(tmp_path: Path) -> None:
     counts = _counts()
     empty = Candidate("empty", "a measure with no readings")
+    groups = {"Common Goldeneye": "waterfowl", "Gadwall": "dabblers"}
 
-    models = fit_models(counts, [Candidate(OPEN_WATER, "open water"), empty])
-    write_candidate_results(tmp_path, models, counts, {"Common Goldeneye": "waterfowl"})
+    models = fit_models(counts, [Candidate(OPEN_WATER, "open water"), empty], groups)
+    write_candidate_results(tmp_path, models, counts, groups)
 
-    assert models.selection.added.get("Common Goldeneye") == OPEN_WATER
+    assert models.selection.added == {"Common Goldeneye": OPEN_WATER}
+    assert models.selection.helped == set()
     assert (models.tested, models.untested) == ((Candidate(OPEN_WATER, "open water"),), (empty,))
     summary = json.loads((tmp_path / "candidates.json").read_text(encoding="utf-8"))
-    tested = summary["tested"][OPEN_WATER]
-    kept = sum(c == OPEN_WATER for c in models.selection.added.values())
-    assert (tested["counts_with_value"], tested["species"], tested["kept"]) == (YEARS, 2, kept)
+    assert summary["weather"] == {"groups_passed": [], "groups_used": [], "species": 0}
+    assert summary["tested"][OPEN_WATER] == {
+        "label": "open water",
+        "counts": YEARS,
+        "counts_with_value": YEARS,
+        "groups_passed": ["waterfowl"],
+        "groups_used": ["waterfowl"],
+        "species": 1,
+    }
     assert summary["untested"] == {
         "empty": {"label": "a measure with no readings", "counts": YEARS, "counts_with_value": 0}
     }
     after = summary["selected_chances"]["mean_brier_after"]
     assert after < summary["selected_chances"]["mean_brier_before"]
-    rows = (tmp_path / "candidate_groups.csv").read_text(encoding="utf-8").splitlines()
-    assert [row.split(",")[:3] for row in rows[1:]] == [
-        [OPEN_WATER, "", "1"],
-        [OPEN_WATER, "waterfowl", "1"],
-        [OPEN_WATER, "all groups", "2"],
+    rows = (tmp_path / "measure_tests.csv").read_text(encoding="utf-8").splitlines()
+    assert [(row.split(",")[:3], row.split(",")[-1]) for row in rows[1:]] == [
+        (["weather", "dabblers", "1"], "False"),
+        (["weather", "waterfowl", "1"], "False"),
+        ([OPEN_WATER, "dabblers", "1"], "False"),
+        ([OPEN_WATER, "waterfowl", "1"], "True"),
     ]
 
 

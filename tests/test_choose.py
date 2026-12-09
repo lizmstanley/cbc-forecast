@@ -2,19 +2,14 @@ from dataclasses import replace
 
 import pytest
 
-from cbc_forecast.forecast.choose import (
-    CandidateScore,
-    ChanceSource,
-    Selection,
-    check_total,
-    score_candidate,
-    select,
-)
+from cbc_forecast.forecast.choose import ChanceSource, Selection, check_total, select
 from cbc_forecast.model.data import CountYear
 from cbc_forecast.model.fit import Prediction
-from cbc_forecast.model.validate import HeldOutYear, SpeciesScore, Validation
+from cbc_forecast.model.permutation import WEATHER, MeasureTest
+from cbc_forecast.model.validate import HeldOutYear
 
 SELECTION = Selection(helped=frozenset({"Snowy Owl"}), modeled=frozenset({"Snowy Owl", "Smew"}))
+GROUPS = {"Snowy Owl": "owls", "Great Horned Owl": "owls", "Smew": "waterfowl"}
 
 
 def _prediction(chances: dict[str, float]) -> Prediction:
@@ -33,23 +28,16 @@ def _held_out(year: int, found: int, weather: float, without: float) -> HeldOutY
     )
 
 
-def test_weather_is_used_only_where_it_beat_the_model_without_it() -> None:
-    validation = Validation(
-        years_scored=10,
-        total_mae_model=0.0,
-        total_mae_without_weather=0.0,
-        total_mae_baseline=0.0,
-        total_interval_coverage=0.0,
-        species=(
-            SpeciesScore("Snowy Owl", 0.10, 0.12, 0.2),
-            SpeciesScore("Smew", 0.12, 0.12, 0.2),
-            SpeciesScore("Gadwall", 0.15, 0.11, 0.2),
-        ),
-    )
+def _test(measure: str, group: str, change: float, p_value: float) -> MeasureTest:
+    return MeasureTest(measure, group, 2, change, 0.001, 1 - p_value, p_value)
 
-    selection = select(validation, ["Snowy Owl", "Smew", "Gadwall"])
 
-    assert selection.helped == {"Snowy Owl"}
+def test_weather_is_used_for_every_species_of_a_group_that_beat_chance() -> None:
+    tests = [_test(WEATHER, "owls", -0.002, 0.03), _test(WEATHER, "waterfowl", -0.002, 0.2)]
+
+    selection = select(tests, GROUPS, ["Snowy Owl", "Great Horned Owl", "Smew"])
+
+    assert selection.helped == {"Snowy Owl", "Great Horned Owl"}
     assert [selection.source(s) for s in ("Snowy Owl", "Smew", "Mallard")] == [
         ChanceSource.WEATHER,
         ChanceSource.WITHOUT_WEATHER,
@@ -89,38 +77,36 @@ def test_the_range_follows_the_without_weather_chance_for_species_weather_did_no
     assert (check.error_low, check.error_high) == pytest.approx((0.0, 8.0))
 
 
-def _validation(*species: SpeciesScore) -> Validation:
-    return Validation(
-        years_scored=10,
-        total_mae_model=0.0,
-        total_mae_without_weather=0.0,
-        total_mae_baseline=0.0,
-        total_interval_coverage=0.0,
-        species=species,
-    )
+@pytest.mark.parametrize(
+    ("change", "p_value", "passes"),
+    [
+        pytest.param(-0.001, 0.05, True, id="at-the-cutoff"),
+        pytest.param(-0.001, 0.055, False, id="past-the-cutoff"),
+        pytest.param(0.0, 0.01, False, id="no-better-than-without"),
+        pytest.param(0.001, 0.005, False, id="worse-but-beats-the-shuffles"),
+    ],
+)
+def test_a_measure_passes_only_when_it_improves_and_beats_95_percent_of_shuffles(
+    change: float, p_value: float, passes: bool
+) -> None:
+    assert _test(WEATHER, "owls", change, p_value).passes is passes
 
 
-def _score(species: str, candidate: str, before: float, after: float) -> CandidateScore:
-    return CandidateScore(species, candidate, False, before, after)
-
-
-def test_a_candidate_is_added_only_where_it_beats_the_species_selected_version() -> None:
-    validation = _validation(
-        SpeciesScore("Snowy Owl", 0.10, 0.12, 0.2), SpeciesScore("Smew", 0.2, 0.1, 0.2)
-    )
-    scores = [
-        _score("Snowy Owl", "river", 0.10, 0.08),
-        _score("Snowy Owl", "snow", 0.10, 0.07),
-        _score("Snowy Owl", "lakes", 0.10, 0.07),
-        _score("Smew", "river", 0.10, 0.10),
-        _score("Smew", "lakes", 0.10, 0.11),
+def test_a_group_adds_the_passing_candidate_with_the_lowest_change() -> None:
+    tests = [
+        _test(WEATHER, "owls", 0.001, 0.5),
+        _test("river", "owls", -0.003, 0.01),
+        _test("snow", "owls", -0.004, 0.02),
+        _test("lakes", "owls", -0.004, 0.04),
+        _test("deep", "owls", -0.009, 0.2),
+        _test("river", "waterfowl", 0.0, 0.01),
     ]
 
-    selection = select(validation, ["Snowy Owl", "Smew"], scores)
+    selection = select(tests, GROUPS, ["Snowy Owl", "Great Horned Owl", "Smew"])
 
-    assert selection.helped == {"Snowy Owl"}
-    # Lakes and snow tie at the lowest score; the first name wins. Smew's tie doesn't count.
-    assert selection.added == {"Snowy Owl": "lakes"}
+    assert selection.helped == set()
+    # Lakes and snow tie at the lowest passing change; the first name wins. Deep didn't pass.
+    assert selection.added == {"Great Horned Owl": "lakes", "Snowy Owl": "lakes"}
 
 
 def test_a_species_whose_added_candidate_has_no_chance_falls_back_to_its_version() -> None:
@@ -150,26 +136,3 @@ def test_the_range_follows_an_added_candidates_chance() -> None:
 
     # Predicted total is 2.0 each year, so errors run -2 to 8 in steps of 1.
     assert (check.error_low, check.error_high) == pytest.approx((-1.0, 7.0))
-
-
-def test_a_candidate_is_scored_against_each_species_selected_version() -> None:
-    validation = _validation(
-        SpeciesScore("Snowy Owl", 0.10, 0.12, 0.2), SpeciesScore("Smew", 0.2, 0.15, 0.2)
-    )
-    # Neither species is found in these years, so each Brier score is the chance squared.
-    held_out = [
-        replace(
-            _held_out(2000 + n, found=0, weather=0.5, without=0.0),
-            with_candidates={"lakes": {"Snowy Owl": 0.3, "Smew": 0.4}},
-        )
-        for n in range(3)
-    ]
-
-    scores = score_candidate(held_out, validation, SELECTION, "lakes")
-
-    assert [(s.species, s.uses_weather, s.brier_before) for s in scores] == [
-        ("Snowy Owl", True, 0.10),
-        ("Smew", False, 0.15),
-    ]
-    assert [s.brier_with for s in scores] == pytest.approx([0.09, 0.16])
-    assert [s.improves for s in scores] == [True, False]

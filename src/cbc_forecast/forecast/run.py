@@ -94,15 +94,16 @@ def run_forecast(
         else inside_circle(conn, circle_id, fetch_recent(sources.ebird, circle.lat, circle.lon))
     )
     counts = load_counts(conn, circle_id, settings)
+    groups = load_species_groups()
     logger.info(
-        "fitting and validating both model versions and each candidate measure;"
-        " this takes several minutes"
+        "fitting and validating both model versions and testing weather and each candidate"
+        " measure by species group; this takes several minutes"
     )
     return build_forecast(
-        fit_models(counts, circle_candidates(settings)),
+        fit_models(counts, circle_candidates(settings), groups),
         counts,
         load_found_species(conn, circle_id),
-        load_species_groups(),
+        groups,
         circle,
         count_date,
         now,

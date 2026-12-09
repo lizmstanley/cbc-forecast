@@ -180,8 +180,8 @@ def test_the_freeze_finding_compares_waterfowl_and_gulls_found_in_this_years_thi
         "In the 2 mildest past counts (freezing degree-days 10 to 20), counters found 2.0 of"
         " the 2 waterfowl and gull species the model fits on average, against 0.5 in the other"
         " 4. Counts also changed over the decades, so this is not the weather's effect alone."
-        " On held-out years, the weather model predicted 1 of the 2 better than the version"
-        " without weather, so their chances here use this year's weather."
+        " Weather beat chance on held-out years for gulls, so 1 of the 2 uses"
+        " this year's weather here."
     )
 
 

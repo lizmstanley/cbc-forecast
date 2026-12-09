@@ -389,7 +389,7 @@ def freeze_finding(
     species: Sequence[SpeciesForecast],
     groups: Mapping[str, str],
 ) -> FreezeFinding | None:
-    """None unless validation chose the weather model for a waterfowl or gull species, and
+    """None unless the weather test passed for a group with waterfowl or gull species, and
     past counts fall both in and out of this year's third."""
     water = frozenset(s for s, group in groups.items() if group in WATER_GROUPS)
     fitted = [s for s in species if s.species in water and s.source is not ChanceSource.FOUND_RATE]
@@ -407,13 +407,15 @@ def freeze_finding(
     found_similar = round(fmean(len(c.found & fitted_names) for c, _ in similar), 2)
     found_other = round(fmean(len(c.found & fitted_names) for c in other), 2)
     low, high = min(v for _, v in similar), max(v for _, v in similar)
+    passed = sorted({groups[s.species] for s in fitted if s.source is ChanceSource.WEATHER})
+    verb = "uses" if using_weather == 1 else "use"
     text = (
         f"{_similar_counts(this_third, len(similar), low, high)}, counters found"
         f" {found_similar:.1f} of the {len(fitted)} waterfowl and gull species the model fits on"
         f" average, against {found_other:.1f} in the other {len(other)}. Counts also changed"
-        " over the decades, so this is not the weather's effect alone. On held-out years, the"
-        f" weather model predicted {using_weather} of the {len(fitted)} better than the version"
-        " without weather, so their chances here use this year's weather."
+        " over the decades, so this is not the weather's effect alone. Weather beat chance on"
+        f" held-out years for {' and '.join(passed)}, so {using_weather} of the {len(fitted)}"
+        f" {verb} this year's weather here."
     )
     return FreezeFinding(
         len(similar),

@@ -1,0 +1,359 @@
+import os
+import zlib
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import NDArray
+
+from cbc_forecast.model.data import WEATHER_TERMS, CountYear
+from cbc_forecast.model.fit import (
+    HISTORY_YEARS,
+    REGULARIZATION_C,
+    SpeciesStatus,
+    species_status,
+)
+from cbc_forecast.model.report import UngroupedSpeciesError
+from cbc_forecast.model.validate import folds
+
+WEATHER = "weather"
+SHUFFLES = 200
+MAX_P_VALUE = 0.05
+MAX_NEWTON_STEPS = 100
+MAX_HALVINGS = 30
+STEP_TOLERANCE = 1e-9
+LOSS_TOLERANCE = 1e-12
+# Each worker holds a few hundred MB of arrays at once.
+WORKERS = min(8, os.cpu_count() or 1)
+
+type Array = NDArray[np.float64]
+type Chances = Callable[[NDArray[np.intp]], Array]
+
+
+class NoConvergenceError(ArithmeticError):
+    def __init__(self, problems: int) -> None:
+        super().__init__(
+            f"permutation: the logistic fit did not converge for {problems} species and years"
+        )
+        self.problems = problems
+
+
+@dataclass(frozen=True)
+class MeasureTest:
+    """How a measure changed one species group's held-out mean Brier score, against the same
+    change with the measure's values shuffled across count years.
+
+    @param brier_change: the mean over the group's species of the Brier score with the measure
+        minus without; below 0 is better.
+    @param shuffled_median: the median change over the shuffles.
+    @param share_beaten: the share of shuffles whose change is above `brier_change`.
+    @param p_value: (1 + shuffles at or below `brier_change`) / (1 + shuffles).
+    """
+
+    measure: str
+    group: str
+    species: int
+    brier_change: float
+    shuffled_median: float
+    share_beaten: float
+    p_value: float
+
+    @property
+    def passes(self) -> bool:
+        """Better with the measure, and by more than chance gives 95% of the time."""
+        return self.brier_change < 0 and self.p_value <= MAX_P_VALUE
+
+
+@dataclass(frozen=True)
+class _Folds:
+    """Every leave-one-year-out fold as arrays, by fold, then species, then fitted row.
+
+    Rows index the counts with inputs, in year order, so one shuffle of those counts' values
+    reaches every fold. Unused row slots have weight 0.
+
+    @param fallback: the chance of a species the fold doesn't model: its found rate over the
+        fold's fitted rows.
+    """
+
+    rows: NDArray[np.intp]
+    weights: Array
+    held: NDArray[np.intp]
+    rates: Array
+    found: Array
+    held_rates: Array
+    held_found: Array
+    modeled: NDArray[np.bool_]
+    fallback: Array
+
+
+def measure_tests(
+    counts: Sequence[CountYear],
+    species: Sequence[str],
+    groups: Mapping[str, str],
+    candidates: Sequence[str],
+) -> tuple[MeasureTest, ...]:
+    """Tests weather, as one block, for each species group, then each candidate added to each
+    group's version: the weather version where weather passed, else the version without.
+
+    Fits match `Model`'s leave-one-year-out fits, and each measure's shuffles repeat run to run.
+
+    @param species: the species the model fits on every count.
+    @param groups: species group by species.
+    @param candidates: candidate measures with enough values to test.
+    @throws UngroupedSpeciesError: a species has no group.
+    """
+    ungrouped = [s for s in species if s not in groups]
+    if ungrouped:
+        raise UngroupedSpeciesError(ungrouped)
+    member_of = np.array([groups[s] for s in species])
+    fitted = sorted((c for c in counts if c.inputs is not None), key=lambda c: c.year)
+    features = np.array([c.inputs.vector() for c in fitted if c.inputs is not None])
+    weather = len(WEATHER_TERMS)
+    table = _folds(counts, fitted, species)
+    everyone = np.ones(len(species), dtype=np.bool_)
+    without = _chances(table, features[:, weather:], everyone)
+
+    def shuffled_weather(order: NDArray[np.intp]) -> Array:
+        moved = features.copy()
+        moved[:, :weather] = features[order, :weather]
+        return _chances(table, moved, everyone)
+
+    tests = _group_tests(WEATHER, table, member_of, without, shuffled_weather, len(fitted))
+    weather_groups = [t.group for t in tests if t.passes]
+    uses_weather = np.isin(member_of, weather_groups)
+    base = np.where(uses_weather, _chances(table, features, uses_weather), without)
+    for name in candidates:
+        values = np.array([c.candidates.get(name, np.nan) for c in fitted])
+
+        def added(order: NDArray[np.intp], values: Array = values) -> Array:
+            moved = values[order]
+            chances = np.where(
+                uses_weather,
+                _chances(table, features, uses_weather, moved),
+                _chances(table, features[:, weather:], ~uses_weather, moved),
+            )
+            # A held-out year without the value is scored without the measure.
+            return np.where(np.isnan(moved[table.held])[:, None], base, chances)
+
+        tests += _group_tests(name, table, member_of, base, added, len(fitted))
+    return tests
+
+
+def _group_tests(
+    measure: str,
+    table: _Folds,
+    member_of: NDArray[np.str_],
+    before: Array,
+    with_measure: Chances,
+    counts: int,
+) -> tuple[MeasureTest, ...]:
+    """@param with_measure: held-out chances with the measure's values in the given order of
+    the counts with inputs."""
+    rng = np.random.default_rng(zlib.crc32(measure.encode()))
+    names = sorted(set(member_of))
+    orders = [rng.permutation(counts) for _ in range(SHUFFLES)]
+
+    def changes(order: NDArray[np.intp]) -> Array:
+        return _group_changes(table, member_of, names, before, with_measure(order))
+
+    real = changes(np.arange(counts))
+    # numpy releases the GIL in its array work, so threads run shuffles side by side.
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        shuffled = np.array(list(pool.map(changes, orders)))
+    return tuple(
+        MeasureTest(
+            measure=measure,
+            group=group,
+            species=int(np.sum(member_of == group)),
+            brier_change=float(real[i]),
+            shuffled_median=float(np.median(shuffled[:, i])),
+            share_beaten=float(np.mean(shuffled[:, i] > real[i])),
+            p_value=float((1 + np.sum(shuffled[:, i] <= real[i])) / (1 + SHUFFLES)),
+        )
+        for i, group in enumerate(names)
+    )
+
+
+def _group_changes(
+    table: _Folds, member_of: NDArray[np.str_], names: Sequence[str], before: Array, after: Array
+) -> Array:
+    change = _brier(table, after) - _brier(table, before)
+    return np.array([np.mean(change[member_of == group]) for group in names])
+
+
+def _brier(table: _Folds, chances: Array) -> Array:
+    return np.asarray(np.mean((chances - table.held_found) ** 2, axis=0))
+
+
+def _folds(
+    counts: Sequence[CountYear], fitted: Sequence[CountYear], species: Sequence[str]
+) -> _Folds:
+    """Each held-out year's fitted rows and recent found rates, as `Model` builds them from
+    every other count."""
+    position = {c.year: i for i, c in enumerate(fitted)}
+    held_out = [(count, others) for count, _, others in folds(counts)]
+    years = [_fold(others, count, species) for count, others in held_out]
+    width = max(len(rows) for rows, *_ in years)
+    shape = (len(years), len(species), width)
+    table = _Folds(
+        rows=np.zeros(shape[::2], dtype=np.intp),
+        weights=np.zeros(shape[::2]),
+        held=np.array([position[count.year] for count, _ in held_out], dtype=np.intp),
+        rates=np.zeros(shape),
+        found=np.zeros(shape),
+        held_rates=np.zeros(shape[:2]),
+        held_found=np.zeros(shape[:2]),
+        modeled=np.zeros(shape[:2], dtype=np.bool_),
+        fallback=np.zeros(shape[:2]),
+    )
+    for f, (rows, rates, found, held_rates, held_found) in enumerate(years):
+        n = len(rows)
+        table.rows[f, :n] = [position[c.year] for c in rows]
+        table.weights[f, :n] = 1.0
+        table.rates[f, :, :n] = rates.T
+        table.found[f, :, :n] = found.T
+        table.held_rates[f] = held_rates
+        table.held_found[f] = held_found
+        years_found = found.sum(axis=0)
+        table.fallback[f] = years_found / n
+        table.modeled[f] = [species_status(int(k), n) is SpeciesStatus.MODELED for k in years_found]
+    return table
+
+
+def _fold(
+    others: Sequence[CountYear], held: CountYear, species: Sequence[str]
+) -> tuple[list[CountYear], Array, Array, Array, Array]:
+    """The fitted rows of a model fitted to `others`, in year order, with each row's recent
+    found rates and found flags by species, then the held-out year's.
+
+    A row's recent found rate is over the `HISTORY_YEARS` counts of `others` before it, as
+    `Model.history` gives it.
+    """
+    found = np.array([[s in c.found for s in species] for c in others], dtype=np.float64)
+    seen = np.vstack([np.zeros(len(species)), np.cumsum(found, axis=0)])
+
+    def rate(before: int) -> Array:
+        start = max(0, before - HISTORY_YEARS)
+        return np.asarray((seen[before] - seen[start]) / (before - start))
+
+    rows = [i for i, c in enumerate(others) if c.inputs is not None and i > 0]
+    return (
+        [others[i] for i in rows],
+        np.array([rate(i) for i in rows]),
+        found[rows],
+        rate(sum(c.year < held.year for c in others)),
+        np.array([s in held.found for s in species], dtype=np.float64),
+    )
+
+
+def _chances(
+    table: _Folds,
+    features: Array,
+    species: NDArray[np.bool_],
+    candidate: Array | None = None,
+) -> Array:
+    """Each fold's held-out chance for each of `species`, fitted on the fold's rows with
+    `features` (one row per count with inputs), then the candidate's values when given, then
+    the recent found rate. A species the fold doesn't model takes its found rate; one outside
+    `species` is NaN.
+
+    A row missing the candidate's value takes the mean of the fold's rows that have one.
+    """
+    columns = features[table.rows]
+    held = features[table.held]
+    if candidate is not None:
+        values = candidate[table.rows]
+        known = ~np.isnan(values) & (table.weights > 0)
+        fill = np.where(known, values, 0.0).sum(axis=1) / known.sum(axis=1)
+        columns = np.concatenate(
+            [columns, np.where(known, values, fill[:, None])[..., None]], axis=2
+        )
+        own = candidate[table.held]
+        held = np.column_stack([held, np.where(np.isnan(own), fill, own)])
+    f, s = np.nonzero(table.modeled & species)
+    chances = np.where(species, table.fallback, np.nan)
+    if not len(f):
+        return chances
+    design = np.concatenate([columns[f], table.rates[f, s][..., None]], axis=2)
+    target = np.column_stack([held[f], table.held_rates[f, s]])
+    chances[f, s] = fit_predict(design, table.weights[f], table.found[f, s], target)
+    return chances
+
+
+def fit_predict(design: Array, weights: Array, found: Array, target: Array) -> Array:
+    """Fits many standardized L2 logistic regressions at once, the objective `Model` fits with
+    scikit-learn (C = `REGULARIZATION_C`, intercept not penalized), by damped Newton steps, and
+    predicts each one's target row.
+
+    @param design: problem, then row, then input.
+    @param weights: 1 for a row of the problem, 0 for an unused slot.
+    @param found: 1 where the species was found.
+    @param target: problem, then input.
+    @returns: each problem's chance for its target row.
+    @throws NoConvergenceError: a problem's steps didn't settle in `MAX_NEWTON_STEPS`.
+    """
+    rows = weights.sum(axis=1, keepdims=True)
+    mean = np.einsum("pn,pnq->pq", weights, design) / rows
+    spread = np.sqrt(np.einsum("pn,pnq->pq", weights, (design - mean[:, None]) ** 2) / rows)
+    # As StandardScaler does, a constant input is centered but not scaled.
+    spread[spread < 10 * np.finfo(np.float64).eps * np.maximum(np.abs(mean), 1.0)] = 1.0
+    z = _with_intercept((design - mean[:, None]) / spread[:, None])
+    penalty = np.ones(z.shape[2])
+    penalty[-1] = 0.0
+
+    def loss(beta: Array) -> Array:
+        logit = _apply(z, beta)
+        fit = np.sum(weights * (np.logaddexp(0.0, logit) - found * logit), axis=1)
+        return np.asarray(REGULARIZATION_C * fit + 0.5 * np.sum(penalty * beta**2, axis=1))
+
+    beta = np.zeros(z.shape[::2])
+    current = loss(beta)
+    for _ in range(MAX_NEWTON_STEPS):
+        chance = _logistic(_apply(z, beta))
+        residual = (weights * (chance - found))[:, None]
+        gradient = REGULARIZATION_C * np.matmul(residual, z)[:, 0]
+        gradient += penalty * beta
+        curvature = REGULARIZATION_C * weights * chance * (1.0 - chance)
+        hessian = np.matmul(z.transpose(0, 2, 1) * curvature[:, None], z) + np.diag(penalty)
+        step = np.linalg.solve(hessian, gradient[..., None])[..., 0]
+        beta, taken, current = _damped(beta, step, current, loss)
+        if np.max(np.abs(taken)) < STEP_TOLERANCE:
+            target_z = _with_intercept((target - mean) / spread)
+            return _logistic(np.einsum("pq,pq->p", target_z, beta))
+    raise NoConvergenceError(int(np.sum(np.max(np.abs(taken), axis=1) >= STEP_TOLERANCE)))
+
+
+def _damped(
+    beta: Array, step: Array, current: Array, loss: Callable[[Array], Array]
+) -> tuple[Array, Array, Array]:
+    """Halves each problem's step until its loss doesn't rise, so a full Newton step that
+    overshoots can't diverge.
+
+    @returns: the new coefficients, the step taken, and the new loss.
+    """
+    # Near the minimum, rounding alone can raise the loss by a few ulps.
+    limit = current * (1 + LOSS_TOLERANCE)
+    size = np.ones(len(beta))
+    for _ in range(MAX_HALVINGS):
+        after = loss(beta - size[:, None] * step)
+        rose = after > limit
+        if not rose.any():
+            break
+        size[rose] /= 2
+    else:
+        after = loss(beta - size[:, None] * step)
+    taken = size[:, None] * step
+    return beta - taken, taken, after
+
+
+def _apply(z: Array, beta: Array) -> Array:
+    return np.asarray(np.matmul(z, beta[..., None])[..., 0])
+
+
+def _with_intercept(x: Array) -> Array:
+    return np.concatenate([x, np.ones((*x.shape[:-1], 1))], axis=-1)
+
+
+def _logistic(logit: Array) -> Array:
+    return np.asarray(0.5 * (1.0 + np.tanh(0.5 * logit)))

@@ -4,7 +4,8 @@ from enum import StrEnum
 from statistics import fmean, quantiles
 
 from cbc_forecast.model.fit import Prediction
-from cbc_forecast.model.validate import HeldOutYear, Validation, brier
+from cbc_forecast.model.permutation import WEATHER, MeasureTest
+from cbc_forecast.model.validate import HeldOutYear
 
 
 class ChanceSource(StrEnum):
@@ -15,12 +16,12 @@ class ChanceSource(StrEnum):
 
 @dataclass(frozen=True)
 class Selection:
-    """Which chance each species takes: the weather model's where weather improved the
-    species' held-out Brier score, else the model without weather's. Species the model does
-    not fit keep their found rate, which both models share.
+    """Which chance each species takes: the weather model's where weather passed its group's
+    permutation test, else the model without weather's. Species the model does not fit keep
+    their found rate, which both models share.
 
-    @param added: the candidate measure added to the species' version, for species where one
-        improved its held-out Brier score further.
+    @param added: the candidate measure added to the species' version, for species whose group
+        passed that measure's test.
     """
 
     helped: frozenset[str]
@@ -72,22 +73,6 @@ class Selection:
 
 
 @dataclass(frozen=True)
-class CandidateScore:
-    """A modeled species' held-out Brier score in its selected version, and with a candidate
-    measure added to that version."""
-
-    species: str
-    candidate: str
-    uses_weather: bool
-    brier_before: float
-    brier_with: float
-
-    @property
-    def improves(self) -> bool:
-        return self.brier_with < self.brier_before
-
-
-@dataclass(frozen=True)
 class TotalCheck:
     """How the selected chances' species total did on held-out years.
 
@@ -102,47 +87,28 @@ class TotalCheck:
 
 
 def select(
-    validation: Validation,
-    modeled: Collection[str],
-    candidate_scores: Sequence[CandidateScore] = (),
+    tests: Sequence[MeasureTest], groups: Mapping[str, str], modeled: Collection[str]
 ) -> Selection:
-    """Adds to a species the candidate with its lowest Brier score among those that improve
-    it, ties going to the first name."""
-    helped = {s.species for s in validation.species if s.brier_model < s.brier_without_weather}
-    best: dict[str, CandidateScore] = {}
-    for s in sorted(candidate_scores, key=lambda s: (s.brier_with, s.candidate)):
-        if s.improves:
-            best.setdefault(s.species, s)
-    added = {species: score.candidate for species, score in sorted(best.items())}
+    """Gives the weather version to each species whose group passed the weather test, and adds
+    to each the candidate with the lowest Brier change among those its group passed, ties
+    going to the first name.
+
+    @param tests: `measure_tests` for the modeled species.
+    """
+    passed = [t for t in tests if t.passes]
+    weather = {t.group for t in passed if t.measure == WEATHER}
+    best: dict[str, str] = {}
+    for t in sorted(passed, key=lambda t: (t.brier_change, t.measure)):
+        if t.measure != WEATHER:
+            best.setdefault(t.group, t.measure)
+    helped = {s for s in modeled if groups[s] in weather}
+    added = {s: best[groups[s]] for s in sorted(modeled) if groups[s] in best}
     return Selection(frozenset(helped), frozenset(modeled), added)
 
 
-def score_candidate(
-    held_out: Sequence[HeldOutYear], validation: Validation, selection: Selection, candidate: str
-) -> tuple[CandidateScore, ...]:
-    """Scores each modeled species with the candidate against its selected version.
-
-    @param held_out: years carrying the candidate's chances for every modeled species.
-    """
-    return tuple(
-        CandidateScore(
-            s.species,
-            candidate,
-            uses_weather=s.species in selection.helped,
-            brier_before=(
-                s.brier_model if s.species in selection.helped else s.brier_without_weather
-            ),
-            brier_with=brier(
-                held_out, s.species, lambda h, name: h.with_candidates[candidate][name]
-            ),
-        )
-        for s in validation.species
-    )
-
-
 def check_total(held_out: Sequence[HeldOutYear], selection: Selection) -> TotalCheck:
-    """The weather-helped species and added candidates are picked on these same years, so the
-    errors run slightly small."""
+    """Weather and added candidates are picked on these same years, so the errors run slightly
+    small."""
     predicted = [
         selection.total(h.prediction, h.without_weather, h.with_candidates) for h in held_out
     ]

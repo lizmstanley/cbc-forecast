@@ -51,7 +51,7 @@ BAND_HEADINGS = {
 
 @dataclass(frozen=True)
 class AddedInput:
-    """A candidate measure validation added to some species' versions.
+    """A candidate measure the group tests added to some species' versions.
 
     @param value: its latest value before the count; None when there was none, so those
         species take their version's chance without it.
@@ -181,10 +181,10 @@ def to_markdown(forecast: Forecast) -> str:
         lines += ["", f"## {heading}", "", *_species_table(forecast, band)]
     lines += [
         "",
-        "Chances under 5% are in the JSON file. Model: *weather* where held-out years showed"
-        " weather improves the species' chance, *without weather* for other modeled species,"
+        "Chances under 5% are in the JSON file. Model: *weather* where weather beat chance for"
+        " the species' group on held-out years, *without weather* for other modeled species,"
         " *found rate* for species found nearly every year or rarely. A measure after *+* was"
-        " added to that version where held-out years showed it improves the chance further.",
+        " added to that version where it beat chance for the species' group.",
         "",
         "---",
         "",

@@ -19,7 +19,7 @@ class HeldOutYear:
     without_weather: Prediction
     prior: tuple[CountYear, ...]
     with_candidates: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
-    """Chances from each tested candidate's versions, by candidate, then species."""
+    """Chances from each added candidate's versions, by candidate, then species."""
 
     @property
     def actual_total(self) -> int:
@@ -83,7 +83,7 @@ def leave_one_year_out(counts: Sequence[CountYear]) -> list[HeldOutYear]:
     Each year is predicted twice: by the model, and by the same model without weather.
     """
     held_out = []
-    for count, inputs, others in _folds(counts):
+    for count, inputs, others in folds(counts):
         model = Model(others)
         without_weather = Model(others, use_weather=False)
         held_out.append(
@@ -119,7 +119,7 @@ def add_candidate(
     @param held_out: `leave_one_year_out(counts)`.
     """
     with_candidate = []
-    for year, (count, inputs, others) in zip(held_out, _folds(counts), strict=True):
+    for year, (count, inputs, others) in zip(held_out, folds(counts), strict=True):
         versions = (
             (True, weather_species, year.prediction),
             (False, without_weather_species, year.without_weather),
@@ -177,7 +177,7 @@ def brier(
     return fmean((chance(h, species) - (species in h.count.found)) ** 2 for h in held_out)
 
 
-def _folds(counts: Sequence[CountYear]) -> Iterator[tuple[CountYear, Inputs, list[CountYear]]]:
+def folds(counts: Sequence[CountYear]) -> Iterator[tuple[CountYear, Inputs, list[CountYear]]]:
     """Each count with inputs and a count before it, its inputs, and every other count."""
     ordered = sorted(counts, key=lambda c: c.year)
     for i, count in enumerate(ordered[1:], start=1):
