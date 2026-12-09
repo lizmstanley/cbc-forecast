@@ -20,6 +20,7 @@ from cbc_forecast.cbc_results.audubon import (
     AudubonResultsError,
     read_audubon_files,
 )
+from cbc_forecast.cbc_results.download import AudubonDownloadError, read_download
 from cbc_forecast.cbc_results.load import (
     AudubonCircle,
     CircleResults,
@@ -129,6 +130,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         _fit_model(settings, args.out)
     elif args.command == "forecast":
         _forecast(settings, args)
+    elif isinstance(settings.results, AudubonResults) and settings.results.download is not None:
+        _load_audubon_download(settings.results.code, settings.results.download)
     elif isinstance(settings.results, AudubonResults):
         _load_audubon(settings.results)
     else:
@@ -184,7 +187,7 @@ def _parser() -> argparse.ArgumentParser:
         "load-cbc",
         parents=[circle_and_cache_options],
         help="load a count circle's CBC results into the database, from the MOU's published"
-        " results or your own Audubon CBC data files, as the circle's settings say",
+        " results or your own Audubon CBC download or data files, as the circle's settings say",
     )
     commands.add_parser(
         "load-weather",
@@ -339,6 +342,21 @@ def _load_audubon(source: AudubonResults) -> None:
     _log_unmapped(results)
 
 
+def _load_audubon_download(code: str, download: Path) -> None:
+    try:
+        circle = read_download(download, code, load_current_names())
+    except (AudubonDownloadError, AudubonFileError, AudubonResultsError, OSError) as err:
+        raise SystemExit(f"load-cbc: {err}") from err
+    with psycopg.connect(database_url()) as conn:
+        migrate(conn)
+        with conn.transaction():
+            circle_id = store_circle(conn, circle.results)
+            weather = load_circle_weather(conn, circle_id, circle.weather)
+    _log_loaded(circle.results)
+    logger.info("stored as circle %d, with weather for %d count days", circle_id, len(weather))
+    _log_unmapped(circle.results)
+
+
 def _log_loaded(results: CircleResults) -> None:
     missing_participants = [c.count_year for c in results.counts if c.participants is None]
     logger.info(
@@ -362,8 +380,9 @@ def _log_unmapped(results: CircleResults) -> None:
 def _load_weather(results: MouResults | AudubonResults, cache_dir: Path) -> None:
     if isinstance(results, AudubonResults):
         raise SystemExit(
-            f"load-weather: circle {results.code} loads from Audubon files, and"
-            " load-weather reads the MOU's published weather summary"
+            f"load-weather: circle {results.code} loads from Audubon data, and"
+            " load-weather reads the MOU's published weather summary; load-cbc loads the"
+            " count-day weather from an Audubon download"
         )
     circle_id = results.circle_id
     with psycopg.connect(database_url()) as conn:

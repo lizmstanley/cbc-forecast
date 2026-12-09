@@ -49,13 +49,16 @@ class MouResults:
 
 @dataclass(frozen=True)
 class AudubonResults:
-    """The compiler's own Audubon CBC data files.
+    """The compiler's own Audubon CBC data: the full download, or per-circle report files.
 
     @param code: the circle's Audubon count code; the files must be for this circle.
-    @param files: CSV reports, relative to the working directory.
+    @param download: Audubon's full download, a zip or its unzipped folder, relative to the
+        working directory; None when `files` are given instead.
+    @param files: CSV reports, relative to the working directory; empty with a download.
     """
 
     code: str
+    download: Path | None
     files: tuple[Path, ...]
 
 
@@ -199,6 +202,9 @@ class _Fields:
             _Fields(self._path, item, f"{self._prefix}{key}[{i}].") for i, item in enumerate(value)
         )
 
+    def has(self, key: str) -> bool:
+        return key in self._table
+
     def _get(self, key: str) -> object:
         if key not in self._table:
             raise self.error(key, "is missing")
@@ -210,14 +216,26 @@ class _Fields:
 
 def _results(fields: _Fields) -> MouResults | AudubonResults:
     if fields.choice("source", RESULTS_SOURCES) == "audubon":
-        return AudubonResults(
-            code=fields.text("audubon_code", AUDUBON_CODE),
-            files=tuple(Path(name) for name in fields.texts("files", NON_EMPTY)),
-        )
+        return _audubon_results(fields)
     circle_id = fields.integer("circle_id")
     if circle_id <= 0:
         raise fields.error("circle_id", f"must be positive, got {circle_id}")
     return MouResults(circle_id)
+
+
+def _audubon_results(fields: _Fields) -> AudubonResults:
+    code = fields.text("audubon_code", AUDUBON_CODE)
+    if fields.has("download") == fields.has("files"):
+        raise fields.error("download", "or files must be set, and not both")
+    if fields.has("download"):
+        return AudubonResults(
+            code=code, download=Path(fields.text("download", NON_EMPTY)), files=()
+        )
+    return AudubonResults(
+        code=code,
+        download=None,
+        files=tuple(Path(name) for name in fields.texts("files", NON_EMPTY)),
+    )
 
 
 def _center(fields: _Fields) -> LatLon:

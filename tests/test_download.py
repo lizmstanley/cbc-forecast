@@ -1,0 +1,228 @@
+import logging
+import shutil
+import zipfile
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from cbc_forecast.cbc_results.audubon import AudubonFileError, AudubonResultsError
+from cbc_forecast.cbc_results.download import (
+    AudubonDownloadError,
+    read_download,
+)
+from cbc_forecast.cbc_results.load import AudubonCircle, SpeciesCount
+from cbc_forecast.cbc_results.names import load_current_names
+from cbc_forecast.count_weather.page import Measurements
+from cbc_forecast.land_cover.load import LatLon
+
+DOWNLOAD = Path(__file__).parent / "fixtures" / "audubon_download"
+PREFIX = "20990101_Example_CBC_"
+NAMES = load_current_names()
+
+
+def _copy(tmp_path: Path) -> Path:
+    folder = tmp_path / "download"
+    shutil.copytree(DOWNLOAD, folder)
+    return folder
+
+
+def _zipped(tmp_path: Path, folder: Path = DOWNLOAD) -> Path:
+    archive = tmp_path / "download.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipped:
+        for report in sorted(folder.iterdir()):
+            zipped.write(report, report.name)
+    return archive
+
+
+def _replace(folder: Path, report: str, old: str, new: str) -> None:
+    path = folder / f"{PREFIX}{report}.csv"
+    text = path.read_text(encoding="utf-8-sig")
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8-sig")
+
+
+def test_folder_loads_only_the_circle_with_effort_weather_and_center() -> None:
+    circle = read_download(DOWNLOAD, "ZZEX", NAMES)
+
+    results = circle.results
+    assert results.circle == AudubonCircle("ZZEX")
+    assert results.name == "Example Lake"
+    # The latest count's center, not the first count's.
+    assert results.center == LatLon(lat=45.0002, lon=-93.0002)
+    # Count 126 lists a species with no number, so it found nothing and is left out. Count 124's
+    # duplicate summary and car rows count once: 20.5 + 42 hours.
+    assert [
+        (c.count_number, c.count_year, c.count_date, c.participants, c.party_hours)
+        for c in results.counts
+    ] == [
+        (124, 2023, date(2023, 12, 16), 31, Decimal("62.5")),
+        (125, 2024, date(2024, 12, 14), 28, None),
+    ]
+    assert results.counts[0].species == (
+        SpeciesCount("Canada Goose", "Branta canadensis", "Canada Goose", 1204, False, None, None),
+        SpeciesCount(
+            "Thayer's Gull", "Larus glaucoides thayeri", "Iceland Gull", None, True, None, None
+        ),
+        SpeciesCount(
+            "Dark-eyed Junco (Gray-headed)",
+            "Junco hyemalis caniceps",
+            "Dark-eyed Junco",
+            2,
+            False,
+            None,
+            None,
+        ),
+    )
+    assert results.counts[1].species[0].number_seen == 880
+    assert [(w.count_number, w.year, w.weather_date) for w in circle.weather] == [
+        (124, 2023, None),
+        (125, 2024, None),
+    ]
+
+
+def test_weather_maps_each_audubon_value_to_the_count_weather_columns() -> None:
+    weather = read_download(DOWNLOAD, "ZZEX", NAMES).weather
+
+    assert [w.measurements for w in weather] == [
+        Measurements(
+            low_temp_f=-4,
+            high_temp_f=12,
+            wind_low_mph=0,
+            wind_low_direction="nw",
+            wind_high_mph=15,
+            wind_high_direction="nw",
+            snow_depth_in=Decimal("4.50"),
+            lake_ice="frozen",
+            stream_ice="partly_open",
+            cloud_am="partly_clear",
+            cloud_pm="cloudy",
+            # Snow lists Heavy among the parties; PM rain is Unknown, so PM is not known.
+            precipitation_am="heavy_snow",
+            precipitation_pm=None,
+        ),
+        Measurements(
+            low_temp_f=30,
+            high_temp_f=35,
+            # A negative speed is no reading.
+            wind_low_mph=None,
+            wind_low_direction="calm",
+            wind_high_mph=10,
+            wind_high_direction="calm",
+            snow_depth_in=Decimal("0.00"),
+            lake_ice="open",
+            stream_ice=None,
+            cloud_am="fog",
+            cloud_pm="local_fog",
+            precipitation_am="rain_and_snow",
+            precipitation_pm="heavy_rain",
+        ),
+    ]
+
+
+def test_the_zip_loads_the_same_as_its_folder(tmp_path: Path) -> None:
+    from_zip = read_download(_zipped(tmp_path), "ZZEX", NAMES)
+
+    assert len(from_zip.results.counts) == 2
+    assert from_zip == read_download(DOWNLOAD, "ZZEX", NAMES)
+
+
+def test_effort_and_weather_without_loaded_species_are_skipped_and_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        read_download(DOWNLOAD, "ZZEX", NAMES)
+
+    assert "skipped effort_summary rows for counts [127]" in caplog.text
+    assert "skipped effort_types rows for counts [127]" in caplog.text
+    assert "skipped weather rows for counts [126]" in caplog.text
+
+
+def test_bad_rows_for_counts_that_load_no_species_do_not_stop_the_load(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = _copy(tmp_path)
+    # Count 126 lists a species with no number; count 127 has no species rows at all.
+    _replace(
+        folder,
+        "Effort_Summary_Report",
+        "5,ZZOT",
+        "6,ZZEX,Example Lake,127,US,7,0,0,0,0.0,0.0,0.0\n"
+        "7,ZZEX,Example Lake,126,US,4,0,0,0,0.0,0.0,0.0\n5,ZZOT",
+    )
+    _replace(folder, "Weather_Report", "North,1.0", "Breezy,1.0")  # count 126
+
+    with caplog.at_level(logging.WARNING):
+        circle = read_download(folder, "ZZEX", NAMES)
+
+    assert [c.count_number for c in circle.results.counts] == [124, 125]
+    assert "skipped effort_summary rows for counts [126, 127]" in caplog.text
+
+
+def test_summary_rows_that_differ_for_one_count_stop_the_load(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    _replace(
+        folder,
+        "Effort_Summary_Report",
+        "2,ZZEX,Example Lake,124,US,31",
+        "2,ZZEX,Example Lake,124,US,30",
+    )
+
+    with pytest.raises(AudubonResultsError, match="count 124 effort summary rows give different"):
+        read_download(folder, "ZZEX", NAMES)
+
+
+def test_weather_rows_that_differ_for_one_count_stop_the_load(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    _replace(
+        folder,
+        "Weather_Report",
+        "4,ZZOT,Other Place,124",
+        "5,ZZEX,Example Lake,124,1.0,2.0,3.0,4.0,South,0.0,0.0,Open,Open,Clear,Clear,None,None,"
+        "None,None\n4,ZZOT,Other Place,124",
+    )
+
+    with pytest.raises(AudubonResultsError, match="count 124 weather rows differ"):
+        read_download(folder, "ZZEX", NAMES)
+
+
+def test_a_circle_not_in_the_download_says_so() -> None:
+    with pytest.raises(AudubonResultsError, match="no species rows for circle ZZNO"):
+        read_download(DOWNLOAD, "ZZNO", NAMES)
+
+
+def test_a_download_missing_a_report_names_it(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    (folder / f"{PREFIX}Weather_Report.csv").unlink()
+
+    with pytest.raises(AudubonDownloadError, match=r"\*_CBC_Weather_Report.csv, found \[\]"):
+        read_download(_zipped(tmp_path, folder), "ZZEX", NAMES)
+
+
+def test_a_path_that_is_neither_zip_nor_folder_says_so(tmp_path: Path) -> None:
+    text = tmp_path / "download.csv"
+    text.write_text("abbrev\n", encoding="utf-8")
+
+    with pytest.raises(AudubonDownloadError, match="is not a zip file or a folder"):
+        read_download(text, "ZZEX", NAMES)
+
+
+def test_a_weather_value_the_loader_does_not_know_names_the_column_and_row(
+    tmp_path: Path,
+) -> None:
+    folder = _copy(tmp_path)
+    _replace(folder, "Weather_Report", "Calm,", "Breezy,")
+
+    with pytest.raises(AudubonFileError, match="row 3: WIND DIRECTION has a value") as caught:
+        read_download(folder, "ZZEX", NAMES)
+
+    assert caught.value.path == folder / f"{PREFIX}Weather_Report.csv"
+
+
+def test_a_report_missing_a_column_names_it(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    _replace(folder, "Effort_Many_Types_Report", "distance_unit,hours", "distance_unit,time")
+
+    with pytest.raises(AudubonFileError, match=r"header lacks columns \['HOURS'\]"):
+        read_download(folder, "ZZEX", NAMES)

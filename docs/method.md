@@ -8,7 +8,7 @@ Every number below is from the Bloomington circle, over the 58 counts from 1968 
 
 ### Bird counts
 
-The count history comes from the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)): for each year, the count date, each species with the number seen and whether it was seen only in count week, and the MOU's mark for that species in that year (occasional, rare, or a first winter record for the county). A compiler of another circle can load the same history from their own Audubon CBC data files instead.
+The count history comes from the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)): for each year, the count date, each species with the number seen and whether it was seen only in count week, and the MOU's mark for that species in that year (occasional, rare, or a first winter record for the county). A compiler of another circle can load the same history from their own Audubon CBC data instead.
 
 Cleaning:
 

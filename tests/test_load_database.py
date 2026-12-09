@@ -168,7 +168,7 @@ def _circle(circle_id: int, source: ResultsSource) -> Circle:
 def test_migrate_applies_each_migration_once(conn: psycopg.Connection) -> None:
     assert migrate(conn) == []
     row = conn.execute("SELECT max(version) FROM public.schema_migration").fetchone()
-    assert row == (11,)
+    assert row == (12,)
 
 
 def test_audubon_circle_keeps_its_id_and_rows_across_reloads(conn: psycopg.Connection) -> None:

@@ -15,6 +15,7 @@ from cbc_forecast.cbc_results.load import (
     CountRecord,
     SpeciesCount,
 )
+from cbc_forecast.cbc_results.names import current_name
 
 # Count 1 was the 1900-1901 season, so count N starts in December of 1899 + N.
 COUNT_NUMBER_OFFSET = 1899
@@ -29,7 +30,7 @@ class ReportKind(Enum):
     EFFORT = "raw data effort report"
 
 
-# Matched after _column(), so case and punctuation in the file's header don't matter.
+# Matched after column_key(), so case and punctuation in the file's header don't matter.
 REQUIRED_COLUMNS = {
     ReportKind.COUNT: (
         "COUNT NAME",
@@ -58,10 +59,10 @@ class AudubonFileError(ValueError):
 
 
 class AudubonResultsError(ValueError):
-    """The Audubon files disagree with each other or don't make one circle's results."""
+    """The Audubon data disagrees with itself or doesn't make one circle's results."""
 
     def __init__(self, detail: str) -> None:
-        super().__init__(f"Audubon files: {detail}")
+        super().__init__(f"Audubon data: {detail}")
         self.detail = detail
 
 
@@ -133,17 +134,27 @@ def read_audubon_files(paths: Sequence[Path], current_names: Mapping[str, str]) 
     if kinds == {ReportKind.EFFORT}:
         raise AudubonResultsError("an effort report needs the raw data species report too")
     species_rows = [
-        _species_row(table.kind, row)
+        species_row(table.kind, row)
         for table in tables
         if table.kind is not ReportKind.EFFORT
         for row in table.rows
     ]
     effort_rows = [
-        _effort_row(row)
-        for table in tables
-        if table.kind is ReportKind.EFFORT
-        for row in table.rows
+        effort_row(row) for table in tables if table.kind is ReportKind.EFFORT for row in table.rows
     ]
+    return circle_results(species_rows, effort_rows, current_names)
+
+
+def circle_results(
+    species_rows: Sequence[SpeciesRow],
+    effort_rows: Sequence[EffortRow],
+    current_names: Mapping[str, str],
+) -> CircleResults:
+    """One circle's results from its parsed rows; the center is left for the caller.
+
+    @param current_names: reported common name to current name.
+    @raises AudubonResultsError: the rows hold more than one circle or disagree on a count.
+    """
     code = _circle_code(species_rows, effort_rows)
     counts = _counts(species_rows, effort_rows, current_names)
     if not counts:
@@ -157,9 +168,10 @@ def read_audubon_files(paths: Sequence[Path], current_names: Mapping[str, str]) 
             s.reported_name
             for c in counts
             for s in c.species
-            if s.reported_name not in current_names
+            if current_name(s.reported_name, current_names) is None
         ),
         approximate_participants=frozenset(),
+        center=None,
     )
 
 
@@ -170,7 +182,7 @@ def read_table(path: Path) -> Table:
     """
     lines = list(csv.reader(io.StringIO(_decode(path))))
     for index, header in enumerate(lines):
-        columns = [_column(cell) for cell in header]
+        columns = [column_key(cell) for cell in header]
         kind = next((k for k, need in REQUIRED_COLUMNS.items() if set(need) <= set(columns)), None)
         if kind is None:
             continue
@@ -194,7 +206,7 @@ def _decode(path: Path) -> str:
     raise AudubonFileError(path, "not UTF-8 or Windows-1252 text")
 
 
-def _column(cell: str) -> str:
+def column_key(cell: str) -> str:
     return re.sub(r"[^A-Z0-9]+", " ", cell.upper()).strip()
 
 
@@ -212,17 +224,19 @@ def _rows(
         )
 
 
-def _species_row(kind: ReportKind, row: Row) -> SpeciesRow:
+def species_row(kind: ReportKind, row: Row) -> SpeciesRow:
+    """@raises AudubonFileError: a required cell is blank or a value doesn't parse."""
     cells = row.cells
     if kind is ReportKind.SPECIES:
         return SpeciesRow(
             row=row,
             code=_required(row, "ABBREV"),
             circle_name=_required(row, "NAME"),
-            count_number=_count_number(row, "COUNT YR"),
+            count_number=cbc_count_number(row, "COUNT YR"),
             count_date=_count_date(row, "CNT DT"),
             reported_name=_required(row, "COM NAME"),
-            scientific_name=None,
+            # Only the full download's species report gives a scientific name.
+            scientific_name=cells.get("SCI NAME") or None,
             number=_whole_number(row, "HOW MANY"),
             effort=None,
         )
@@ -243,11 +257,12 @@ def _species_row(kind: ReportKind, row: Row) -> SpeciesRow:
     )
 
 
-def _effort_row(row: Row) -> EffortRow:
+def effort_row(row: Row) -> EffortRow:
+    """@raises AudubonFileError: a required cell is blank or a value doesn't parse."""
     return EffortRow(
         row=row,
         code=_required(row, "ABBREV"),
-        count_number=_count_number(row, "COUNT YR"),
+        count_number=cbc_count_number(row, "COUNT YR"),
         participants=_whole_number(row, "FIELD COUNTERS") or None,
         hours=_hours(row, "HOURS"),
     )
@@ -344,7 +359,7 @@ def _species_count(row: SpeciesRow, current_names: Mapping[str, str]) -> Species
     return SpeciesCount(
         reported_name=row.reported_name,
         scientific_name=row.scientific_name,
-        species=current_names.get(row.reported_name, row.reported_name),
+        species=current_name(row.reported_name, current_names) or row.reported_name,
         number_seen=None if is_count_week else row.number,
         is_count_week=is_count_week,
         mou_bird_id=None,
@@ -359,7 +374,7 @@ def _required(row: Row, column: str) -> str:
     return value
 
 
-def _count_number(row: Row, column: str) -> int:
+def cbc_count_number(row: Row, column: str) -> int:
     number = _whole_number(row, column)
     if not number:
         raise row.error(f"{column} must be a CBC count number, got {row.cells[column]!r}")

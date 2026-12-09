@@ -1,0 +1,5 @@
+﻿OID_,abbrev,name,count_yr,min_temp,max_temp,min_wind,max_wind,wind_direction,min_snow,max_snow,still_water,moving_water,am_cloud,pm_cloud,am_rain_cond_names,pm_rain_cond_names,am_snow_cond_names,pm_snow_cond_names
+1,ZZEX,Example Lake,124,-3.500000000000000,12.000000000000000,0.000000000000000,15.000000000000000,Northwest ,2.000000000000000,4.500000000000000,Frozen,Partly Open,Partly Clear,Cloudy,None,Unknown,"Heavy,Light,None",None
+2,ZZEX,Example Lake,125,30.000000000000000,35.000000000000000,-1.000000000000000,10.000000000000000,Calm,0.000000000000000,0.000000000000000,Open,Unknown,Foggy,Local Fog,Light,"Heavy,Light",Light,None
+3,ZZEX,Example Lake,126,10.000000000000000,20.000000000000000,5.000000000000000,10.000000000000000,North,1.000000000000000,1.000000000000000,Frozen,Frozen,Clear,Clear,None,None,None,None
+4,ZZOT,Other Place,124,1.000000000000000,2.000000000000000,3.000000000000000,4.000000000000000,South,0.000000000000000,0.000000000000000,Open,Open,Clear,Clear,None,None,None,None

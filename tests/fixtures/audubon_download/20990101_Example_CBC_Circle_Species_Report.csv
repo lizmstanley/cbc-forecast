@@ -1,0 +1,9 @@
+﻿OID_,abbrev,name,latitude,longitude,subnational_code,country_code,count_yr,cnt_dt,com_name,sci_name,how_many,totalspecies,editor_comment
+1,ZZOT,Other Place,40.1,-100.2,US-NE,US,124,12/16/2023 0:00:00,Canada Goose,Branta canadensis,9,1,"A comment
+over two lines"
+2,ZZEX,Example Lake,45.000100000000003,-93.000100000000003,US-MN,US,124,12/16/2023 0:00:00,Canada Goose,Branta canadensis,1204,3,
+3,ZZEX,Example Lake,45.000100000000003,-93.000100000000003,US-MN,US,124,12/16/2023 0:00:00,Thayer's Gull,Larus glaucoides thayeri,0,3,
+4,ZZEX,Example Lake,45.000100000000003,-93.000100000000003,US-MN,US,124,12/16/2023 0:00:00,Dark-eyed Junco (Gray-headed),Junco hyemalis caniceps,2,3,"Seen, then lost"
+5,ZZEX,Example Lake,45.000200000000000,-93.000200000000000,US-MN,US,125,12/14/2024 0:00:00,Canada Goose,Branta canadensis,880,1,
+6,ZZEX,Example Lake,45.000200000000000,-93.000200000000000,US-MN,US,126,12/20/2025 0:00:00,Canada Goose,Branta canadensis,,0,
+7,ZZOT,Other Place,40.1,-100.2,US-NE,US,125,12/15/2024 0:00:00,Canada Goose,Branta canadensis,4,1,
