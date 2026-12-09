@@ -9,10 +9,13 @@ from cbc_forecast.forecast.count_day import (
     ForecastGapError,
     MissingHoursError,
     Observed,
+    Provider,
     TooFarAheadError,
     check_reaches,
     count_day_weather,
     count_year,
+    extend,
+    falls_short,
     freezing_degree_days,
 )
 from cbc_forecast.forecast.nws import HourlyForecast
@@ -151,6 +154,92 @@ def test_count_day_weather_comes_from_the_count_day_hours() -> None:
     assert weather.forecast_snowfall_in == pytest.approx(2.0)
     assert weather.snow_depth_in == pytest.approx(5.0)
     assert weather.forecast_freezing_days == 5
+    assert weather.forecast_from == {
+        "low_f": (Provider.NWS,),
+        "high_f": (Provider.NWS,),
+        "mean_wind_mph": (Provider.NWS,),
+        "precip_in": (Provider.NWS,),
+        "snow_depth_in": (Provider.NWS,),
+        "freezing_degree_days": (Provider.NWS,),
+    }
+
+
+def _long_range() -> HourlyForecast:
+    """10 °F, 5 mph, a hundredth of an inch of rain and a tenth of an inch of snow each hour."""
+    start = datetime(2026, 12, 14, tzinfo=UTC)
+    end = datetime(2026, 12, 24, tzinfo=UTC)
+    return HourlyForecast(
+        temperature_f=_hours(start, end, 10.0),
+        wind_mph=_hours(start, end, 5.0),
+        precip_in=_hours(start, end, 0.01),
+        snowfall_in=_hours(start, end, 0.1),
+    )
+
+
+def test_an_nws_forecast_that_reaches_the_count_needs_no_long_range_forecast() -> None:
+    assert not falls_short(_forecast(COUNT_DAY_START + 24 * HOUR), COUNT_DATE, CENTRAL)
+    assert falls_short(_forecast(COUNT_DAY_START + 23 * HOUR), COUNT_DATE, CENTRAL)
+
+
+def test_only_the_layers_nws_ends_short_take_long_range_hours() -> None:
+    full = _forecast(COUNT_DAY_START + 24 * HOUR)
+    snow_ends = COUNT_DAY_START + 3 * HOUR
+    nws = replace(full, snowfall_in=_hours(FORECAST_START, snow_ends, 0.0))
+
+    extended = extend(nws, _long_range(), COUNT_DATE, CENTRAL)
+
+    assert extended.long_range_from == {"snowfall_in": snow_ends}
+    assert extended.temperature_f == full.temperature_f
+    assert extended.snowfall_in[snow_ends - HOUR] == 0.0
+    assert extended.snowfall_in[snow_ends] == 0.1
+
+
+def test_a_count_day_nws_ends_inside_comes_wholly_from_the_long_range_forecast() -> None:
+    nws = _forecast(COUNT_DAY_START + 12 * HOUR)
+
+    extended = extend(nws, _long_range(), COUNT_DATE, CENTRAL)
+    check_reaches(extended, COUNT_DATE, TODAY, CENTRAL)
+    weather = count_day_weather(extended, _observed(), COUNT_DATE, CENTRAL)
+
+    assert (weather.low_f, weather.high_f, weather.mean_wind_mph) == (10.0, 10.0, 5.0)
+    assert weather.precip_in == pytest.approx(0.24)
+    # NWS snowfall reaches the count morning, and the days before are NWS and observed.
+    assert weather.snow_depth_in == pytest.approx(3.0)
+    assert weather.freezing_degree_days == pytest.approx(9 * 12 + (32 - 21.5) + 4 * 9)
+    assert weather.forecast_from == {
+        "low_f": (Provider.OPEN_METEO,),
+        "high_f": (Provider.OPEN_METEO,),
+        "mean_wind_mph": (Provider.OPEN_METEO,),
+        "precip_in": (Provider.OPEN_METEO,),
+        "snow_depth_in": (Provider.NWS,),
+        "freezing_degree_days": (Provider.NWS,),
+    }
+
+
+def test_days_past_the_nws_forecast_take_long_range_hours() -> None:
+    nws = _forecast(COUNT_DAY_START - 48 * HOUR)
+
+    extended = extend(nws, _long_range(), COUNT_DATE, CENTRAL)
+    weather = count_day_weather(extended, _observed(), COUNT_DATE, CENTRAL)
+
+    # Observed 20 °F through noon Dec 14, NWS 23 °F to midnight Dec 17, then 10 °F.
+    assert weather.freezing_degree_days == pytest.approx(9 * 12 + (32 - 21.5) + 2 * 9 + 2 * 22)
+    assert (weather.forecast_freezing_days, weather.observed_freezing_days) == (5, 10)
+    # A tenth of an inch an hour from midnight Dec 17 to 6 AM on count day.
+    assert weather.forecast_snowfall_in == pytest.approx(5.4)
+    assert weather.forecast_from["freezing_degree_days"] == (Provider.NWS, Provider.OPEN_METEO)
+    assert weather.forecast_from["snow_depth_in"] == (Provider.NWS, Provider.OPEN_METEO)
+    assert weather.forecast_from["low_f"] == (Provider.OPEN_METEO,)
+
+
+def test_a_count_past_the_long_range_forecast_names_the_first_day_it_will_reach() -> None:
+    extended = extend(_forecast(FORECAST_START + HOUR), _long_range(), date(2026, 12, 24), CENTRAL)
+
+    with pytest.raises(TooFarAheadError) as caught:
+        check_reaches(extended, date(2026, 12, 24), TODAY, CENTRAL)
+
+    # The long-range forecast ends at midnight UTC Dec 24, 30 hours before the count day ends.
+    assert caught.value.first_run_day == date(2026, 12, 16)
 
 
 def test_snowfall_before_the_observed_depth_was_read_is_not_added_again() -> None:

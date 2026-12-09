@@ -1,7 +1,7 @@
 import json
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -46,12 +46,16 @@ class HourlyForecast:
     """Forecast values for each UTC hour, keyed by the hour's start: °F, mph, and inches.
 
     An amount (precipitation, snowfall) given over several hours is split evenly across them.
+
+    @param long_range_from: for each layer extended past the NWS forecast, by field name, the
+        first hour taken from the longer-range forecast; empty for the NWS forecast alone.
     """
 
     temperature_f: HourlyValues
     wind_mph: HourlyValues
     precip_in: HourlyValues
     snowfall_in: HourlyValues
+    long_range_from: Mapping[str, datetime] = field(default_factory=dict)
 
 
 def fetch_hourly_forecast(

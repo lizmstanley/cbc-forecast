@@ -9,7 +9,7 @@ import pytest
 from cbc_forecast.cbc_results.load import ResultsSource
 from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
-from cbc_forecast.forecast.count_day import CountDayWeather
+from cbc_forecast.forecast.count_day import CountDayWeather, Provider
 from cbc_forecast.forecast.discussion import discuss_weather, note
 from cbc_forecast.forecast.ebird import RecentSightings
 from cbc_forecast.forecast.numbers import NumberForecast
@@ -56,6 +56,7 @@ FORECAST = Forecast(
     results_source=ResultsSource.MOU,
     count_date=date(2026, 12, 19),
     generated_at=datetime(2026, 12, 17, 15, 30, tzinfo=UTC),
+    lead_days=2,
     weather=CountDayWeather(
         low_f=14.0,
         high_f=32.0,
@@ -65,6 +66,18 @@ FORECAST = Forecast(
         freezing_degree_days=154.5,
         forecast_snowfall_in=2.0,
         forecast_freezing_days=5,
+        observed_freezing_days=10,
+        forecast_from=dict.fromkeys(
+            (
+                "low_f",
+                "high_f",
+                "mean_wind_mph",
+                "precip_in",
+                "snow_depth_in",
+                "freezing_degree_days",
+            ),
+            (Provider.NWS,),
+        ),
     ),
     snow_depth_observed_in=3.0,
     snow_depth_observed_on=date(2026, 12, 13),
@@ -382,6 +395,78 @@ def test_json_links_the_methods_document_in_this_repo() -> None:
 
     assert method_url == f"https://github.com/lizmstanley/cbc-forecast/blob/main/{METHOD_PATH}"
     assert (Path(__file__).parents[1] / METHOD_PATH).is_file()
+
+
+def test_an_nws_forecast_has_no_long_range_note_or_credit() -> None:
+    document = _document(FORECAST)
+    markdown = to_markdown(FORECAST)
+
+    assert document["long_range"] is None
+    assert "Open-Meteo" not in markdown
+    assert "less reliable" not in markdown
+
+
+LONG_RANGE = replace(
+    FORECAST,
+    lead_days=10,
+    weather=replace(
+        FORECAST.weather,
+        forecast_from={
+            "low_f": (Provider.OPEN_METEO,),
+            "high_f": (Provider.OPEN_METEO,),
+            "mean_wind_mph": (Provider.OPEN_METEO,),
+            "precip_in": (Provider.OPEN_METEO,),
+            "snow_depth_in": (Provider.NWS, Provider.OPEN_METEO),
+            "freezing_degree_days": (Provider.NWS, Provider.OPEN_METEO),
+        },
+    ),
+)
+
+
+def test_a_long_range_forecast_names_each_input_s_forecast() -> None:
+    inputs = _document(LONG_RANGE)["inputs"]
+    markdown = to_markdown(LONG_RANGE)
+
+    assert inputs["low_f"] == {"value": 14.0, "source": "Open-Meteo forecast"}
+    assert inputs["snow_depth_in"]["source"] == "observed and NWS and Open-Meteo forecast"
+    assert inputs["freezing_degree_days"]["source"] == ("observed and NWS and Open-Meteo forecast")
+    assert "| Low | 14 °F | Open-Meteo forecast |" in markdown
+    assert "plus 2.0 in NWS and Open-Meteo forecast snowfall |" in markdown
+
+
+@pytest.mark.parametrize(
+    ("observed_days", "source"),
+    [(1, "observed and NWS and Open-Meteo forecast"), (0, "NWS and Open-Meteo forecast")],
+    ids=["today-partly-observed", "none-observed"],
+)
+def test_freezing_days_all_forecast_say_observed_only_when_an_hour_was_observed(
+    observed_days: int, source: str
+) -> None:
+    # Two weeks out, the first of the 14 days is today, with this morning observed.
+    two_weeks_out = replace(
+        LONG_RANGE,
+        weather=replace(
+            LONG_RANGE.weather, forecast_freezing_days=14, observed_freezing_days=observed_days
+        ),
+    )
+
+    assert _document(two_weeks_out)["inputs"]["freezing_degree_days"]["source"] == source
+    assert f"| {source} (14 of 14 days used a forecast hour) |" in to_markdown(two_weeks_out)
+
+
+def test_a_long_range_forecast_says_it_is_less_reliable_and_credits_open_meteo() -> None:
+    document = _document(LONG_RANGE)
+    markdown = to_markdown(LONG_RANGE)
+
+    long_range = document["long_range"]
+    assert long_range["lead_days"] == 10
+    assert long_range["note"].startswith("This count is 10 days out")
+    assert "Forecasts more than a week out are much less reliable" in long_range["note"]
+    assert f"**{long_range['note']}**" in markdown
+    credit = next(line for line in document["attribution"] if "Open-Meteo" in line)
+    assert "https://open-meteo.com" in credit
+    assert "CC BY 4.0" in credit
+    assert f"{credit}  " in markdown
 
 
 def test_json_carries_every_number_the_weather_discussion_states() -> None:

@@ -123,6 +123,7 @@ def build_forecast(
     circle: Circle,
     count_date: date,
     generated_at: datetime,
+    lead_days: int,
     weather: CountDayWeather,
     observed: Observed,
     participants: Participants,
@@ -133,6 +134,7 @@ def build_forecast(
     mou_statuses: Mapping[str, MouStatus],
 ) -> Forecast:
     """@param counts: the counts the models were fitted to, in year order.
+    @param lead_days: days from the run's local day to the count.
     @param found: species found by count year, for every count of the circle.
     @param groups: species group by species, as `species_groups.csv` gives it.
     @param inside_circle: eBird sightings inside the circle; None without an eBird key.
@@ -165,6 +167,7 @@ def build_forecast(
         results_source=circle.results_source,
         count_date=count_date,
         generated_at=generated_at,
+        lead_days=lead_days,
         weather=weather,
         snow_depth_observed_in=observed.snow_depth_in,
         snow_depth_observed_on=observed.snow_depth_on,
