@@ -29,6 +29,7 @@ WEATHER_CREDITS = (
     "Observed weather courtesy of the Iowa Environmental Mesonet, Iowa State University"
     " (https://mesonet.agron.iastate.edu)",
 )
+USGS_CREDIT = "River data: U.S. Geological Survey (https://waterdata.usgs.gov)"
 SOURCE_LABELS = {
     ChanceSource.WEATHER: "weather",
     ChanceSource.WITHOUT_WEATHER: "without weather",
@@ -81,9 +82,10 @@ class Forecast:
     @property
     def attribution(self) -> tuple[str, ...]:
         credits = (BIRD_DATA_CREDITS[self.results_source], *WEATHER_CREDITS)
+        river = (USGS_CREDIT,) if self.discussion.rivers else ()
         ebird = () if self.sightings is None else (EBIRD_CREDIT,)
         outlook = () if self.outlook is None else (OUTLOOK_CREDIT,)
-        return (*credits, *ebird, *outlook)
+        return (*credits, *river, *ebird, *outlook)
 
 
 def write_forecast(out: Path, forecast: Forecast) -> tuple[Path, Path]:
@@ -212,6 +214,9 @@ def _discussion_json(discussion: WeatherDiscussion) -> dict[str, object]:
     freeze = discussion.freeze
     return {
         "conditions": [asdict(r) for r in discussion.ranks],
+        "rivers": [
+            {**asdict(r), "observed_on": r.observed_on.isoformat()} for r in discussion.rivers
+        ],
         "what_the_counts_show": None if freeze is None else asdict(freeze),
         "general_context": [asdict(c) for c in discussion.general_context],
     }
@@ -264,7 +269,12 @@ def _worth_noting_json(worth_noting: WorthNoting) -> dict[str, object]:
 
 
 def _discussion_markdown(discussion: WeatherDiscussion) -> list[str]:
-    lines = ["## This year's weather", "", *(f"- {r.text}" for r in discussion.ranks)]
+    lines = [
+        "## This year's weather",
+        "",
+        *(f"- {r.text}" for r in discussion.ranks),
+        *(f"- {r.text}" for r in discussion.rivers),
+    ]
     if discussion.freeze is not None:
         lines += ["", f"**What the counts show.** {discussion.freeze.text}"]
     if discussion.general_context:

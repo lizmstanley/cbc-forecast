@@ -44,3 +44,13 @@ lakes = [
     { dnr_lake_id = "70002600", name = "Lower Prior" },
     { dnr_lake_id = "27065500", name = "Loring" },
 ]
+
+# River flow and temperature, for comparison only: the nearest USGS gauge with a daily record
+# still running on each river through the circle. Jordan is upstream of the circle; St. Paul is
+# downstream of the confluence, so it carries both rivers. Leave this table out for a circle
+# with no gauges; load-rivers then skips it.
+[rivers]
+gauges = [
+    { site_id = "USGS-05330000", river = "Minnesota River", name = "Minnesota River near Jordan, MN" },
+    { site_id = "USGS-05331000", river = "Mississippi River", name = "Mississippi River at St. Paul, MN" },
+]

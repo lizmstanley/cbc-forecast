@@ -18,6 +18,7 @@ from cbc_forecast.circle import (
 from cbc_forecast.cli import main
 from cbc_forecast.lake_ice.load import TrackedLake
 from cbc_forecast.land_cover.load import LatLon
+from cbc_forecast.rivers.usgs import Gauge
 
 CIRCLES = Path(__file__).parent.parent / "circles"
 VALID = """
@@ -56,6 +57,7 @@ def test_bloomington_settings_name_its_sources() -> None:
     assert settings.north_snow == NorthSnowStations(
         daily=("MNTDLH", "MN3303", "MNTINL"), daily_network="MNCLIMATE"
     )
+    assert [gauge.site_id for gauge in settings.rivers or ()] == ["USGS-05330000", "USGS-05331000"]
 
 
 def test_settings_load_every_field(tmp_path: Path) -> None:
@@ -66,6 +68,41 @@ def test_settings_load_every_field(tmp_path: Path) -> None:
     assert settings.airport.hourly == ("DEN", "BJC")
     assert settings.north_snow is None
     assert settings.lake_ice is None
+    assert settings.rivers is None
+
+
+def test_river_gauges_load_when_the_table_is_present(tmp_path: Path) -> None:
+    text = VALID + (
+        "[rivers]\n"
+        'gauges = [{ site_id = "USGS-06714000", river = "South Platte River",'
+        ' name = "South Platte River at Denver, CO" }]\n'
+    )
+
+    settings = load_circle_settings(_settings_file(tmp_path, text))
+
+    assert settings.rivers == (
+        Gauge("USGS-06714000", "South Platte River", "South Platte River at Denver, CO"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("gauges", "detail"),
+    [
+        ('[{ site_id = "06714000", river = "R", name = "N" }]', r"rivers.gauges\[0\].site_id"),
+        ('[{ site_id = "USGS-06714000", name = "N" }]', r"rivers.gauges\[0\].river is missing"),
+        (
+            '[{ site_id = "USGS-06714000", river = "R", name = "A" },'
+            ' { site_id = "USGS-06714000", river = "R", name = "B" }]',
+            "rivers.gauges lists a gauge twice",
+        ),
+    ],
+    ids=["no agency prefix", "no river", "repeated gauge"],
+)
+def test_an_invalid_gauge_names_the_field(tmp_path: Path, gauges: str, detail: str) -> None:
+    text = VALID + f"[rivers]\ngauges = {gauges}\n"
+
+    with pytest.raises(CircleSettingsError, match=detail):
+        load_circle_settings(_settings_file(tmp_path, text))
 
 
 def test_lake_ice_lakes_load_when_the_table_is_present(tmp_path: Path) -> None:
@@ -181,8 +218,12 @@ def test_a_settings_file_that_is_not_utf8_names_it(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("command", "logged"),
-    [("load-north-snow", "no north_snow stations"), ("load-lake-ice", "no lake_ice source")],
-    ids=["north snow", "lake ice"],
+    [
+        ("load-north-snow", "no north_snow stations"),
+        ("load-lake-ice", "no lake_ice source"),
+        ("load-rivers", "no river gauges"),
+    ],
+    ids=["north snow", "lake ice", "rivers"],
 )
 def test_a_loader_skips_a_circle_without_its_source(
     tmp_path: Path,

@@ -1,4 +1,5 @@
 import argparse
+import http.client
 import logging
 import os
 from collections.abc import Callable, Sequence
@@ -76,6 +77,9 @@ from cbc_forecast.model.fit import Model
 from cbc_forecast.model.report import load_species_groups, write_results
 from cbc_forecast.model.validate import leave_one_year_out, score
 from cbc_forecast.north_snow import load as north_snow
+from cbc_forecast.rivers.load import fetch_window as fetch_river_window
+from cbc_forecast.rivers.load import store_windows as store_river_windows
+from cbc_forecast.rivers.usgs import UsgsFormatError, cache_file_name, is_final
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +87,7 @@ DEFAULT_CACHE_DIR = Path(".cache/moumn")
 DEFAULT_WEATHER_CACHE_DIR = Path(".cache/iem")
 DEFAULT_LAND_COVER_CACHE_DIR = Path(".cache/mrlc")
 DEFAULT_LAKE_ICE_CACHE_DIR = Path(".cache/dnr")
+DEFAULT_RIVER_CACHE_DIR = Path(".cache/usgs")
 DEFAULT_OUTPUT_DIR = Path("output")
 DEFAULT_RESULTS_DIR = Path("results")
 DEFAULT_FORECAST_DIR = Path("forecasts")
@@ -106,6 +111,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         _load_north_snow(settings, args.date, args.cache_dir)
     elif args.command == "load-lake-ice":
         _load_lake_ice(settings, args.cache_dir)
+    elif args.command == "load-rivers":
+        _load_rivers(settings, args.date, args.cache_dir)
     elif args.command == "load-land-cover":
         _load_land_cover(settings, args.cache_dir)
     elif args.command == "chart-land-cover":
@@ -209,6 +216,23 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         default=DEFAULT_LAKE_ICE_CACHE_DIR,
         help=f"where downloads are saved (default {DEFAULT_LAKE_ICE_CACHE_DIR})",
+    )
+    load_rivers = commands.add_parser(
+        "load-rivers",
+        parents=[circle_option],
+        help="load USGS river discharge and water temperature at the circle's gauges for each"
+        " count date and the 14 days before it",
+    )
+    load_rivers.add_argument(
+        "--date",
+        type=date.fromisoformat,
+        help="load this date (YYYY-MM-DD) instead of every count date, such as an upcoming count",
+    )
+    load_rivers.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=DEFAULT_RIVER_CACHE_DIR,
+        help=f"where approved downloads are kept (default {DEFAULT_RIVER_CACHE_DIR})",
     )
     load_land_cover = commands.add_parser(
         "load-land-cover",
@@ -431,6 +455,45 @@ def _load_lake_ice(settings: CircleSettings, cache_dir: Path) -> None:
         )
 
 
+def _load_rivers(settings: CircleSettings, target: date | None, cache_dir: Path) -> None:
+    gauges = settings.rivers
+    if gauges is None:
+        logger.info("no river gauges in the circle's settings, so nothing to load")
+        return
+    # Only approved readings are saved, so provisional ones are downloaded fresh each run
+    # until USGS approves them.
+    fetcher = CachedFetcher(cache_dir, PoliteDownloader(), cache_file_name, keep=is_final)
+    with psycopg.connect(database_url()) as conn:
+        migrate(conn)
+        targets = (
+            [target]
+            if target is not None
+            else count_dates(conn, _circle_id(conn, settings.results))
+        )
+    loaded = [
+        fetch_river_window(fetcher.get_bytes, gauges, Window(t, settings.time_zone))
+        for t in targets
+    ]
+    with psycopg.connect(database_url()) as conn:
+        store_river_windows(conn, gauges, loaded)
+    logger.info(
+        "loaded river readings for %d dates from %d gauges: %d daily means, %d provisional",
+        len(loaded),
+        len(gauges),
+        sum(len(w.readings) for w in loaded),
+        sum(not r.is_approved for w in loaded for r in w.readings),
+    )
+
+
+def _refresh_rivers(settings: CircleSettings, target: date) -> None:
+    # River flow is context in the discussion, not a model input, so a USGS outage leaves the
+    # last stored readings in place instead of stopping the forecast.
+    try:
+        _load_rivers(settings, target, DEFAULT_RIVER_CACHE_DIR)
+    except (OSError, http.client.HTTPException, UsgsFormatError) as err:
+        logger.warning("river readings not refreshed, using those already stored: %s", err)
+
+
 def _load_land_cover(settings: CircleSettings, cache_dir: Path) -> None:
     center = settings.center
     fetcher = mrlc_fetcher(cache_dir)
@@ -524,6 +587,7 @@ def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
         nws=retrying(PoliteDownloader(), attempts=NWS_ATTEMPTS, wait_s=NWS_RETRY_WAIT_S),
         ebird=keyed_downloader(os.environ),
         refresh_airport_weather=lambda day: _load_airport_weather(settings, day, args.cache_dir),
+        refresh_rivers=lambda day: _refresh_rivers(settings, day),
     )
     if sources.ebird is None:
         logger.info("no %s set, so no eBird sightings", KEY_VARIABLE)

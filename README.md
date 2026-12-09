@@ -4,7 +4,7 @@ How much does count-day weather shape Christmas Bird Count (CBC) results, and wh
 
 A CBC is a one-day bird census inside a fixed circle 15 miles across. Each year's totals swing for many reasons. Weather on count day is one the counters cannot control: snow cover, wind, cold, and open water change both where birds are and how well people find them. This project measures that effect, with habitat held constant, and turns it into the CBC Forecast: before a count, it uses the weather forecast for count day to predict which species the count will likely find and the expected species total.
 
-Status: CBC results, the weather counters recorded on count day, airport weather, snow depth up north, land cover, and metro lake freeze-up dates load into PostGIS, a first per-species weather model is fitted and validated, and `forecast` turns the National Weather Service forecast into a CBC Forecast for an upcoming count.
+Status: CBC results, the weather counters recorded on count day, airport weather, snow depth up north, river flow and temperature, land cover, and metro lake freeze-up dates load into PostGIS, a first per-species weather model is fitted and validated, and `forecast` turns the National Weather Service forecast into a CBC Forecast for an upcoming count.
 
 ## Approach
 
@@ -20,6 +20,7 @@ Status: CBC results, the weather counters recorded on count day, airport weather
 - **CBC results:** the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)) for the Bloomington count circle, or, for any circle, the compiler's own [Audubon CBC data](https://www.audubon.org/community-science/christmas-bird-count/access-christmas-bird-count-results) files.
 - **Forecast:** the [National Weather Service](https://www.weather.gov/documentation/services-web-api) forecast for count day.
 - **Weather:** hourly airport observations (ASOS) and the daily climate records for Minneapolis-St. Paul, Duluth, Grand Rapids, and International Falls from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM) at Iowa State University.
+- **Rivers:** daily discharge and water temperature from U.S. Geological Survey stream gauges, through the [USGS Water Data APIs](https://api.waterdata.usgs.gov/).
 - **Land cover:** [Annual National Land Cover Database](https://www.mrlc.gov/data) (Annual NLCD) from the Multi-Resolution Land Characteristics Consortium (MRLC).
 - **Lake ice:** ice-in and ice-out dates from the [Minnesota DNR](https://www.dnr.state.mn.us/ice_in/index.html) State Climatology Office, as LakeFinder shows them.
 
@@ -73,9 +74,15 @@ lakes = [
     { dnr_lake_id = "19002100", name = "Alimagnet" },
     # ...
 ]
+
+[rivers]                          # optional: USGS stream gauges in or near the circle
+gauges = [
+    { site_id = "USGS-05330000", river = "Minnesota River", name = "Minnesota River near Jordan, MN" },
+    # ...
+]
 ```
 
-Every field is required except the `[north_snow]` and `[lake_ice]` tables: a circle without one skips `load-north-snow` or `load-lake-ice`. A missing field, or one with the wrong type or shape, stops the command and names the file and field. Commands look for `circles/` in the current directory, so run them from the repository root.
+Every field is required except the `[north_snow]`, `[lake_ice]`, and `[rivers]` tables: a circle without one skips `load-north-snow`, `load-lake-ice`, or `load-rivers`. A missing field, or one with the wrong type or shape, stops the command and names the file and field. Commands look for `circles/` in the current directory, so run them from the repository root.
 
 ### Add a circle
 
@@ -83,7 +90,7 @@ Every field is required except the `[north_snow]` and `[lake_ice]` tables: a cir
 2. Set `center` to the circle's center, and `[results]` to where its history comes from: for an MOU circle, `circle_id` is the `cid` in the circle's page URL on the [MOU site](https://moumn.org/CBC/); for any other circle, see [From your own Audubon CBC data](#from-your-own-audubon-cbc-data).
 3. Set `time_zone` to the circle's [IANA time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), such as `America/New_York`.
 4. Pick airport stations near the circle with IEM's [ASOS download service](https://mesonet.agron.iastate.edu/request/download.phtml) station picker: the long-running one first. Pick the daily climate record from IEM's [daily climate data](https://mesonet.agron.iastate.edu/request/coop/fe.phtml) for the circle's state; `daily_network` is the state's climate network, such as `WICLIMATE`, and `daily_station` a station in it with snow depth for every count year.
-5. For snow depth up north, add a `[north_snow]` table with daily climate records north of the circle in one IEM network. For a Minnesota circle, add a `[lake_ice]` table with nearby lakes from the DNR's [lake ice data](https://www.dnr.state.mn.us/ice_out/index.html), using each lake's 8-digit DNR id. Leave out either table the circle has no source for.
+5. For snow depth up north, add a `[north_snow]` table with daily climate records north of the circle in one IEM network. For a Minnesota circle, add a `[lake_ice]` table with nearby lakes from the DNR's [lake ice data](https://www.dnr.state.mn.us/ice_out/index.html), using each lake's 8-digit DNR id. For river flow, add a `[rivers]` table with the nearest USGS gauge on each river through the circle that has a daily discharge record still running; find them on the [USGS water data map](https://waterdata.usgs.gov/), and write each site number with its `USGS-` prefix. Leave out any of these tables the circle has no source for.
 6. Run the loaders and the forecast with `--circle <name>`.
 
 ## Load CBC results
@@ -206,6 +213,31 @@ All three come from IEM's [daily climate data](https://mesonet.agron.iastate.edu
 Table: `north_snow_depth` (one row per station and day). The function `north_snow_on(circle_id, date)` gives, for each station, the snow depth on that date and its rank among that date and the circle's counts before it: 1 is the deepest, ties share a rank, and `counts_ranked` is how many of those dates have a reading. A count is ranked only against earlier counts, so its rank is what it would have been on its own count day. A day not yet observed has no depth and no rank, so before a count, pass the latest observed day, such as yesterday, to rank the latest depth against every past count. The view `cbc_count_north_snow` gives the same for every dated count.
 
 Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
+
+## Load river gauges
+
+```sh
+uv run cbc-forecast load-rivers
+uv run cbc-forecast load-rivers --date 2026-12-19
+```
+
+When lakes freeze, waterfowl and gulls crowd onto the rivers that stay open, and the Minnesota River runs through the Bloomington circle and meets the Mississippi inside it at Fort Snelling. This loads daily mean discharge and, where the gauge measured it, daily mean water temperature at each gauge in the circle's `[rivers]` table, for each of the circle's count dates and the 14 days before it, so run `load-cbc` first. `--date` loads one date instead, such as an upcoming count; USGS posts a day's mean the day after, so before a count the window fills up through yesterday.
+
+Bloomington's gauges are the nearest on each river with a daily record that is still running:
+
+| Gauge | USGS site | Discharge (ft³/s) | Water temperature (°C) |
+|---|---|---|---|
+| Minnesota River near Jordan, MN | [05330000](https://waterdata.usgs.gov/monitoring-location/USGS-05330000/) | from October 1934 | July 1973 to March 1999 |
+| Mississippi River at St. Paul, MN | [05331000](https://waterdata.usgs.gov/monitoring-location/USGS-05331000/) | from March 1892 | October 1977 to December 1990 |
+
+Jordan is upstream of the circle and St. Paul downstream of the confluence, so St. Paul carries both rivers. Discharge covers every count. Water temperature covers count days only from 1973 to 1997 at Jordan (11 counts) and 1977 to 1989 at St. Paul (12), since neither gauge has measured it since. The Minnesota River gauge at Fort Snelling State Park sits inside the circle, but its daily discharge runs only from 2004 to 2019, so it can't serve an upcoming count or most past ones.
+
+- **What's stored.** USGS's daily mean (statistic `00003`) for discharge (parameter `00060`) and water temperature (`00010`), as published, in ft³/s and °C. A day USGS gives no value for has no row. Each row keeps whether USGS has approved it and its qualifiers. Winter discharge often carries `ESTIMATED` or `ICE`, because ice on the river throws off the stage-to-flow rating, so USGS estimates it until it reviews the record.
+- **Polite fetching.** One request per gauge per date, at least one second apart, with the same 429 and 503 retries as the other loaders. A download is kept in `.cache/usgs/` (gitignored) only once USGS has approved every value in it. Provisional values, such as the last year or so of counts and any upcoming count, can still change, so they're downloaded fresh on every run until approved. A rerun replaces each window's rows, so it stores the same rows. A download that does not parse stops the load and names its URL; if a saved copy is the one that fails, delete its file in `.cache/usgs/` and rerun.
+
+Tables: `river_gauge` (one row per gauge, with its river) and `river_daily` (one row per gauge, day, and measure: `discharge_cfs` or `water_temp_c`). The function `river_on(circle_id, date)` gives one row per loaded gauge with a reading on that date, from any circle's settings, like `north_snow_on`: `discharge_cfs` and `water_temp_c`, and for each, its rank among that date and the circle's counts before it (1 is the lowest; ties share a rank) and how many of those dates have a reading (`counts_with_discharge`, `counts_with_water_temp`). A count is ranked only against earlier counts, so its rank is what it would have been on its own count day. Before a count, pass the latest day loaded, such as yesterday, to rank it against every past count. The view `cbc_count_river` gives the same for every dated count. River measures aren't a model input yet.
+
+River data: U.S. Geological Survey, [USGS Water Data](https://waterdata.usgs.gov/), public domain.
 
 ## Load land cover
 
@@ -353,12 +385,12 @@ Bird data: the MOU's published CBC results, or for a circle loaded from Audubon 
 uv run cbc-forecast forecast --date 2026-12-19
 ```
 
-This writes the CBC Forecast for that count date to `forecasts/2026-12-19.json` and `forecasts/2026-12-19.md`: how this year's weather compares with past counts, this winter's finch irruption outlook, what's worth noting, the likely species (70% or more), possible species (30% to 70%), long shots (5% to 30%), and the expected species total with an 80% range and the 10-count average next to it. Species under 5% are left out of the markdown but kept in the JSON. Run `load-cbc`, `load-weather`, `load-airport-weather`, and `load-land-cover` first; the circle's center comes from `load-land-cover`, and the command stops and says so when it's missing. Fitting and validating both model versions takes a few minutes. The command doesn't commit anything, so `forecasts/` goes into git only when you add it.
+This writes the CBC Forecast for that count date to `forecasts/2026-12-19.json` and `forecasts/2026-12-19.md`: how this year's weather compares with past counts, this winter's finch irruption outlook, what's worth noting, the likely species (70% or more), possible species (30% to 70%), long shots (5% to 30%), and the expected species total with an 80% range and the 10-count average next to it. Species under 5% are left out of the markdown but kept in the JSON. Run `load-cbc`, `load-weather`, `load-airport-weather`, `load-rivers`, and `load-land-cover` first; the circle's center comes from `load-land-cover`, and the command stops and says so when it's missing. Fitting and validating both model versions takes a few minutes. The command doesn't commit anything, so `forecasts/` goes into git only when you add it.
 
 The NWS forecast reaches about 7 days out. A date past the end of it stops with the first day the command can run, so for a December 19 count that's around December 13.
 
 > [!NOTE]
-> Each run downloads the NWS forecast fresh, since it changes with every update. It also reloads observed airport weather for the count's window (the same as `load-airport-weather --date`), so the days already past are up to date.
+> Each run downloads the NWS forecast fresh, since it changes with every update. It also reloads observed airport weather and river readings for the count's window (the same as `load-airport-weather --date` and `load-rivers --date`), so the days already past are up to date. If USGS can't be reached, the run logs a warning and uses the river readings already stored, since river flow isn't a model input.
 
 **Count-day inputs.** The same definitions the model was fitted on, so the forecast feeds it like any other year:
 
@@ -375,7 +407,7 @@ The NWS forecast reaches about 7 days out. A date past the end of it stops with 
 
 **Recent eBird sightings (optional).** Set your own [eBird API key](https://ebird.org/api/keygen) as `EBIRD_API_KEY` and the forecast flags each species reported inside the circle in the last 7 days, next to its chance. The flag doesn't change the chance. It asks eBird for recent observations within 13 km of the center (the API takes whole km, and the circle's radius is 12.07 km), then keeps only the ones inside the circle's boundary. eBird returns the most recent report of each species, so a species whose latest report was just outside the circle isn't flagged even if it was seen inside earlier in the week. Names are matched to the model's species by common name; eBird names that match none (like `gull sp.`) are listed in the JSON. The key is sent in a request header only, never passed on to a redirect, and never logged or written to a file, and eBird responses aren't cached. A failed eBird request (a bad key, or eBird down) stops the run so you notice; unset `EBIRD_API_KEY` to forecast without the flags. Without a key there's no flag column and no eBird credit.
 
-**This year's weather.** Each weather input gets one sentence ranking it against every past count with complete weather, such as "No snow on the ground, as in 17 of 59 past counts" or "Mean wind 16 mph: windier than 55 of 59 past counts, the windiest since 2004". Values are compared as the JSON rounds them. The "since" year is the latest past count at least as extreme, and shows only when 5 or more counts came after it.
+**This year's weather.** Each weather input gets one sentence ranking it against every past count with complete weather, such as "No snow on the ground, as in 17 of 59 past counts" or "Mean wind 16 mph: windier than 55 of 59 past counts, the windiest since 2004". Values are compared as the JSON rounds them. The "since" year is the latest past count at least as extreme, and shows only when 5 or more counts came after it. Each river gauge then gets one sentence comparing its latest daily discharge in the count's window, usually yesterday's, with its discharge on every past count day, such as "Minnesota River near Jordan, MN: 4,510 ft³/s on December 7, higher than on 50 of 59 past count days". It's a plain comparison: the model doesn't use river flow, so the forecast claims no effect from it.
 
 What the counts show is kept to the one weather effect validation backs: freezing degree-days for waterfowl and gulls. When validation chose the weather model for at least one waterfowl or gull species, a sentence gives the mean number of the waterfowl and gull species the model fits found on the past counts in this year's third for freezing degree-days (the mildest, middle, or coldest third), against the other counts, and says it's not the weather's effect alone, since the species total also moved with the decades.
 
@@ -385,9 +417,9 @@ General birding knowledge comes from a fixed table, labeled as such and not draw
 
 **Irruption outlook.** Redpolls, siskins, crossbills, and grosbeaks swing from year to year with northern seed crops, which the weather model doesn't see. Each fall the [Finch Research Network](https://finchnetwork.org) publishes a Winter Finch Forecast. [`irruption_outlooks.json`](src/cbc_forecast/forecast/irruption_outlooks.json) holds, by count year, a link to it, a two- or three-sentence summary in our own words of what it says for Minnesota, and the species it clearly calls in or scarce for Minnesota. Species the outlook calls mixed, or that its eastern forecast and central alert call differently, get no direction. The forecast shows the summary with the links, credits the source, and marks forecast species with their direction in Worth noting. The outlook doesn't change any chance. A count year with no entry gets no note. The outlook is Minnesota's, so a circle elsewhere still sees it, labeled for Minnesota. To add a season, add an entry keyed by its count year once the new forecast is out; species names must match [`species_names.csv`](src/cbc_forecast/cbc_results/species_names.csv), which a test checks.
 
-**JSON.** For the site that publishes the forecast: `date`, `generated_at`, `inputs` (each with its value and whether it was forecast, observed, or both), `species` (each with `chance`, `band`, `model`, and `seen_recently` when eBird was used), `total` (`expected`, `range_80`, `history_average`, and the held-out mean errors), `ebird` (null without a key), `weather_discussion` (`conditions`, each with its value, the past counts below, the same, and above, `as_extreme_since`, its third, and its sentence; `what_the_counts_show`, null when no sentence applies; `general_context`), `irruption_outlook` (`source`, `links`, `summary`, and `species` with each direction; null when the season has no entry), `worth_noting` (`items`, the sentences in order, and the numbers behind each, with `irruption_outlook` null when the season has no entry), and `attribution`.
+**JSON.** For the site that publishes the forecast: `date`, `generated_at`, `inputs` (each with its value and whether it was forecast, observed, or both), `species` (each with `chance`, `band`, `model`, and `seen_recently` when eBird was used), `total` (`expected`, `range_80`, `history_average`, and the held-out mean errors), `ebird` (null without a key), `weather_discussion` (`conditions`, each with its value, the past counts below, the same, and above, `as_extreme_since`, its third, and its sentence; `rivers`, each gauge's latest discharge with its day, the past count days below, the same, and above, and its sentence; `what_the_counts_show`, null when no sentence applies; `general_context`), `irruption_outlook` (`source`, `links`, `summary`, and `species` with each direction; null when the season has no entry), `worth_noting` (`items`, the sentences in order, and the numbers behind each, with `irruption_outlook` null when the season has no entry), and `attribution`.
 
-Forecast data from the National Weather Service. Bird data: the MOU's published CBC results, or for a circle loaded from Audubon files, Audubon's CBC data with its credit line above. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University. Irruption outlook summarized from the Finch Research Network's Winter Finch Forecast.
+Forecast data from the National Weather Service. Bird data: the MOU's published CBC results, or for a circle loaded from Audubon files, Audubon's CBC data with its credit line above. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University. River data: U.S. Geological Survey. Irruption outlook summarized from the Finch Research Network's Winter Finch Forecast.
 
 ## License
 

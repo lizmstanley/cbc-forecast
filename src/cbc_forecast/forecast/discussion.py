@@ -1,5 +1,6 @@
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from enum import StrEnum
 from statistics import fmean
 
@@ -9,6 +10,7 @@ from cbc_forecast.forecast.ebird import DAYS_BACK, RecentSightings
 from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook
 from cbc_forecast.forecast.species import Band, SpeciesForecast
 from cbc_forecast.model.data import CountYear, Inputs
+from cbc_forecast.rivers.load import LatestDischarge
 
 # Validation backs weather only for these groups, through freezing degree-days.
 WATER_GROUPS = frozenset({"waterfowl", "gulls"})
@@ -225,8 +227,23 @@ GENERAL_CONTEXT = (
 
 
 @dataclass(frozen=True)
+class RiverRank:
+    """A gauge's latest discharge before the count against its discharge on past count days."""
+
+    gauge: str
+    observed_on: date
+    discharge_cfs: int
+    past_counts: int
+    below: int
+    same: int
+    above: int
+    text: str
+
+
+@dataclass(frozen=True)
 class WeatherDiscussion:
     ranks: tuple[Rank, ...]
+    rivers: tuple[RiverRank, ...]
     freeze: FreezeFinding | None
     general_context: tuple[GeneralContext, ...]
 
@@ -297,13 +314,18 @@ def discuss_weather(
     past: Sequence[CountYear],
     species: Sequence[SpeciesForecast],
     groups: Mapping[str, str],
+    rivers: Sequence[LatestDischarge],
 ) -> WeatherDiscussion:
-    """@param past: counts before this year with complete weather, in year order."""
+    """@param past: counts before this year with complete weather, in year order.
+    @param rivers: each gauge's latest discharge in the count's window; a gauge with no past
+        count day to compare is left out.
+    """
     weather = [c.inputs for c in past if c.inputs is not None]
     ranks = tuple(rank(condition, this_year, weather) for condition in CONDITIONS)
     by_input = {r.input: r for r in ranks}
     return WeatherDiscussion(
         ranks,
+        tuple(river_rank(r) for r in rivers if r.past_discharges),
         freeze_finding(this_year.freezing_degree_days, past, species, groups),
         tuple(
             rule.context for rule in GENERAL_CONTEXT if rule.applies(by_input[rule.context.input])
@@ -332,6 +354,24 @@ def rank(condition: Condition, this_year: Inputs, past: Sequence[Inputs]) -> Ran
         "",
     )
     return replace(ranked, text=_rank_text(condition, ranked, values, is_low))
+
+
+def river_rank(latest: LatestDischarge) -> RiverRank:
+    """Discharge compares to the whole cubic foot per second, as the sentence shows it."""
+    value = round(latest.discharge_cfs)
+    past = [round(v) for v in latest.past_discharges]
+    below = sum(v < value for v in past)
+    above = sum(v > value for v in past)
+    same = len(past) - below - above
+    day = latest.observed_on
+    if above > below:
+        comparison = f"lower than on {above} of {len(past)} past count days"
+    elif below:
+        comparison = f"higher than on {below} of {len(past)} past count days"
+    else:
+        comparison = f"the same as on all {len(past)} past count days"
+    text = f"{latest.gauge}: {value:,} ft³/s on {day:%B} {day.day}, {comparison}."
+    return RiverRank(latest.gauge, day, value, len(past), below, same, above, text)
 
 
 def third(value: float, values: Collection[float]) -> Third:

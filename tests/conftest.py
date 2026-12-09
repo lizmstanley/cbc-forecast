@@ -6,6 +6,7 @@ import pytest
 
 from cbc_forecast.circle import AirportStations, CircleSettings, MouResults
 from cbc_forecast.land_cover.load import LatLon
+from cbc_forecast.rivers.usgs import Gauge
 
 FIXTURES = Path(__file__).parent / "fixtures" / "moumn"
 CIRCLE_ID = 900
@@ -17,6 +18,7 @@ EXAMPLE_CIRCLE = CircleSettings(
     airport=AirportStations(hourly=("MSP", "FCM"), daily="MNTMSP", daily_network="MNCLIMATE"),
     north_snow=None,
     lake_ice=None,
+    rivers=(Gauge("USGS-05330000", "Minnesota River", "Minnesota River near Jordan, MN"),),
 )
 CHART = "https://moumn.org/CBC/count_specific_location.php?cid=900&bid={bid}&smooth=1"
 GOOSE_CHART = CHART.format(bid=1065)

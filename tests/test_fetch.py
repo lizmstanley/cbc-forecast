@@ -46,6 +46,23 @@ def test_refreshed_fetcher_downloads_again_and_saves_the_new_copy(tmp_path: Path
     assert (refreshed, cached) == (b"second", b"second")
 
 
+def test_download_the_keep_rule_rejects_is_not_saved_and_is_downloaded_again(
+    tmp_path: Path,
+) -> None:
+    bodies = iter([b"provisional", b"approved", b"never asked for"])
+    downloads: list[str] = []
+
+    def download(url: str) -> bytes:
+        downloads.append(url)
+        return next(bodies)
+
+    fetcher = CachedFetcher(tmp_path, download, keep=lambda body: body == b"approved")
+    bodies_read = [fetcher.get_bytes(URL) for _ in range(3)]
+
+    assert bodies_read == [b"provisional", b"approved", b"approved"]
+    assert downloads == [URL, URL]
+
+
 class FakeResponse:
     def __enter__(self) -> FakeResponse:
         return self

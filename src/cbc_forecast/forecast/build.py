@@ -14,6 +14,7 @@ from cbc_forecast.forecast.species import SpeciesForecast
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.fit import Model
 from cbc_forecast.model.validate import leave_one_year_out, score
+from cbc_forecast.rivers.load import LatestDischarge
 
 
 @dataclass(frozen=True)
@@ -58,12 +59,14 @@ def build_forecast(
     participants: Participants,
     inside_circle: Sequence[Sighting] | None,
     outlook: IrruptionOutlook | None,
+    rivers: Sequence[LatestDischarge],
 ) -> Forecast:
     """@param counts: the counts the models were fitted to, in year order.
     @param found: species found by count year, for every count of the circle.
     @param groups: species group by species, as `species_groups.csv` gives it.
     @param inside_circle: eBird sightings inside the circle; None without an eBird key.
     @param outlook: the season's irruption outlook; None when the season has none.
+    @param rivers: each gauge's latest discharge in the count's window.
     """
     year = count_year(count_date)
     inputs = Inputs(
@@ -110,7 +113,7 @@ def build_forecast(
         total_check=models.total_check,
         history_average=fmean(len(c.found) for c in models.weather.history(year)),
         sightings=sightings,
-        discussion=discuss_weather(inputs, past, species, groups),
+        discussion=discuss_weather(inputs, past, species, groups, rivers),
         outlook=outlook,
         worth_noting=note(
             species,

@@ -149,11 +149,32 @@ def _observed(conn: psycopg.Connection) -> None:
     )
 
 
-def _sources(refreshed: list[date], environ: dict[str, str]) -> Sources:
+def _river_discharge(conn: psycopg.Connection) -> None:
+    """One gauge: 3000 ft³/s two days before the count, against 2000 and 4000 on the 2022 and
+    2023 count days."""
+    conn.execute("DELETE FROM public.river_daily")
+    conn.execute(
+        "INSERT INTO public.river_gauge (site_id, river, name)"
+        " VALUES ('USGS-05330000', 'Minnesota River', 'Minnesota River near Jordan, MN')"
+        " ON CONFLICT (site_id) DO NOTHING"
+    )
+    conn.execute(
+        "INSERT INTO public.river_daily"
+        " (site_id, observed_on, measure, value, is_approved, qualifiers)"
+        " VALUES ('USGS-05330000', '2022-12-15', 'discharge_cfs', 2000, true, '{}'),"
+        " ('USGS-05330000', '2023-12-15', 'discharge_cfs', 4000, true, '{}'),"
+        " ('USGS-05330000', '2026-12-17', 'discharge_cfs', 3000, false, '{}')"
+    )
+
+
+def _sources(
+    refreshed: list[date], environ: dict[str, str], rivers_refreshed: list[date] | None = None
+) -> Sources:
     return Sources(
         nws=PoliteDownloader(min_interval_s=0),
         ebird=keyed_downloader(environ),
         refresh_airport_weather=refreshed.append,
+        refresh_rivers=(rivers_refreshed if rivers_refreshed is not None else []).append,
     )
 
 
@@ -179,13 +200,24 @@ def test_forecast_combines_observed_and_forecast_weather_with_the_model(
     conn: psycopg.Connection, requests: list[urllib.request.Request]
 ) -> None:
     refreshed: list[date] = []
+    rivers_refreshed: list[date] = []
+    _river_discharge(conn)
 
     forecast = run_forecast(
-        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources(refreshed, {})
+        conn,
+        CIRCLE_ID,
+        EXAMPLE_CIRCLE,
+        COUNT_DATE,
+        NOW,
+        None,
+        _sources(refreshed, {}, rivers_refreshed),
     )
 
     weather = forecast.weather
-    assert refreshed == [COUNT_DATE]
+    assert (refreshed, rivers_refreshed) == ([COUNT_DATE], [COUNT_DATE])
+    assert [(r.discharge_cfs, r.past_counts, r.below) for r in forecast.discussion.rivers] == [
+        (3000, 2, 1)
+    ]
     assert (weather.low_f, weather.high_f) == pytest.approx((14.0, 32.0))
     assert weather.precip_in == pytest.approx(0.5)
     assert weather.snow_depth_in == pytest.approx(5.0)
@@ -280,13 +312,13 @@ def test_a_count_past_the_nws_forecast_names_the_first_day_it_can_run(
     conn: psycopg.Connection, requests: list[urllib.request.Request]
 ) -> None:
     refreshed: list[date] = []
+    rivers_refreshed: list[date] = []
+    sources = _sources(refreshed, {}, rivers_refreshed)
 
     with pytest.raises(TooFarAheadError, match="run on or after 2026-12-16"):
-        run_forecast(
-            conn, CIRCLE_ID, EXAMPLE_CIRCLE, date(2026, 12, 21), NOW, None, _sources(refreshed, {})
-        )
+        run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, date(2026, 12, 21), NOW, None, sources)
 
-    assert refreshed == []
+    assert (refreshed, rivers_refreshed) == ([], [])
 
 
 def test_a_circle_without_a_center_stops_before_any_download(
