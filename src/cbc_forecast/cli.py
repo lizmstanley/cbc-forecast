@@ -1,5 +1,6 @@
 import argparse
 import logging
+import os
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -19,7 +20,17 @@ from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.count_weather.load import load_circle_weather
 from cbc_forecast.count_weather.page import parse_weather_summary, weather_summary_url
 from cbc_forecast.db import database_url, migrate
-from cbc_forecast.fetch import CachedFetcher, PoliteDownloader
+from cbc_forecast.fetch import CachedFetcher, PoliteDownloader, retrying
+from cbc_forecast.forecast.count_day import (
+    CountDateNotAheadError,
+    ForecastGapError,
+    MissingHoursError,
+    TooFarAheadError,
+)
+from cbc_forecast.forecast.data import CenterNotLoadedError, NoParticipantsError, NoSnowDepthError
+from cbc_forecast.forecast.ebird import KEY_VARIABLE, keyed_downloader
+from cbc_forecast.forecast.report import write_forecast
+from cbc_forecast.forecast.run import Sources, run_forecast
 from cbc_forecast.land_cover.chart import group_shares, write_chart
 from cbc_forecast.land_cover.load import (
     LatLon,
@@ -45,7 +56,10 @@ DEFAULT_WEATHER_CACHE_DIR = Path(".cache/iem")
 DEFAULT_LAND_COVER_CACHE_DIR = Path(".cache/mrlc")
 DEFAULT_OUTPUT_DIR = Path("output")
 DEFAULT_RESULTS_DIR = Path("results")
+DEFAULT_FORECAST_DIR = Path("forecasts")
 IEM_REQUEST_INTERVAL_S = 2.0
+NWS_ATTEMPTS = 3
+NWS_RETRY_WAIT_S = 10.0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -64,6 +78,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         _chart_land_cover(args.circle, args.output_dir)
     elif args.command == "fit-model":
         _fit_model(args.circle, args.out)
+    elif args.command == "forecast":
+        _forecast(args)
     else:
         _load_cbc(args.circle, args.cache_dir)
     return 0
@@ -149,6 +165,31 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         default=DEFAULT_RESULTS_DIR,
         help=f"where results and figures are written (default {DEFAULT_RESULTS_DIR})",
+    )
+    forecast = commands.add_parser(
+        "forecast",
+        parents=[circle_option],
+        help="forecast what an upcoming count will find, from the NWS forecast for count day",
+    )
+    forecast.add_argument(
+        "--date", type=date.fromisoformat, required=True, help="the count date, YYYY-MM-DD"
+    )
+    forecast.add_argument(
+        "--participants",
+        type=_positive_int,
+        help="expected participants (default: the mean of the last 5 counts)",
+    )
+    forecast.add_argument(
+        "--out",
+        type=Path,
+        default=DEFAULT_FORECAST_DIR,
+        help=f"where the JSON and markdown files are written (default {DEFAULT_FORECAST_DIR})",
+    )
+    forecast.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=DEFAULT_WEATHER_CACHE_DIR,
+        help=f"where airport weather downloads are kept (default {DEFAULT_WEATHER_CACHE_DIR})",
     )
     return parser
 
@@ -310,3 +351,39 @@ def _positive_int(text: str) -> int:
     if value <= 0:
         raise argparse.ArgumentTypeError(f"must be a positive integer, got {text}")
     return value
+
+
+def _forecast(args: argparse.Namespace) -> None:
+    sources = Sources(
+        # Forecasts change with each NWS update, so each run downloads them fresh.
+        nws=retrying(PoliteDownloader(), attempts=NWS_ATTEMPTS, wait_s=NWS_RETRY_WAIT_S),
+        ebird=keyed_downloader(os.environ),
+        refresh_airport_weather=lambda day: _load_airport_weather(day, args.cache_dir),
+    )
+    if sources.ebird is None:
+        logger.info("no %s set, so no eBird sightings", KEY_VARIABLE)
+    try:
+        with psycopg.connect(database_url()) as conn:
+            migrate(conn)
+            forecast = run_forecast(
+                conn, args.circle, args.date, datetime.now(UTC), args.participants, sources
+            )
+    except (
+        CenterNotLoadedError,
+        CountDateNotAheadError,
+        ForecastGapError,
+        MissingHoursError,
+        NoParticipantsError,
+        NoSnowDepthError,
+        TooFarAheadError,
+    ) as err:
+        raise SystemExit(str(err)) from err
+    json_path, markdown_path = write_forecast(args.out, forecast)
+    logger.info(
+        "expected species total %.1f (80%% range %d to %d); wrote %s and %s",
+        forecast.expected_total,
+        forecast.total_low,
+        forecast.total_high,
+        json_path,
+        markdown_path,
+    )

@@ -4,7 +4,7 @@ import re
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -37,6 +37,9 @@ class PoliteDownloader:
     """Downloads over HTTPS, waiting at least `min_interval_s` between requests.
 
     Retries 429 and 503 with backoff.
+
+    @param secret_headers: sent only to the URL asked for, never to a redirect target, and
+        never logged.
     """
 
     def __init__(
@@ -45,7 +48,9 @@ class PoliteDownloader:
         timeout_s: float = REQUEST_TIMEOUT_S,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        secret_headers: Mapping[str, str] | None = None,
     ) -> None:
+        self._secret_headers = dict(secret_headers or {})
         self._min_interval_s = min_interval_s
         self._timeout_s = timeout_s
         self._clock = clock
@@ -81,6 +86,8 @@ class PoliteDownloader:
         logger.info("fetching %s", url)
         # S310: the scheme is checked above, so no file: or custom scheme reaches urlopen.
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310
+        for name, value in self._secret_headers.items():
+            request.add_unredirected_header(name, value)
         try:
             with urllib.request.urlopen(request, timeout=self._timeout_s) as response:  # noqa: S310
                 body: bytes = response.read()

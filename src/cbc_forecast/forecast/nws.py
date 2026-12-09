@@ -1,0 +1,163 @@
+import json
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+NWS_URL = "https://api.weather.gov/"
+LOCAL_ZONE = ZoneInfo("America/Chicago")
+HOUR = timedelta(hours=1)
+DURATION = re.compile(r"P(?:(?P<days>[0-9]+)D)?(?:T(?:(?P<hours>[0-9]+)H)?)?")
+KM_PER_MILE = 1.609344
+MM_PER_INCH = 25.4
+
+type HourlyValues = Mapping[datetime, float]
+
+
+class NwsFormatError(ValueError):
+    """An NWS response no longer has the structure the parser expects."""
+
+    def __init__(self, url: str, detail: str) -> None:
+        super().__init__(f"NWS response {url}: {detail}")
+        self.url = url
+        self.detail = detail
+
+
+@dataclass(frozen=True)
+class Layer:
+    """One gridData layer: its key, the unit it must arrive in, and the conversion to ours."""
+
+    key: str
+    unit: str
+    convert: Callable[[float], float]
+    is_amount: bool
+
+
+TEMPERATURE = Layer("temperature", "wmoUnit:degC", lambda c: c * 9 / 5 + 32, is_amount=False)
+WIND_SPEED = Layer("windSpeed", "wmoUnit:km_h-1", lambda kmh: kmh / KM_PER_MILE, is_amount=False)
+PRECIPITATION = Layer(
+    "quantitativePrecipitation", "wmoUnit:mm", lambda mm: mm / MM_PER_INCH, is_amount=True
+)
+SNOWFALL = Layer("snowfallAmount", "wmoUnit:mm", lambda mm: mm / MM_PER_INCH, is_amount=True)
+
+
+@dataclass(frozen=True)
+class HourlyForecast:
+    """Forecast values for each UTC hour, keyed by the hour's start: °F, mph, and inches.
+
+    An amount (precipitation, snowfall) given over several hours is split evenly across them.
+    """
+
+    temperature_f: HourlyValues
+    wind_mph: HourlyValues
+    precip_in: HourlyValues
+    snowfall_in: HourlyValues
+
+
+def fetch_hourly_forecast(
+    get_bytes: Callable[[str], bytes], lat: float, lon: float
+) -> HourlyForecast:
+    """The forecast grid covering the point, one request for the point and one for its grid.
+
+    @raises NwsFormatError: a response does not parse.
+    """
+    url = points_url(lat, lon)
+    grid_url = parse_grid_data_url(get_bytes(url), url)
+    return parse_grid_data(get_bytes(grid_url), grid_url)
+
+
+def points_url(lat: float, lon: float) -> str:
+    """NWS redirects coordinates with more than 4 decimals, so they are rounded to 4."""
+    return f"{NWS_URL}points/{lat:.4f},{lon:.4f}"
+
+
+def parse_grid_data_url(body: bytes, url: str) -> str:
+    """@raises NwsFormatError: no forecastGridData URL on api.weather.gov."""
+    grid_url = _properties(body, url).get("forecastGridData")
+    if not isinstance(grid_url, str) or not grid_url.startswith(NWS_URL):
+        raise NwsFormatError(url, f"forecastGridData {grid_url!r} is not an {NWS_URL} URL")
+    return grid_url
+
+
+def parse_grid_data(body: bytes, url: str) -> HourlyForecast:
+    """@raises NwsFormatError: a layer is missing, in another unit, or has an unreadable time."""
+    properties = _properties(body, url)
+    return HourlyForecast(
+        temperature_f=_hourly(properties, TEMPERATURE, url),
+        wind_mph=_hourly(properties, WIND_SPEED, url),
+        precip_in=_hourly(properties, PRECIPITATION, url),
+        snowfall_in=_hourly(properties, SNOWFALL, url),
+    )
+
+
+def local_midnight(day: date) -> datetime:
+    return datetime.combine(day, time(), tzinfo=LOCAL_ZONE).astimezone(UTC)
+
+
+def local_day(moment: datetime) -> date:
+    return moment.astimezone(LOCAL_ZONE).date()
+
+
+def hours_on(values: HourlyValues, day: date) -> list[float]:
+    """The values of the hours that start on the local day."""
+    return [value for hour, value in sorted(values.items()) if local_day(hour) == day]
+
+
+def ends_at(values: HourlyValues) -> datetime:
+    """The end of the last hour; parsing guarantees at least one."""
+    return max(values) + HOUR
+
+
+def _properties(body: bytes, url: str) -> Mapping[str, object]:
+    try:
+        document = json.loads(body)
+    except ValueError as err:
+        raise NwsFormatError(url, "not JSON") from err
+    properties = document.get("properties") if isinstance(document, dict) else None
+    if not isinstance(properties, dict):
+        raise NwsFormatError(url, "no properties object")
+    return properties
+
+
+def _hourly(properties: Mapping[str, object], layer: Layer, url: str) -> dict[datetime, float]:
+    grid = properties.get(layer.key)
+    if not isinstance(grid, dict) or not isinstance(grid.get("values"), list):
+        raise NwsFormatError(url, f"no {layer.key} layer")
+    if grid.get("uom") != layer.unit:
+        raise NwsFormatError(url, f"{layer.key} in {grid.get('uom')!r}, expected {layer.unit}")
+    hourly: dict[datetime, float] = {}
+    for entry in grid["values"]:
+        if not isinstance(entry, dict) or entry.get("value") is None:
+            continue
+        hours = _interval_hours(entry.get("validTime"), url)
+        value = layer.convert(_number(entry["value"], layer.key, url))
+        share = value / len(hours) if layer.is_amount else value
+        hourly.update((hour, share) for hour in hours)
+    if not hourly:
+        raise NwsFormatError(url, f"no {layer.key} values")
+    return hourly
+
+
+def _interval_hours(valid_time: object, url: str) -> list[datetime]:
+    """The hour starts inside an ISO 8601 interval like 2026-12-18T06:00:00+00:00/PT6H."""
+    start_text, _, duration_text = str(valid_time).partition("/")
+    duration = DURATION.fullmatch(duration_text)
+    try:
+        start = datetime.fromisoformat(start_text)
+    except ValueError as err:
+        raise NwsFormatError(url, f"unreadable validTime {valid_time!r}") from err
+    if start.tzinfo is None:
+        raise NwsFormatError(url, f"validTime {valid_time!r} has no UTC offset")
+    if duration is None or start.minute or start.second:
+        raise NwsFormatError(url, f"validTime {valid_time!r} is not whole hours")
+    count = 24 * int(duration["days"] or 0) + int(duration["hours"] or 0)
+    if count == 0:
+        raise NwsFormatError(url, f"validTime {valid_time!r} has no duration")
+    return [start.astimezone(UTC) + i * HOUR for i in range(count)]
+
+
+def _number(value: object, key: str, url: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise NwsFormatError(url, f"{key} value {value!r} is not a number")
+    return float(value)

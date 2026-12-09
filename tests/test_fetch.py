@@ -1,3 +1,5 @@
+import http.client
+import io
 import re
 import urllib.error
 import urllib.request
@@ -68,6 +70,32 @@ def test_downloader_spaces_requests_at_least_the_interval_apart(
 
     assert sleeps == [0.75]
     assert user_agents == [USER_AGENT] * 3
+
+
+def test_secret_headers_go_to_the_url_asked_for_and_not_to_a_redirect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requests: list[urllib.request.Request] = []
+
+    def urlopen(request: urllib.request.Request, timeout: float) -> FakeResponse:
+        requests.append(request)
+        return FakeResponse()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    PoliteDownloader(secret_headers={"X-Key": "made-up"})(URL)
+    redirected = urllib.request.HTTPRedirectHandler().redirect_request(
+        requests[0],
+        io.BytesIO(),
+        302,
+        "Found",
+        http.client.HTTPMessage(),
+        "https://example.com/elsewhere",
+    )
+
+    assert requests[0].get_header("X-key") == "made-up"
+    assert redirected is not None
+    assert redirected.get_header("X-key") is None
+    assert redirected.get_header("User-agent") == USER_AGENT
 
 
 def test_downloader_refuses_non_https_urls() -> None:

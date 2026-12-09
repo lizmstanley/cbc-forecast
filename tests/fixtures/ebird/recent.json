@@ -1,0 +1,5 @@
+[
+  {"speciesCode": "xxowl1", "comName": "Snowy Owl", "sciName": "Bubo scandiacus", "locId": "L1", "locName": "Inside the circle", "obsDt": "2026-12-13 08:10", "howMany": 1, "lat": 44.81, "lng": -93.22, "obsValid": true, "obsReviewed": false, "locationPrivate": true, "subId": "S1"},
+  {"speciesCode": "xxduck1", "comName": "Mallard", "sciName": "Anas platyrhynchos", "locId": "L2", "locName": "Past the circle", "obsDt": "2026-12-12 15:40", "howMany": 30, "lat": 44.93, "lng": -93.22, "obsValid": true, "obsReviewed": false, "locationPrivate": false, "subId": "S2"},
+  {"speciesCode": "xxgull", "comName": "gull sp.", "sciName": "Larinae sp.", "locId": "L1", "locName": "Inside the circle", "obsDt": "2026-12-13 08:30", "howMany": 2, "lat": 44.81, "lng": -93.22, "obsValid": true, "obsReviewed": false, "locationPrivate": true, "subId": "S1"}
+]

@@ -1,0 +1,93 @@
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from statistics import fmean
+
+from cbc_forecast.forecast.choose import Selection, TotalCheck, check_total, select
+from cbc_forecast.forecast.count_day import CountDayWeather, Observed, count_year
+from cbc_forecast.forecast.ebird import Sighting, match
+from cbc_forecast.forecast.report import Forecast, SpeciesForecast
+from cbc_forecast.model.data import CountYear, Inputs
+from cbc_forecast.model.fit import Model
+from cbc_forecast.model.validate import leave_one_year_out, score
+
+
+@dataclass(frozen=True)
+class Models:
+    """Both model versions fitted to every count, and how validation says to combine them."""
+
+    weather: Model
+    without_weather: Model
+    selection: Selection
+    total_check: TotalCheck
+
+
+@dataclass(frozen=True)
+class Participants:
+    count: int
+    is_set_by_user: bool
+
+
+def fit_models(counts: Sequence[CountYear]) -> Models:
+    """Fits both versions and runs leave-one-year-out validation, which takes a few minutes."""
+    weather = Model(counts)
+    held_out = leave_one_year_out(counts)
+    selection = select(score(held_out, weather.modeled), weather.modeled)
+    return Models(
+        weather,
+        Model(counts, use_weather=False),
+        selection,
+        check_total(held_out, selection),
+    )
+
+
+def build_forecast(
+    models: Models,
+    circle_name: str,
+    count_date: date,
+    generated_at: datetime,
+    weather: CountDayWeather,
+    observed: Observed,
+    participants: Participants,
+    inside_circle: Sequence[Sighting] | None,
+) -> Forecast:
+    """@param inside_circle: eBird sightings inside the circle; None without an eBird key."""
+    year = count_year(count_date)
+    inputs = Inputs(
+        low_f=weather.low_f,
+        high_f=weather.high_f,
+        mean_wind_mph=weather.mean_wind_mph,
+        precip_in=weather.precip_in,
+        snow_depth_in=weather.snow_depth_in,
+        freezing_degree_days=weather.freezing_degree_days,
+        participants=participants.count,
+        count_year=year,
+    )
+    with_weather = models.weather.predict(inputs)
+    without_weather = models.without_weather.predict(inputs)
+    selection = models.selection
+    species = sorted(
+        (
+            SpeciesForecast(
+                s, selection.chance(with_weather, without_weather, s), selection.source(s)
+            )
+            for s in with_weather.chances
+        ),
+        key=lambda s: (-s.chance, s.species),
+    )
+    return Forecast(
+        circle_name=circle_name,
+        count_date=count_date,
+        generated_at=generated_at,
+        weather=weather,
+        snow_depth_observed_in=observed.snow_depth_in,
+        snow_depth_observed_on=observed.snow_depth_on,
+        participants=participants.count,
+        participants_set=participants.is_set_by_user,
+        count_year=year,
+        species=species,
+        expected_total=sum(s.chance for s in species),
+        total_check=models.total_check,
+        history_average=fmean(len(c.found) for c in models.weather.history(year)),
+        sightings=None if inside_circle is None else match(inside_circle, with_weather.chances),
+    )

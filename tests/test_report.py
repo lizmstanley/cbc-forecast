@@ -1,0 +1,147 @@
+import json
+from dataclasses import replace
+from datetime import UTC, date, datetime
+from typing import Any
+
+import pytest
+
+from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
+from cbc_forecast.forecast.count_day import CountDayWeather
+from cbc_forecast.forecast.ebird import RecentSightings
+from cbc_forecast.forecast.report import Band, Forecast, SpeciesForecast, to_json, to_markdown
+
+SPECIES = (
+    SpeciesForecast("Mallard", 1.0, ChanceSource.FOUND_RATE),
+    SpeciesForecast("Snowy Owl", 0.7, ChanceSource.WEATHER),
+    SpeciesForecast("Smew", 0.3, ChanceSource.WITHOUT_WEATHER),
+    SpeciesForecast("Gadwall", 0.05, ChanceSource.WITHOUT_WEATHER),
+    SpeciesForecast("Ross's Gull", 0.0499, ChanceSource.FOUND_RATE),
+)
+FORECAST = Forecast(
+    circle_name="Example Lake",
+    count_date=date(2026, 12, 19),
+    generated_at=datetime(2026, 12, 17, 15, 30, tzinfo=UTC),
+    weather=CountDayWeather(
+        low_f=14.0,
+        high_f=32.0,
+        mean_wind_mph=10.0,
+        precip_in=0.5,
+        snow_depth_in=5.0,
+        freezing_degree_days=154.5,
+        forecast_snowfall_in=2.0,
+        forecast_freezing_days=5,
+    ),
+    snow_depth_observed_in=3.0,
+    snow_depth_observed_on=date(2026, 12, 13),
+    participants=60,
+    participants_set=False,
+    count_year=2026,
+    species=SPECIES,
+    expected_total=2.0999,
+    total_check=TotalCheck(years=40, error_low=-4.4, error_high=5.6, mae=6.6, mae_history=6.3),
+    history_average=2.4,
+    sightings=None,
+)
+WITH_EBIRD = replace(FORECAST, sightings=RecentSightings(frozenset({"Smew"}), ("gull sp.",)))
+
+
+def _document(forecast: Forecast) -> Any:
+    """The JSON as a reader parses it, which also checks that it serializes."""
+    return json.loads(json.dumps(to_json(forecast)))
+
+
+@pytest.mark.parametrize(
+    ("chance", "band"),
+    [
+        (0.7, Band.LIKELY),
+        (0.6999, Band.POSSIBLE),
+        (0.3, Band.POSSIBLE),
+        (0.2999, Band.LONG_SHOT),
+        (0.05, Band.LONG_SHOT),
+        (0.0499, Band.UNLIKELY),
+    ],
+)
+def test_bands_split_at_70_30_and_5_percent(chance: float, band: Band) -> None:
+    assert SpeciesForecast("Smew", chance, ChanceSource.WEATHER).band is band
+
+
+def test_the_range_adds_the_held_out_error_percentiles_to_the_expected_total() -> None:
+    total = _document(FORECAST)["total"]
+
+    assert total == {
+        "expected": 2.1,
+        "range_80": [0, 8],
+        "history_average": 2.4,
+        "held_out_years": 40,
+        "mean_absolute_error": {"forecast": 6.6, "history": 6.3},
+    }
+
+
+def test_json_keeps_every_species_with_its_band_and_model() -> None:
+    species = _document(FORECAST)["species"]
+
+    assert species == [
+        {"species": "Mallard", "chance": 1.0, "band": "likely", "model": "found_rate"},
+        {"species": "Snowy Owl", "chance": 0.7, "band": "likely", "model": "weather"},
+        {"species": "Smew", "chance": 0.3, "band": "possible", "model": "without_weather"},
+        {"species": "Gadwall", "chance": 0.05, "band": "long_shot", "model": "without_weather"},
+        {"species": "Ross's Gull", "chance": 0.05, "band": "unlikely", "model": "found_rate"},
+    ]
+
+
+def test_json_says_which_inputs_were_forecast() -> None:
+    inputs = _document(FORECAST)["inputs"]
+
+    assert inputs["low_f"] == {"value": 14.0, "source": "forecast"}
+    assert inputs["freezing_degree_days"] == {
+        "value": 154.5,
+        "source": "observed and forecast",
+        "forecast_days": 5,
+    }
+    assert inputs["snow_depth_in"] == {
+        "value": 5.0,
+        "source": "observed and forecast",
+        "observed_in": 3.0,
+        "observed_on": "2026-12-13",
+        "forecast_snowfall_in": 2.0,
+    }
+    assert inputs["participants"] == {"value": 60, "source": "mean of the last 5 counts"}
+
+
+def test_markdown_leaves_out_species_under_5_percent() -> None:
+    markdown = to_markdown(FORECAST)
+
+    assert "| Gadwall | 5% | without weather |" in markdown
+    assert "Ross's Gull" not in markdown
+    assert "80% range 0 to 8" in markdown
+
+
+def test_without_ebird_there_is_no_flag_and_no_ebird_credit() -> None:
+    document = _document(FORECAST)
+    markdown = to_markdown(FORECAST)
+
+    assert document["ebird"] is None
+    assert all("seen_recently" not in s for s in document["species"])
+    assert "eBird" not in markdown
+    assert "Seen last 7 days" not in markdown
+
+
+def test_with_ebird_species_are_flagged_and_ebird_is_credited_with_a_link() -> None:
+    document = _document(WITH_EBIRD)
+    markdown = to_markdown(WITH_EBIRD)
+
+    flags = {s["species"]: s["seen_recently"] for s in document["species"]}
+    assert flags["Smew"] is True
+    assert flags["Snowy Owl"] is False
+    assert document["ebird"] == {"unmatched_names": ["gull sp."]}
+    assert "| Smew | 30% | without weather | yes |" in markdown
+    assert "Recent sightings from eBird (https://ebird.org)" in markdown
+    assert document["attribution"][-1] == "Recent sightings from eBird (https://ebird.org)"
+
+
+def test_output_credits_the_mou_nws_and_iem() -> None:
+    markdown = to_markdown(FORECAST)
+
+    assert "the MOU's published CBC results" in markdown
+    assert "National Weather Service" in markdown
+    assert "Iowa Environmental Mesonet" in markdown
