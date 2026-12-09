@@ -1,13 +1,9 @@
-import csv
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from importlib.resources import files
 
 import psycopg
 
 from cbc_forecast.lake_ice.dnr import IceReport, NoIceInError, parse_reports, reports_url
-
-LAKES_FILE = "lakes.csv"
 
 
 @dataclass(frozen=True)
@@ -30,13 +26,6 @@ class LakeIce:
     lat: float
     lon: float
     reports: tuple[IceReport, ...]
-
-
-def load_tracked_lakes() -> tuple[TrackedLake, ...]:
-    text = files("cbc_forecast.lake_ice").joinpath(LAKES_FILE).read_text(encoding="utf-8")
-    return tuple(
-        TrackedLake(row["dnr_lake_id"], row["name"]) for row in csv.DictReader(text.splitlines())
-    )
 
 
 def fetch_lake_ice(get_bytes: Callable[[str], bytes], lake: TrackedLake) -> LakeIce:

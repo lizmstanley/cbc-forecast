@@ -6,7 +6,6 @@ from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 NWS_URL = "https://api.weather.gov/"
-LOCAL_ZONE = ZoneInfo("America/Chicago")
 HOUR = timedelta(hours=1)
 DURATION = re.compile(r"P(?:(?P<days>[0-9]+)D)?(?:T(?:(?P<hours>[0-9]+)H)?)?")
 KM_PER_MILE = 1.609344
@@ -91,17 +90,17 @@ def parse_grid_data(body: bytes, url: str) -> HourlyForecast:
     )
 
 
-def local_midnight(day: date) -> datetime:
-    return datetime.combine(day, time(), tzinfo=LOCAL_ZONE).astimezone(UTC)
+def local_midnight(day: date, zone: ZoneInfo) -> datetime:
+    return datetime.combine(day, time(), tzinfo=zone).astimezone(UTC)
 
 
-def local_day(moment: datetime) -> date:
-    return moment.astimezone(LOCAL_ZONE).date()
+def local_day(moment: datetime, zone: ZoneInfo) -> date:
+    return moment.astimezone(zone).date()
 
 
-def hours_on(values: HourlyValues, day: date) -> list[float]:
+def hours_on(values: HourlyValues, day: date, zone: ZoneInfo) -> list[float]:
     """The values of the hours that start on the local day."""
-    return [value for hour, value in sorted(values.items()) if local_day(hour) == day]
+    return [value for hour, value in sorted(values.items()) if local_day(hour, zone) == day]
 
 
 def ends_at(values: HourlyValues) -> datetime:

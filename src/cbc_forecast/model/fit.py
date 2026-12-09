@@ -11,6 +11,7 @@ from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
 
+from cbc_forecast.circle import CircleSettings
 from cbc_forecast.model.data import FEATURES, WEATHER_TERMS, CountYear, Inputs, load_counts
 
 HISTORY_YEARS = 10
@@ -131,9 +132,9 @@ class Model:
         return inputs.vector()[self._first_input :]
 
 
-def build_model(conn: psycopg.Connection, circle_id: int) -> Model:
+def build_model(conn: psycopg.Connection, circle_id: int, circle: CircleSettings) -> Model:
     """Fits the model to every count of the circle."""
-    return Model(load_counts(conn, circle_id))
+    return Model(load_counts(conn, circle_id, circle))
 
 
 def recent_found_rate(history: Sequence[CountYear], species: str) -> float:

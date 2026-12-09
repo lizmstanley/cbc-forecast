@@ -1,10 +1,23 @@
 from collections.abc import Mapping
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
+from cbc_forecast.circle import AirportStations, CircleSettings, MouResults
+from cbc_forecast.land_cover.load import LatLon
+
 FIXTURES = Path(__file__).parent / "fixtures" / "moumn"
 CIRCLE_ID = 900
+CENTRAL = ZoneInfo("America/Chicago")
+EXAMPLE_CIRCLE = CircleSettings(
+    results=MouResults(CIRCLE_ID),
+    center=LatLon(lat=44.8, lon=-93.2),
+    time_zone=CENTRAL,
+    airport=AirportStations(hourly=("MSP", "FCM"), daily="MNTMSP", daily_network="MNCLIMATE"),
+    north_snow=None,
+    lake_ice=None,
+)
 CHART = "https://moumn.org/CBC/count_specific_location.php?cid=900&bid={bid}&smooth=1"
 GOOSE_CHART = CHART.format(bid=1065)
 MALLARD_CHART = CHART.format(bid=1125)

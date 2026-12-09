@@ -3,13 +3,16 @@ from datetime import date, timedelta
 
 import psycopg
 import pytest
+from conftest import CENTRAL
 
 from cbc_forecast.airport_weather.iem import Window, daily_url
+from cbc_forecast.circle import NorthSnowStations
 from cbc_forecast.db import database_url, migrate
-from cbc_forecast.north_snow.load import STATIONS, fetch_window, store_windows
+from cbc_forecast.north_snow.load import fetch_window, store_windows
 
 CIRCLE_ID = 900
 OTHER_CIRCLE_ID = 901
+STATIONS = NorthSnowStations(daily=("MNTDLH", "MN3303", "MNTINL"), daily_network="MNCLIMATE")
 COUNT_DATES = (date(2022, 12, 17), date(2023, 12, 16), date(2024, 12, 14))
 HEADER = "station,station_name,day,doy,snowd,precip"
 VIEW_ROWS = (
@@ -73,9 +76,10 @@ def _page(target: date, depth_by_station: dict[str, str]) -> bytes:
 
 
 def _load(conn: psycopg.Connection, target: date, depth_by_station: dict[str, str]) -> None:
-    window = Window(target)
-    pages = {daily_url(STATIONS, window): _page(target, depth_by_station)}
-    store_windows(conn, [fetch_window(pages.__getitem__, window)])
+    window = Window(target, CENTRAL)
+    url = daily_url(STATIONS.daily, STATIONS.daily_network, window)
+    pages = {url: _page(target, depth_by_station)}
+    store_windows(conn, STATIONS, [fetch_window(pages.__getitem__, STATIONS, window)])
 
 
 def test_view_ranks_each_count_against_the_counts_before_it(conn: psycopg.Connection) -> None:

@@ -13,6 +13,7 @@ from cbc_forecast.cbc_results.load import (
     ResultsSource,
     fetch_circle_results,
     store_circle,
+    stored_audubon_circle_id,
     stored_source,
 )
 from cbc_forecast.cbc_results.names import load_current_names
@@ -98,7 +99,7 @@ def test_stored_rows_keep_count_week_and_mapped_names(conn: psycopg.Connection) 
 def test_migrate_applies_each_migration_once(conn: psycopg.Connection) -> None:
     assert migrate(conn) == []
     row = conn.execute("SELECT max(version) FROM public.schema_migration").fetchone()
-    assert row == (8,)
+    assert row == (9,)
 
 
 def test_audubon_circle_keeps_its_id_and_rows_across_reloads(conn: psycopg.Connection) -> None:
@@ -115,6 +116,8 @@ def test_audubon_circle_keeps_its_id_and_rows_across_reloads(conn: psycopg.Conne
     assert circle_id >= 1_000_000
     assert stored_source(conn, circle_id) is ResultsSource.AUDUBON
     assert stored_source(conn, CIRCLE_ID) is None
+    assert stored_audubon_circle_id(conn, "ZZEX") == circle_id
+    assert stored_audubon_circle_id(conn, "ZZXX") is None
     assert conn.execute(
         "SELECT name, audubon_code FROM public.cbc_circle WHERE circle_id = %s", (circle_id,)
     ).fetchone() == ("Example Lake Area", "ZZEX")

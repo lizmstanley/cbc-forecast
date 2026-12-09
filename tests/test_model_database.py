@@ -4,6 +4,7 @@ from datetime import date
 
 import psycopg
 import pytest
+from conftest import EXAMPLE_CIRCLE
 
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.lake_ice.dnr import IceReport
@@ -87,7 +88,7 @@ def conn() -> Iterator[psycopg.Connection]:
 def test_load_counts_takes_msp_weather_then_fcm_and_count_day_species(
     conn: psycopg.Connection,
 ) -> None:
-    msp, fcm, no_weather = load_counts(conn, CIRCLE_ID)
+    msp, fcm, no_weather = load_counts(conn, CIRCLE_ID, EXAMPLE_CIRCLE)
 
     assert msp.inputs is not None
     assert fcm.inputs is not None
@@ -113,7 +114,7 @@ def test_load_counts_takes_msp_weather_then_fcm_and_count_day_species(
 
 
 def test_freeze_by_lake_ice_orders_levels_open_to_frozen(conn: psycopg.Connection) -> None:
-    assert load_freeze_by_lake_ice(conn, CIRCLE_ID) == [
+    assert load_freeze_by_lake_ice(conn, CIRCLE_ID, EXAMPLE_CIRCLE) == [
         FreezeByIce("open", 1, 28.0),
         FreezeByIce("frozen", 1, 168.0),
     ]
@@ -141,8 +142,21 @@ def test_freeze_by_dnr_lake_ice_scores_each_lake_then_all_lakes(conn: psycopg.Co
         ],
     )
 
-    assert load_freeze_by_dnr_lake_ice(conn, CIRCLE_ID) == [
+    assert load_freeze_by_dnr_lake_ice(conn, CIRCLE_ID, EXAMPLE_CIRCLE) == [
         FreezeByDnrIce("Late", 1, 0, None, 168.0, None),
         FreezeByDnrIce("Near", 2, 1, 168.0, 28.0, 1.0),
         FreezeByDnrIce("all lakes", 3, 1, 168.0, 98.0, 0.75),
     ]
+
+
+def test_load_counts_prefers_stations_in_the_circles_order(conn: psycopg.Connection) -> None:
+    fcm_first = replace(
+        EXAMPLE_CIRCLE, airport=replace(EXAMPLE_CIRCLE.airport, hourly=("FCM", "MSP"))
+    )
+
+    both, fcm_only, _ = load_counts(conn, CIRCLE_ID, fcm_first)
+
+    assert both.inputs is not None
+    assert fcm_only.inputs is not None
+    assert (both.inputs.low_f, both.inputs.mean_wind_mph) == (0.0, 0.0)
+    assert fcm_only.inputs.low_f == 30.0

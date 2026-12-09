@@ -267,6 +267,14 @@ def stored_source(conn: psycopg.Connection, circle_id: int) -> ResultsSource | N
     return None if row is None else ResultsSource(row[0])
 
 
+def stored_audubon_circle_id(conn: psycopg.Connection, code: str) -> int | None:
+    """The id load-cbc gave the Audubon circle; None when it has not been loaded."""
+    row = conn.execute(
+        "SELECT circle_id FROM public.cbc_circle WHERE audubon_code = %s", (code,)
+    ).fetchone()
+    return None if row is None else int(row[0])
+
+
 def _circle_id(cur: psycopg.Cursor[TupleRow], circle: MouCircle | AudubonCircle) -> int:
     if isinstance(circle, MouCircle):
         return circle.circle_id

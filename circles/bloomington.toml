@@ -1,0 +1,46 @@
+# Bloomington, Minnesota.
+
+time_zone = "America/Chicago"
+
+# The junction of MN Highway 77 and Old Highway 13, as the MOU's circle page gives it.
+[center]
+lat = 44.8127
+lon = -93.2199
+
+[results]
+source = "mou"
+# The cid in the circle's page URL on the MOU site.
+circle_id = 157
+
+[airport_weather]
+# Minneapolis-St. Paul (from 1931) first; Flying Cloud (from 1983, with gaps) fills a value
+# MSP lacks.
+hourly_stations = ["MSP", "FCM"]
+# The Minneapolis-St Paul Area threaded record, which joins the downtown and airport records.
+daily_station = "MNTMSP"
+daily_network = "MNCLIMATE"
+
+# Snow depth up north, for comparison only. Duluth Area and International Falls Area threaded
+# records, and the Grand Rapids Forest Lab co-op station: each has snow depth on nearly every
+# count-season day since 1965. Brainerd's records miss it in most seasons since 1998.
+# Leave this table out for a circle with no stations up north; load-north-snow then skips it.
+[north_snow]
+daily_stations = ["MNTDLH", "MN3303", "MNTINL"]
+daily_network = "MNCLIMATE"
+
+# Lake ice-in and ice-out dates, for comparison only: every lake in the Minnesota DNR's ice-in
+# list within 20 km of the center with at least 25 ice-in reports. Leave this table out for a
+# circle with no lake ice source; load-lake-ice then skips it.
+[lake_ice]
+source = "mn_dnr"
+lakes = [
+    { dnr_lake_id = "19002100", name = "Alimagnet" },
+    { dnr_lake_id = "19002700", name = "Crystal (Burnsville)" },
+    { dnr_lake_id = "27001900", name = "Nokomis" },
+    { dnr_lake_id = "27001600", name = "Harriet" },
+    { dnr_lake_id = "27001400", name = "Powderhorn" },
+    { dnr_lake_id = "27003100", name = "Bde Maka Ska" },
+    { dnr_lake_id = "27004000", name = "Lake of the Isles" },
+    { dnr_lake_id = "70002600", name = "Lower Prior" },
+    { dnr_lake_id = "27065500", name = "Loring" },
+]

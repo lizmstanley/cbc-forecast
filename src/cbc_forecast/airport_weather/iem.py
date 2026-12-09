@@ -6,10 +6,6 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 IEM_URL = "https://mesonet.agron.iastate.edu/cgi-bin/request/"
-HOURLY_STATIONS = ("MSP", "FCM")
-DAILY_STATION = "MNTMSP"
-DAILY_NETWORK = "MNCLIMATE"
-LOCAL_ZONE = ZoneInfo("America/Chicago")
 DAYS_BEFORE = 14
 MISSING = "M"
 HOURLY_COLUMNS = ["station", "valid", "tmpf", "sknt"]
@@ -27,9 +23,10 @@ class IemFormatError(ValueError):
 
 @dataclass(frozen=True)
 class Window:
-    """A target day and the days before it, as local days."""
+    """A target day and the days before it, as local days in the zone."""
 
     target: date
+    zone: ZoneInfo
 
     @property
     def first_day(self) -> date:
@@ -37,11 +34,11 @@ class Window:
 
     @property
     def starts_at(self) -> datetime:
-        return _local_midnight(self.first_day)
+        return _local_midnight(self.first_day, self.zone)
 
     @property
     def ends_at(self) -> datetime:
-        return _local_midnight(self.target + timedelta(days=1))
+        return _local_midnight(self.target + timedelta(days=1), self.zone)
 
 
 @dataclass(frozen=True)
@@ -80,12 +77,12 @@ def hourly_url(station: str, window: Window) -> str:
     return f"{IEM_URL}asos.py?{query}"
 
 
-def daily_url(stations: Sequence[str], window: Window) -> str:
+def daily_url(stations: Sequence[str], network: str, window: Window) -> str:
     """The daily climate record for each station; both day bounds are inclusive."""
     first, last = window.first_day, window.target
     query = urlencode(
         [
-            ("network", DAILY_NETWORK),
+            ("network", network),
             *(("stations", station) for station in stations),
             ("year1", first.year),
             ("month1", first.month),
@@ -184,8 +181,8 @@ def _parsed[T](text: str, url: str, parse: Callable[[str], T]) -> T:
         raise IemFormatError(url, f"unreadable value {text!r}") from err
 
 
-def _local_midnight(day: date) -> datetime:
-    return datetime.combine(day, time(), tzinfo=LOCAL_ZONE).astimezone(UTC)
+def _local_midnight(day: date, zone: ZoneInfo) -> datetime:
+    return datetime.combine(day, time(), tzinfo=zone).astimezone(UTC)
 
 
 def _utc_text(moment: datetime) -> str:
