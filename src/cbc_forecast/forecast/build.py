@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from statistics import fmean
 
+from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.forecast.choose import Selection, TotalCheck, check_total, select
 from cbc_forecast.forecast.count_day import CountDayWeather, Observed, count_year
 from cbc_forecast.forecast.data import Circle
@@ -128,6 +129,7 @@ def build_forecast(
     outlook: IrruptionOutlook | None,
     rivers: Sequence[LatestDischarge],
     candidate_values: Mapping[str, float],
+    mou_statuses: Mapping[str, MouStatus],
 ) -> Forecast:
     """@param counts: the counts the models were fitted to, in year order.
     @param found: species found by count year, for every count of the circle.
@@ -137,6 +139,8 @@ def build_forecast(
     @param rivers: each gauge's latest discharge in the count's window.
     @param candidate_values: each candidate's latest value before the count, by name; a
         species whose added candidate has none takes its version's chance without it.
+    @param mou_statuses: each species' latest MOU mark before the count; empty when the
+        circle's results have none.
     """
     year = count_year(count_date)
     inputs = Inputs(
@@ -193,6 +197,7 @@ def build_forecast(
         participants_set=participants.is_set_by_user,
         count_year=year,
         species=species,
+        mou_statuses=mou_statuses,
         added_inputs=tuple(
             AddedInput(
                 c,
@@ -223,5 +228,6 @@ def build_forecast(
             {y: names for y, names in found.items() if y < year},
             expected_total,
             outlook,
+            mou_statuses,
         ),
     )

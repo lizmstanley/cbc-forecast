@@ -45,8 +45,10 @@ def test_count_report_loads_each_count_with_its_effort_and_mapped_names() -> Non
     first = results.counts[0]
     # Smew's row has no number, so it was not found and loads no row.
     assert first.species == (
-        SpeciesCount("Canada Goose", "Branta canadensis", "Canada Goose", 1204, False, None),
-        SpeciesCount("Herring Gull", "Larus argentatus", "American Herring Gull", None, True, None),
+        SpeciesCount("Canada Goose", "Branta canadensis", "Canada Goose", 1204, False, None, None),
+        SpeciesCount(
+            "Herring Gull", "Larus argentatus", "American Herring Gull", None, True, None, None
+        ),
     )
     assert [(s.reported_name, s.species) for s in results.counts[1].species] == [
         ("Canada Goose", "Canada Goose"),

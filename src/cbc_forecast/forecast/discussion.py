@@ -5,6 +5,7 @@ from enum import StrEnum
 from statistics import fmean, median
 
 from cbc_forecast.airport_weather.iem import DAYS_BEFORE
+from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.forecast.choose import ChanceSource
 from cbc_forecast.forecast.ebird import DAYS_BACK, RecentSightings
 from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook
@@ -24,6 +25,11 @@ MOVED_TOP = 5
 LOW_BANDS = frozenset({Band.LONG_SHOT, Band.UNLIKELY})
 NOT_ONE_SPECIES = ("sp.", "/", " x ", "(")
 MEASURE_WORDS = {WEATHER: "weather", FREEZING: "freezing degree-days"}
+MOU_STATUS_TEXT = {
+    MouStatus.OCCASIONAL: "occasional",
+    MouStatus.RARE: "rare",
+    MouStatus.FIRST: "first county winter record",
+}
 
 
 class Third(StrEnum):
@@ -284,12 +290,24 @@ class OutlookMark:
 
 
 @dataclass(frozen=True)
+class MouMark:
+    """A forecast species the MOU marks for the circle, and how many past counts found it."""
+
+    species: SpeciesForecast
+    status: MouStatus
+    found_on: int
+
+
+@dataclass(frozen=True)
 class WorthNoting:
     """`seen_but_unlikely` and `not_on_past_counts` are None without eBird sightings;
-    `outlook_marks` is None when the season has no irruption outlook."""
+    `mou_marks` is None when the circle's results have no MOU marks; `outlook_marks` is None
+    when the season has no irruption outlook."""
 
     seen_but_unlikely: tuple[SpeciesForecast, ...] | None
     not_on_past_counts: tuple[str, ...] | None
+    mou_marks: tuple[MouMark, ...] | None
+    past_counts: int
     weather_moved: tuple[SpeciesForecast, ...]
     outlook_marks: tuple[OutlookMark, ...] | None
     expected_total: float
@@ -310,6 +328,13 @@ class WorthNoting:
                 f"Seen in the circle in the last {DAYS_BACK} days under a name not found on"
                 f" any past count day: {', '.join(self.not_on_past_counts)}."
             )
+        if self.mou_marks:
+            mou_marked = ", ".join(
+                f"{m.species.species} ({MOU_STATUS_TEXT[m.status]}, found on {m.found_on} of"
+                f" {self.past_counts} past counts)"
+                for m in self.mou_marks
+            )
+            items.append(f"Marked by the MOU for this circle: {mou_marked}.")
         if self.weather_moved:
             moved = ", ".join(
                 f"{s.species} {s.version_chance:.0%}"
@@ -550,9 +575,11 @@ def note(
     past_found: Mapping[int, frozenset[str]],
     expected_total: float,
     outlook: IrruptionOutlook | None,
+    mou_statuses: Mapping[str, MouStatus],
 ) -> WorthNoting:
     """@param past_found: species found by count year, for every count before this year.
     @param outlook: this season's irruption outlook; None when the season has none.
+    @param mou_statuses: each species' latest MOU mark; empty when the circle has none.
     """
     totals = [PastTotal(year, len(found)) for year, found in sorted(past_found.items())]
     return WorthNoting(
@@ -562,6 +589,8 @@ def note(
         not_on_past_counts=None
         if sightings is None
         else _not_on_past_counts(sightings, past_found.values()),
+        mou_marks=_mou_marks(species, mou_statuses, past_found.values()) if mou_statuses else None,
+        past_counts=len(past_found),
         weather_moved=_weather_moved(species),
         outlook_marks=None
         if outlook is None
@@ -584,6 +613,19 @@ def _not_on_past_counts(
         name
         for name in sightings.unmatched
         if name not in found and not any(mark in name for mark in NOT_ONE_SPECIES)
+    )
+
+
+def _mou_marks(
+    species: Sequence[SpeciesForecast],
+    statuses: Mapping[str, MouStatus],
+    past_found: Collection[frozenset[str]],
+) -> tuple[MouMark, ...]:
+    """Species shown in the forecast's tables whose latest mark is occasional, rare, or first."""
+    return tuple(
+        MouMark(s, statuses[s.species], sum(s.species in found for found in past_found))
+        for s in species
+        if s.band is not Band.UNLIKELY and statuses.get(s.species) in MOU_STATUS_TEXT
     )
 
 

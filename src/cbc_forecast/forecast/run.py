@@ -12,6 +12,7 @@ from cbc_forecast.forecast.count_day import check_reaches, count_day_weather, co
 from cbc_forecast.forecast.data import (
     inside_circle,
     load_circle,
+    load_mou_statuses,
     load_observed,
     recent_participants,
 )
@@ -63,6 +64,7 @@ def run_forecast(
 
     @param participants: None for the mean of the last 5 counts.
     @raises CenterNotLoadedError: the circle has no center.
+    @raises NoMouStatusesError: an MOU circle was loaded without status marks.
     @raises CountDateNotAheadError: the count is today or past.
     @raises TooFarAheadError: the NWS forecast does not reach the end of the count day.
     @raises MissingHoursError: a day has too few hourly temperatures, observed or forecast.
@@ -74,6 +76,7 @@ def run_forecast(
     today = local_day(now, zone)
     year = count_year(count_date)
     circle = load_circle(conn, circle_id)
+    mou_statuses = load_mou_statuses(conn, circle, year)
     hourly = fetch_hourly_forecast(sources.nws, circle.lat, circle.lon)
     check_reaches(hourly, count_date, today, zone)
     sources.refresh_airport_weather(count_date)
@@ -114,4 +117,5 @@ def run_forecast(
         load_outlook(year),
         latest_discharge(conn, circle_id, settings.rivers or (), window),
         load_forecast_values(conn, settings, window.first_day, count_date),
+        mou_statuses,
     )

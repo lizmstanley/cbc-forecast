@@ -6,6 +6,7 @@ from pathlib import Path
 
 from cbc_forecast.airport_weather.iem import DAYS_BEFORE
 from cbc_forecast.cbc_results.load import ResultsSource
+from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
 from cbc_forecast.forecast.count_day import CountDayWeather
 from cbc_forecast.forecast.discussion import WeatherDiscussion, WorthNoting
@@ -73,7 +74,7 @@ class Forecast:
     """A count's forecast, everything the JSON and markdown files say.
 
     `sightings` is None when no eBird key was set; `outlook` is None when the season has no
-    irruption outlook.
+    irruption outlook; `mou_statuses` is empty when the circle's results have no MOU marks.
     """
 
     circle_name: str
@@ -87,6 +88,7 @@ class Forecast:
     participants_set: bool
     count_year: int
     species: Sequence[SpeciesForecast]
+    mou_statuses: Mapping[str, MouStatus]
     added_inputs: Sequence[AddedInput]
     expected_total: float
     total_check: TotalCheck
@@ -152,7 +154,7 @@ def to_json(forecast: Forecast) -> dict[str, object]:
             }
             for a in forecast.added_inputs
         ],
-        "species": [_species_json(s, sightings) for s in forecast.species],
+        "species": [_species_json(s, sightings, forecast.mou_statuses) for s in forecast.species],
         "total": _total_json(forecast),
         "weather_discussion": _discussion_json(forecast.discussion),
         "irruption_outlook": None if forecast.outlook is None else _outlook_json(forecast.outlook),
@@ -230,7 +232,11 @@ def _inputs_json(forecast: Forecast) -> dict[str, object]:
     }
 
 
-def _species_json(species: SpeciesForecast, sightings: RecentSightings | None) -> dict[str, object]:
+def _species_json(
+    species: SpeciesForecast,
+    sightings: RecentSightings | None,
+    mou_statuses: Mapping[str, MouStatus],
+) -> dict[str, object]:
     entry: dict[str, object] = {
         "species": species.species,
         "chance": round(species.chance, 3),
@@ -238,6 +244,7 @@ def _species_json(species: SpeciesForecast, sightings: RecentSightings | None) -
         "model": species.source,
         "added_input": species.added_input,
         "number": None if species.number is None else _number_json(species.number),
+        "mou_status": mou_statuses.get(species.species),
     }
     if sightings is not None:
         entry["seen_recently"] = species.species in sightings.species
@@ -292,6 +299,7 @@ def _outlook_json(outlook: IrruptionOutlook) -> dict[str, object]:
 def _worth_noting_json(worth_noting: WorthNoting) -> dict[str, object]:
     seen = worth_noting.seen_but_unlikely
     marks = worth_noting.outlook_marks
+    mou_marks = worth_noting.mou_marks
     return {
         "items": list(worth_noting.items),
         "seen_but_unlikely": None
@@ -300,6 +308,18 @@ def _worth_noting_json(worth_noting: WorthNoting) -> dict[str, object]:
         "not_on_past_counts": None
         if worth_noting.not_on_past_counts is None
         else list(worth_noting.not_on_past_counts),
+        "mou_marks": None
+        if mou_marks is None
+        else [
+            {
+                "species": m.species.species,
+                "chance": round(m.species.chance, 3),
+                "status": m.status,
+                "found_on": m.found_on,
+                "past_counts": worth_noting.past_counts,
+            }
+            for m in mou_marks
+        ],
         "weather_moved": [
             {
                 "species": s.species,

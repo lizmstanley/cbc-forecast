@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from cbc_forecast.cbc_results.load import ResultsSource
+from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
 from cbc_forecast.forecast.count_day import CountDayWeather
 from cbc_forecast.forecast.discussion import discuss_weather, note
@@ -27,6 +28,13 @@ SPECIES = (
     SpeciesForecast("Gadwall", 0.05, ChanceSource.WITHOUT_WEATHER, 0.05, 0.05),
     SpeciesForecast("Ross's Gull", 0.0499, ChanceSource.FOUND_RATE, 0.0499, 0.0499),
 )
+MOU_STATUSES = {
+    "Mallard": MouStatus.PLAIN,
+    "Snowy Owl": MouStatus.OCCASIONAL,
+    "Smew": MouStatus.RARE,
+    "Gadwall": MouStatus.FIRST,
+    "Ross's Gull": MouStatus.RARE,
+}
 DISCHARGE = Candidate("log10_discharge_cfs:USGS-05330000", "discharge, Minnesota River")
 THIS_YEAR = Inputs(14.0, 32.0, 10.0, 0.5, 5.0, 154.5, 60, 2026)
 PAST = tuple(
@@ -56,6 +64,7 @@ FORECAST = Forecast(
     participants_set=False,
     count_year=2026,
     species=SPECIES,
+    mou_statuses=MOU_STATUSES,
     added_inputs=(
         AddedInput(Candidate(LAKES_FROZEN, "share of lakes frozen"), 0.25, 1, 1),
         AddedInput(DISCHARGE, None, 2, 0),
@@ -66,13 +75,13 @@ FORECAST = Forecast(
     sightings=None,
     discussion=discuss_weather(THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}, (), (), {}),
     outlook=None,
-    worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, None),
+    worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, None, MOU_STATUSES),
 )
 SEEN = RecentSightings(frozenset({"Smew", "Gadwall"}), ("gull sp.",))
 WITH_EBIRD = replace(
     FORECAST,
     sightings=SEEN,
-    worth_noting=note(SPECIES, SEEN, {c.year: c.found for c in PAST}, 2.0999, None),
+    worth_noting=note(SPECIES, SEEN, {c.year: c.found for c in PAST}, 2.0999, None, MOU_STATUSES),
 )
 OUTLOOK = IrruptionOutlook(
     (
@@ -85,7 +94,9 @@ OUTLOOK = IrruptionOutlook(
 WITH_OUTLOOK = replace(
     FORECAST,
     outlook=OUTLOOK,
-    worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, OUTLOOK),
+    worth_noting=note(
+        SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, OUTLOOK, MOU_STATUSES
+    ),
 )
 
 
@@ -137,11 +148,13 @@ def test_json_keeps_every_species_with_its_band_and_model() -> None:
         "added_input": LAKES_FROZEN,
     }
     assert species == [
-        _species_entry("Mallard", 1.0, "likely", "found_rate", number=mallard_number),
-        _species_entry("Snowy Owl", 0.7, "likely", "weather"),
-        _species_entry("Smew", 0.3, "possible", "without_weather", LAKES_FROZEN, smew_number),
-        _species_entry("Gadwall", 0.05, "long_shot", "without_weather"),
-        _species_entry("Ross's Gull", 0.05, "unlikely", "found_rate"),
+        _species_entry("Mallard", 1.0, "likely", "found_rate", "plain", number=mallard_number),
+        _species_entry("Snowy Owl", 0.7, "likely", "weather", "occasional"),
+        _species_entry(
+            "Smew", 0.3, "possible", "without_weather", "rare", LAKES_FROZEN, smew_number
+        ),
+        _species_entry("Gadwall", 0.05, "long_shot", "without_weather", "first"),
+        _species_entry("Ross's Gull", 0.05, "unlikely", "found_rate", "rare"),
     ]
 
 
@@ -161,6 +174,7 @@ def _species_entry(
     chance: float,
     band: str,
     model: str,
+    status: str,
     added: str | None = None,
     number: dict[str, object] | None = None,
 ) -> dict[str, object]:
@@ -171,6 +185,7 @@ def _species_entry(
         "model": model,
         "added_input": added,
         "number": number,
+        "mou_status": status,
     }
 
 
@@ -317,9 +332,34 @@ def test_json_lists_what_is_worth_noting_with_the_numbers_behind_it() -> None:
     assert worth_noting["items"][0].endswith("on count day: Gadwall (5%).")
 
 
+def test_worth_noting_lists_mou_marked_species_shown_in_the_tables_with_past_finds() -> None:
+    document = _document(FORECAST)
+    markdown = to_markdown(FORECAST)
+
+    # Mallard is plain, and Ross's Gull is under 5%, so neither is listed.
+    assert document["worth_noting"]["mou_marks"] == [
+        {
+            "species": "Snowy Owl",
+            "chance": 0.7,
+            "status": "occasional",
+            "found_on": 0,
+            "past_counts": 2,
+        },
+        {"species": "Smew", "chance": 0.3, "status": "rare", "found_on": 2, "past_counts": 2},
+        {"species": "Gadwall", "chance": 0.05, "status": "first", "found_on": 0, "past_counts": 2},
+    ]
+    assert (
+        "- Marked by the MOU for this circle: Snowy Owl (occasional, found on 0 of 2 past"
+        " counts), Smew (rare, found on 2 of 2 past counts), Gadwall (first county winter"
+        " record, found on 0 of 2 past counts).\n"
+    ) in markdown
+
+
 def test_json_weather_moved_gives_the_weather_model_chance_before_an_added_measure() -> None:
     owl = SpeciesForecast("Snowy Owl", 0.9, ChanceSource.WEATHER, 0.7, 0.5, LAKES_FROZEN)
-    forecast = replace(FORECAST, worth_noting=note((owl,), None, {2000: frozenset()}, 0.9, None))
+    forecast = replace(
+        FORECAST, worth_noting=note((owl,), None, {2000: frozenset()}, 0.9, None, {})
+    )
 
     assert _document(forecast)["worth_noting"]["weather_moved"] == [
         {"species": "Snowy Owl", "chance": 0.7, "chance_without_weather": 0.5}
@@ -337,12 +377,20 @@ def test_markdown_keeps_general_birding_knowledge_apart_from_the_counts() -> Non
 
 
 def test_output_credits_audubon_instead_of_the_mou_for_an_audubon_circle() -> None:
-    audubon = replace(FORECAST, results_source=ResultsSource.AUDUBON)
+    audubon = replace(
+        FORECAST,
+        results_source=ResultsSource.AUDUBON,
+        mou_statuses={},
+        worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, None, {}),
+    )
 
     markdown = to_markdown(audubon)
-    attribution = _document(audubon)["attribution"]
+    document = _document(audubon)
+    attribution = document["attribution"]
 
     assert "MOU" not in markdown
+    assert {s["mou_status"] for s in document["species"]} == {None}
+    assert document["worth_noting"]["mou_marks"] is None
     assert attribution[0] == (
         "Bird data: Audubon Christmas Bird Count results (https://www.christmasbirdcount.org)."
         " CBC data assets are provided by the National Audubon Society and through the"

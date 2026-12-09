@@ -284,7 +284,7 @@ def test_worth_noting_lists_unlikely_species_seen_and_species_new_to_the_count()
         ),
     )
 
-    noted = note(species, sightings, {2000: frozenset({"Mallard", "Smew"})}, 3.2, None)
+    noted = note(species, sightings, {2000: frozenset({"Mallard", "Smew"})}, 3.2, None, {})
 
     assert [s.species for s in noted.seen_but_unlikely or ()] == ["Snowy Owl", "Smew"]
     assert noted.not_on_past_counts == ("Ross's Goose",)
@@ -298,7 +298,7 @@ def test_worth_noting_lists_unlikely_species_seen_and_species_new_to_the_count()
 
 def test_without_ebird_worth_noting_leaves_the_sightings_out() -> None:
     noted = note(
-        [_species("Mallard", 0.9, ChanceSource.FOUND_RATE)], None, {2000: frozenset()}, 1, None
+        [_species("Mallard", 0.9, ChanceSource.FOUND_RATE)], None, {2000: frozenset()}, 1, None, {}
     )
 
     assert (noted.seen_but_unlikely, noted.not_on_past_counts) == (None, None)
@@ -320,7 +320,7 @@ def test_weather_moved_keeps_the_five_largest_weather_model_changes_of_5_points_
         _species("H", 0.50, ChanceSource.WITHOUT_WEATHER, 0.50),
     ]
 
-    noted = note(species, None, {2000: frozenset()}, 4, None)
+    noted = note(species, None, {2000: frozenset()}, 4, None, {})
 
     assert [s.species for s in noted.weather_moved] == ["A", "B", "G", "F", "E"]
     assert noted.items[0].startswith(
@@ -336,7 +336,7 @@ def test_weather_moved_leaves_out_what_an_added_measure_moved() -> None:
         SpeciesForecast("B", 0.30, ChanceSource.WEATHER, 0.60, 0.50, "lakes_frozen_share"),
     ]
 
-    noted = note(species, None, {2000: frozenset()}, 4, None)
+    noted = note(species, None, {2000: frozenset()}, 4, None, {})
 
     assert [s.species for s in noted.weather_moved] == ["B"]
     assert noted.items[0].endswith(": B 60% (50% without weather).")
@@ -350,7 +350,7 @@ def test_the_record_is_the_first_count_to_reach_it_and_last_count_the_latest() -
         2002: frozenset({"A", "C", "D"}),
     }
 
-    noted = note([], None, past, 2.6, None)
+    noted = note([], None, past, 2.6, None, {})
 
     assert (noted.record, noted.last_count) == (PastTotal(2001, 3), PastTotal(2003, 1))
     assert noted.items == (
@@ -377,7 +377,7 @@ def test_outlook_marks_forecast_species_it_covers_by_direction_in_chance_order()
         _species("Red Crossbill", 0.1, ChanceSource.FOUND_RATE),
     ]
 
-    noted = note(species, None, {2000: frozenset()}, 1.4, outlook)
+    noted = note(species, None, {2000: frozenset()}, 1.4, outlook, {})
 
     assert [(m.species.species, m.direction) for m in noted.outlook_marks or ()] == [
         ("Pine Siskin", Direction.EXPECTED_IN),
@@ -393,7 +393,7 @@ def test_outlook_marks_forecast_species_it_covers_by_direction_in_chance_order()
 def test_without_an_outlook_worth_noting_marks_no_species() -> None:
     species = [_species("Pine Siskin", 0.6, ChanceSource.FOUND_RATE)]
 
-    noted = note(species, None, {2000: frozenset()}, 1, None)
+    noted = note(species, None, {2000: frozenset()}, 1, None, {})
 
     assert noted.outlook_marks is None
     assert not any("Irruption outlook" in item for item in noted.items)
