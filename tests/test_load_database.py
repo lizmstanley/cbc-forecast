@@ -7,6 +7,7 @@ from conftest import CIRCLE_ID, FixtureFetcher
 
 from cbc_forecast.cbc_results.load import fetch_circle_results, store_circle
 from cbc_forecast.cbc_results.names import load_current_names
+from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.db import database_url, migrate
 
 COUNT_ROWS = (
@@ -33,7 +34,9 @@ def _rows(conn: psycopg.Connection, query: str) -> list[tuple[object, ...]]:
 
 
 def test_reload_produces_identical_rows_without_duplicates(conn: psycopg.Connection) -> None:
-    results = fetch_circle_results(FixtureFetcher(), CIRCLE_ID, load_current_names())
+    results = fetch_circle_results(
+        FixtureFetcher(), CIRCLE_ID, load_current_names(), load_weather_codes()
+    )
 
     store_circle(conn, results)
     first = (_rows(conn, COUNT_ROWS), _rows(conn, SPECIES_ROWS))
@@ -46,7 +49,9 @@ def test_reload_produces_identical_rows_without_duplicates(conn: psycopg.Connect
 
 
 def test_reload_drops_rows_no_longer_published(conn: psycopg.Connection) -> None:
-    results = fetch_circle_results(FixtureFetcher(), CIRCLE_ID, load_current_names())
+    results = fetch_circle_results(
+        FixtureFetcher(), CIRCLE_ID, load_current_names(), load_weather_codes()
+    )
     latest = results.counts[-1]
     without_last_species = replace(
         results, counts=(*results.counts[:-1], replace(latest, species=latest.species[:-1]))
@@ -59,7 +64,12 @@ def test_reload_drops_rows_no_longer_published(conn: psycopg.Connection) -> None
 
 
 def test_stored_rows_keep_count_week_and_mapped_names(conn: psycopg.Connection) -> None:
-    store_circle(conn, fetch_circle_results(FixtureFetcher(), CIRCLE_ID, load_current_names()))
+    store_circle(
+        conn,
+        fetch_circle_results(
+            FixtureFetcher(), CIRCLE_ID, load_current_names(), load_weather_codes()
+        ),
+    )
 
     hoary = (124, 80070, "Redpoll (Hoary)", "Acanthis flammea hornemanni", "Redpoll", None, True)
     assert hoary in _rows(conn, SPECIES_ROWS)
