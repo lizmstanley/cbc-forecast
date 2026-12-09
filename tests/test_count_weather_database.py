@@ -41,7 +41,12 @@ def _load(conn: psycopg.Connection) -> list[tuple[object, ...]]:
 
 
 def test_reload_stores_the_same_rows(conn: psycopg.Connection) -> None:
-    store_circle(conn, fetch_circle_results(FixtureFetcher(), CIRCLE_ID, load_current_names()))
+    store_circle(
+        conn,
+        fetch_circle_results(
+            FixtureFetcher(), CIRCLE_ID, load_current_names(), load_weather_codes()
+        ),
+    )
 
     first = _load(conn)
     second = _load(conn)
@@ -56,7 +61,12 @@ def test_load_before_cbc_results_says_to_run_load_cbc(conn: psycopg.Connection) 
 
 
 def test_every_mapped_value_fits_its_columns(conn: psycopg.Connection) -> None:
-    store_circle(conn, fetch_circle_results(FixtureFetcher(), CIRCLE_ID, load_current_names()))
+    store_circle(
+        conn,
+        fetch_circle_results(
+            FixtureFetcher(), CIRCLE_ID, load_current_names(), load_weather_codes()
+        ),
+    )
     _load(conn)
     codes = load_weather_codes()
 

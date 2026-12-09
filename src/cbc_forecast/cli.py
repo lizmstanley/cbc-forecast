@@ -87,7 +87,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _load_cbc(circle_id: int, cache_dir: Path) -> None:
     fetcher = CachedFetcher(cache_dir, PoliteDownloader())
-    results = fetch_circle_results(fetcher, circle_id, load_current_names())
+    results = fetch_circle_results(fetcher, circle_id, load_current_names(), load_weather_codes())
     with psycopg.connect(database_url()) as conn:
         migrate(conn)
         store_circle(conn, results)
@@ -99,6 +99,12 @@ def _load_cbc(circle_id: int, cache_dir: Path) -> None:
         sum(len(c.species) for c in results.counts),
         missing_participants or "no years",
     )
+    if results.approximate_participants:
+        logger.warning(
+            "participants approximate for %s: the weather summary lists placeholder or"
+            " differing entries, or the count does not divide evenly",
+            ", ".join(str(year) for year in sorted(results.approximate_participants)),
+        )
     if results.unmapped_names:
         logger.warning(
             "names not in %s, loaded as reported: %s",
