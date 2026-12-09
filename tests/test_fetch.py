@@ -1,9 +1,17 @@
+import re
+import urllib.error
 import urllib.request
+from email.message import Message
 from pathlib import Path
 
 import pytest
 
-from cbc_forecast.fetch import USER_AGENT, CachedFetcher, PoliteDownloader
+from cbc_forecast.fetch import (
+    USER_AGENT,
+    CachedFetcher,
+    DownloadThrottledError,
+    PoliteDownloader,
+)
 
 URL = "https://moumn.org/CBC/count_data.php?cid=157&cy=126"
 
@@ -65,3 +73,87 @@ def test_downloader_spaces_requests_at_least_the_interval_apart(
 def test_downloader_refuses_non_https_urls() -> None:
     with pytest.raises(ValueError, match="only https"):
         PoliteDownloader()("file:///etc/passwd")
+
+
+def http_error(code: int, retry_after: str | None = None) -> urllib.error.HTTPError:
+    headers = Message()
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+    return urllib.error.HTTPError(URL, code, "refused", headers, None)
+
+
+def fake_downloader(
+    monkeypatch: pytest.MonkeyPatch, errors: list[urllib.error.HTTPError]
+) -> tuple[PoliteDownloader, list[float], list[str]]:
+    """A downloader whose requests raise `errors` in order, then succeed."""
+    now = [100.0]
+    sleeps: list[float] = []
+    requests: list[str] = []
+
+    def urlopen(request: urllib.request.Request, timeout: float) -> FakeResponse:
+        requests.append(request.full_url)
+        if errors:
+            raise errors.pop(0)
+        return FakeResponse()
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    downloader = PoliteDownloader(min_interval_s=2.0, clock=lambda: now[0], sleep=sleep)
+    return downloader, sleeps, requests
+
+
+def test_downloader_backs_off_and_retries_when_throttled(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    downloader, sleeps, requests = fake_downloader(
+        monkeypatch, [http_error(429), http_error(503), http_error(429)]
+    )
+
+    assert downloader(URL) == b"page"
+    assert sleeps == [5.0, 10.0, 20.0]
+    assert len(requests) == 4
+    waits = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert waits[0] == f"HTTP 429 from {URL}; waiting 5 s before attempt 2 of 6"
+    assert len(waits) == 3
+
+
+def test_downloader_waits_as_long_as_retry_after_asks_up_to_the_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    downloader, sleeps, _ = fake_downloader(
+        monkeypatch, [http_error(429, retry_after="30"), http_error(429, retry_after="900")]
+    )
+
+    downloader(URL)
+
+    assert sleeps == [30.0, 120.0]
+
+
+def test_downloader_gives_up_after_six_throttled_attempts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    downloader, sleeps, requests = fake_downloader(monkeypatch, [http_error(429)] * 7)
+
+    with pytest.raises(DownloadThrottledError, match=re.escape(URL)) as raised:
+        downloader(URL)
+
+    assert sleeps == [5.0, 10.0, 20.0, 40.0, 80.0]
+    assert len(requests) == 6
+    assert (raised.value.url, raised.value.attempts, raised.value.status) == (URL, 6, 429)
+    assert isinstance(raised.value.__cause__, urllib.error.HTTPError)
+
+
+@pytest.mark.parametrize("code", [404, 500], ids=["not-found", "server-error"])
+def test_downloader_does_not_retry_other_http_errors(
+    monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    downloader, sleeps, requests = fake_downloader(monkeypatch, [http_error(code)])
+
+    with pytest.raises(urllib.error.HTTPError, match=str(code)):
+        downloader(URL)
+
+    assert sleeps == []
+    assert len(requests) == 1

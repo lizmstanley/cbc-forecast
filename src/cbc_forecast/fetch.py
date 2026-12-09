@@ -1,6 +1,7 @@
 import logging
 import re
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -11,6 +12,20 @@ logger = logging.getLogger(__name__)
 
 USER_AGENT = "cbc-forecast (+https://github.com/lizmstanley/cbc-forecast)"
 REQUEST_TIMEOUT_S = 30.0
+RETRY_STATUSES = frozenset({429, 503})
+MAX_ATTEMPTS = 6
+FIRST_BACKOFF_S = 5.0
+MAX_BACKOFF_S = 120.0
+
+
+class DownloadThrottledError(OSError):
+    """The server kept answering 429 or 503 through every allowed attempt."""
+
+    def __init__(self, url: str, attempts: int, status: int) -> None:
+        super().__init__(f"fetch: {url} still answered HTTP {status} after {attempts} attempts")
+        self.url = url
+        self.attempts = attempts
+        self.status = status
 
 
 class Fetcher(Protocol):
@@ -18,7 +33,10 @@ class Fetcher(Protocol):
 
 
 class PoliteDownloader:
-    """Downloads over HTTPS, waiting at least `min_interval_s` between requests."""
+    """Downloads over HTTPS, waiting at least `min_interval_s` between requests.
+
+    Retries 429 and 503 with backoff.
+    """
 
     def __init__(
         self,
@@ -34,6 +52,28 @@ class PoliteDownloader:
     def __call__(self, url: str) -> bytes:
         if urlsplit(url).scheme != "https":
             raise ValueError(f"fetch: only https URLs are fetched, got {url!r}")
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                return self._get(url)
+            except urllib.error.HTTPError as err:
+                if err.code not in RETRY_STATUSES:
+                    raise
+                err.close()
+                if attempt == MAX_ATTEMPTS:
+                    raise DownloadThrottledError(url, attempt, err.code) from err
+                wait = _retry_wait_s(err, attempt)
+                logger.warning(
+                    "HTTP %d from %s; waiting %.0f s before attempt %d of %d",
+                    err.code,
+                    url,
+                    wait,
+                    attempt + 1,
+                    MAX_ATTEMPTS,
+                )
+                self._sleep(wait)
+        raise AssertionError("unreachable: the last attempt returns or raises")
+
+    def _get(self, url: str) -> bytes:
         self._wait_for_turn()
         logger.info("fetching %s", url)
         # S310: the scheme is checked above, so no file: or custom scheme reaches urlopen.
@@ -51,6 +91,13 @@ class PoliteDownloader:
         remaining = self._min_interval_s - (self._clock() - self._last_request_at)
         if remaining > 0:
             self._sleep(remaining)
+
+
+def _retry_wait_s(err: urllib.error.HTTPError, attempt: int) -> float:
+    """Seconds from a numeric Retry-After, else doubling backoff; capped either way."""
+    retry_after = (err.headers.get("Retry-After") or "").strip() if err.headers else ""
+    wait = float(retry_after) if retry_after.isdigit() else FIRST_BACKOFF_S * 2 ** (attempt - 1)
+    return min(wait, MAX_BACKOFF_S)
 
 
 class CachedFetcher:
