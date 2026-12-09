@@ -1,6 +1,7 @@
 import json
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -13,7 +14,13 @@ from cbc_forecast.forecast.discussion import discuss_weather, note
 from cbc_forecast.forecast.ebird import RecentSightings
 from cbc_forecast.forecast.numbers import NumberForecast
 from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook, Link
-from cbc_forecast.forecast.report import AddedInput, Forecast, to_json, to_markdown
+from cbc_forecast.forecast.report import (
+    METHOD_PATH,
+    AddedInput,
+    Forecast,
+    to_json,
+    to_markdown,
+)
 from cbc_forecast.forecast.species import Band, SpeciesForecast
 from cbc_forecast.model.candidates import LAKES_FROZEN, Candidate
 from cbc_forecast.model.data import CountYear, Inputs
@@ -288,6 +295,13 @@ def test_output_credits_the_mou_nws_and_iem() -> None:
     assert "the MOU's published CBC results" in markdown
     assert "National Weather Service" in markdown
     assert "Iowa Environmental Mesonet" in markdown
+
+
+def test_json_links_the_methods_document_in_this_repo() -> None:
+    method_url = _document(FORECAST)["method_url"]
+
+    assert method_url == f"https://github.com/lizmstanley/cbc-forecast/blob/main/{METHOD_PATH}"
+    assert (Path(__file__).parents[1] / METHOD_PATH).is_file()
 
 
 def test_json_carries_every_number_the_weather_discussion_states() -> None:

@@ -38,6 +38,8 @@ DNR_CREDIT = (
     "Lake ice data: Minnesota Department of Natural Resources, State Climatology Office"
     " (https://www.dnr.state.mn.us/ice_in/index.html)"
 )
+METHOD_PATH = "docs/method.md"
+METHOD_URL = f"https://github.com/lizmstanley/cbc-forecast/blob/main/{METHOD_PATH}"
 SOURCE_LABELS = {
     ChanceSource.WEATHER: "weather",
     ChanceSource.WITHOUT_WEATHER: "without weather",
@@ -161,6 +163,7 @@ def to_json(forecast: Forecast) -> dict[str, object]:
         "worth_noting": _worth_noting_json(forecast.worth_noting),
         "ebird": None if sightings is None else {"unmatched_names": list(sightings.unmatched)},
         "attribution": list(forecast.attribution),
+        "method_url": METHOD_URL,
     }
 
 
