@@ -135,8 +135,8 @@ class Rank:
 
 @dataclass(frozen=True)
 class FreezeFinding:
-    """How many of the waterfowl and gull species the model fits were found on past counts
-    with freezing degree-days like this year's, against the other past counts, and how many of
+    """How many of the waterfowl and gull species the model fits were found on past counts in
+    this year's third for freezing degree-days, against the other past counts, and how many of
     them take the weather model's chance."""
 
     similar_counts: int
@@ -335,7 +335,7 @@ def freeze_finding(
     groups: Mapping[str, str],
 ) -> FreezeFinding | None:
     """None unless validation chose the weather model for a waterfowl or gull species, and
-    past counts fall both like and unlike this year."""
+    past counts fall both in and out of this year's third."""
     water = frozenset(s for s, group in groups.items() if group in WATER_GROUPS)
     fitted = [s for s in species if s.species in water and s.source is not ChanceSource.FOUND_RATE]
     fitted_names = frozenset(s.species for s in fitted)
@@ -353,13 +353,12 @@ def freeze_finding(
     found_other = round(fmean(len(c.found & fitted_names) for c in other), 2)
     low, high = min(v for _, v in similar), max(v for _, v in similar)
     text = (
-        f"In the {len(similar)} past counts with freezing degree-days like this year's"
-        f" ({low:.0f} to {high:.0f}), counters found {found_similar:.1f} of the {len(fitted)}"
-        f" waterfowl and gull species the model fits on average, against {found_other:.1f} in"
-        f" the other {len(other)}. Counts also changed over the decades, so this is not the"
-        f" weather's effect alone. On held-out years, the weather model predicted {using_weather}"
-        f" of the {len(fitted)} better than the version without weather, so their chances here"
-        " use this year's weather."
+        f"{_similar_counts(this_third, len(similar), low, high)}, counters found"
+        f" {found_similar:.1f} of the {len(fitted)} waterfowl and gull species the model fits on"
+        f" average, against {found_other:.1f} in the other {len(other)}. Counts also changed"
+        " over the decades, so this is not the weather's effect alone. On held-out years, the"
+        f" weather model predicted {using_weather} of the {len(fitted)} better than the version"
+        " without weather, so their chances here use this year's weather."
     )
     return FreezeFinding(
         len(similar),
@@ -372,6 +371,14 @@ def freeze_finding(
         using_weather,
         text,
     )
+
+
+def _similar_counts(this_third: Third, counts: int, low: float, high: float) -> str:
+    span = f"{low:.0f} to {high:.0f}"
+    if this_third is Third.MIDDLE:
+        return f"In the {counts} past counts in the middle third for freezing degree-days ({span})"
+    mildest_or_coldest = "mildest" if this_third is Third.LOW else "coldest"
+    return f"In the {counts} {mildest_or_coldest} past counts (freezing degree-days {span})"
 
 
 def note(
