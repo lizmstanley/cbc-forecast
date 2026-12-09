@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 
+from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.forecast.choose import ChanceSource
 from cbc_forecast.forecast.discussion import (
     CONDITIONS,
@@ -294,6 +295,47 @@ def test_worth_noting_lists_unlikely_species_seen_and_species_new_to_the_count()
         "Seen in the circle in the last 7 days under a name not found on any past count day:"
         " Ross's Goose.",
     )
+
+
+MOU_SPECIES = [
+    _species("Common Grackle", 0.9, ChanceSource.FOUND_RATE),
+    _species("Snowy Owl", 0.2, ChanceSource.WITHOUT_WEATHER),
+    _species("Smew", 0.1, ChanceSource.FOUND_RATE),
+    _species("Gadwall", 0.05, ChanceSource.WITHOUT_WEATHER),
+    _species("Ross's Gull", 0.0499, ChanceSource.FOUND_RATE),
+    _species("Snow Bunting", 0.04, ChanceSource.FOUND_RATE),
+    _species("Mallard", 1.0, ChanceSource.FOUND_RATE),
+]
+MOU_STATUSES = {
+    "Common Grackle": MouStatus.OCCASIONAL,
+    "Snowy Owl": MouStatus.OCCASIONAL,
+    "Smew": MouStatus.RARE,
+    "Gadwall": MouStatus.FIRST,
+    "Ross's Gull": MouStatus.RARE,
+    "Snow Bunting": MouStatus.OCCASIONAL,
+    "Mallard": MouStatus.PLAIN,
+}
+
+
+def test_mou_marks_list_rare_and_first_and_occasional_species_seen_this_week() -> None:
+    sightings = RecentSightings(
+        frozenset({"Snowy Owl", "Mallard", "Ross's Gull", "Snow Bunting"}), ()
+    )
+    past = {2000: frozenset({"Common Grackle", "Smew"}), 2001: frozenset({"Smew"})}
+
+    noted = note(MOU_SPECIES, sightings, past, 3, None, MOU_STATUSES)
+
+    assert [(m.species.species, m.status, m.found_on) for m in noted.mou_marks or ()] == [
+        ("Snowy Owl", MouStatus.OCCASIONAL, 0),
+        ("Smew", MouStatus.RARE, 2),
+        ("Gadwall", MouStatus.FIRST, 0),
+    ]
+
+
+def test_without_ebird_mou_marks_leave_occasional_species_out() -> None:
+    noted = note(MOU_SPECIES, None, {2000: frozenset()}, 3, None, MOU_STATUSES)
+
+    assert [m.species.species for m in noted.mou_marks or ()] == ["Smew", "Gadwall"]
 
 
 def test_without_ebird_worth_noting_leaves_the_sightings_out() -> None:

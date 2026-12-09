@@ -589,7 +589,9 @@ def note(
         not_on_past_counts=None
         if sightings is None
         else _not_on_past_counts(sightings, past_found.values()),
-        mou_marks=_mou_marks(species, mou_statuses, past_found.values()) if mou_statuses else None,
+        mou_marks=_mou_marks(species, mou_statuses, past_found.values(), sightings)
+        if mou_statuses
+        else None,
         past_counts=len(past_found),
         weather_moved=_weather_moved(species),
         outlook_marks=None
@@ -620,13 +622,24 @@ def _mou_marks(
     species: Sequence[SpeciesForecast],
     statuses: Mapping[str, MouStatus],
     past_found: Collection[frozenset[str]],
+    sightings: RecentSightings | None,
 ) -> tuple[MouMark, ...]:
-    """Species shown in the forecast's tables whose latest mark is occasional, rare, or first."""
+    """Species shown in the forecast's tables whose latest mark is rare or first, or occasional
+    with a recent sighting in the circle."""
+    seen = frozenset() if sightings is None else sightings.species
     return tuple(
         MouMark(s, statuses[s.species], sum(s.species in found for found in past_found))
         for s in species
-        if s.band is not Band.UNLIKELY and statuses.get(s.species) in MOU_STATUS_TEXT
+        if s.band is not Band.UNLIKELY and _is_mou_worth_noting(statuses.get(s.species), s, seen)
     )
+
+
+def _is_mou_worth_noting(
+    status: MouStatus | None, species: SpeciesForecast, seen: frozenset[str]
+) -> bool:
+    if status is MouStatus.OCCASIONAL:
+        return species.species in seen
+    return status in (MouStatus.RARE, MouStatus.FIRST)
 
 
 def _weather_moved(species: Sequence[SpeciesForecast]) -> tuple[SpeciesForecast, ...]:
