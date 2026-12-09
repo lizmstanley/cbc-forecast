@@ -146,21 +146,27 @@ def _is_transient(err: Exception) -> bool:
 
 
 class CachedFetcher:
-    """Reads each URL from the on-disk cache, downloading and saving it on a miss."""
+    """Reads each URL from the on-disk cache, downloading and saving it on a miss.
+
+    @param is_refreshed: download and save again even when a saved copy exists, for a source
+        that adds data to the same URL.
+    """
 
     def __init__(
         self,
         cache_dir: Path,
         download: Callable[[str], bytes],
         file_name: Callable[[str], str] | None = None,
+        is_refreshed: bool = False,
     ) -> None:
         self._cache_dir = cache_dir
         self._download = download
         self._file_name = file_name or cache_file_name
+        self._is_refreshed = is_refreshed
 
     def get_bytes(self, url: str) -> bytes:
         path = self._cache_dir / self._file_name(url)
-        if not path.exists():
+        if self._is_refreshed or not path.exists():
             body = self._download(url)
             path.parent.mkdir(parents=True, exist_ok=True)
             partial = path.with_name(f"{path.name}.partial")

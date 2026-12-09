@@ -31,6 +31,12 @@ from cbc_forecast.forecast.data import CenterNotLoadedError, NoParticipantsError
 from cbc_forecast.forecast.ebird import KEY_VARIABLE, keyed_downloader
 from cbc_forecast.forecast.report import write_forecast
 from cbc_forecast.forecast.run import Sources, run_forecast
+from cbc_forecast.lake_ice.load import (
+    fetch_lake_ice,
+    load_tracked_lakes,
+    store_lake_ice,
+    stored_ice_in_records,
+)
 from cbc_forecast.land_cover.chart import group_shares, write_chart
 from cbc_forecast.land_cover.load import (
     LatLon,
@@ -41,7 +47,11 @@ from cbc_forecast.land_cover.load import (
     store_land_cover,
     stored_class_shares,
 )
-from cbc_forecast.model.data import load_counts, load_freeze_by_lake_ice
+from cbc_forecast.model.data import (
+    load_counts,
+    load_freeze_by_dnr_lake_ice,
+    load_freeze_by_lake_ice,
+)
 from cbc_forecast.model.fit import Model
 from cbc_forecast.model.report import load_species_groups, write_results
 from cbc_forecast.model.validate import leave_one_year_out, score
@@ -55,6 +65,7 @@ BLOOMINGTON_CENTER = LatLon(lat=44.8127, lon=-93.2199)
 DEFAULT_CACHE_DIR = Path(".cache/moumn")
 DEFAULT_WEATHER_CACHE_DIR = Path(".cache/iem")
 DEFAULT_LAND_COVER_CACHE_DIR = Path(".cache/mrlc")
+DEFAULT_LAKE_ICE_CACHE_DIR = Path(".cache/dnr")
 DEFAULT_OUTPUT_DIR = Path("output")
 DEFAULT_RESULTS_DIR = Path("results")
 DEFAULT_FORECAST_DIR = Path("forecasts")
@@ -75,6 +86,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         _load_airport_weather(args.date, args.cache_dir)
     elif args.command == "load-north-snow":
         _load_north_snow(args.date, args.cache_dir)
+    elif args.command == "load-lake-ice":
+        _load_lake_ice(args.cache_dir)
     elif args.command == "load-land-cover":
         _load_land_cover(args.circle, _center(parser, args), args.cache_dir)
     elif args.command == "chart-land-cover":
@@ -137,6 +150,16 @@ def _parser() -> argparse.ArgumentParser:
         parents=[iem_options],
         help="load snow depth north of the Twin Cities for each count date and the 14 days"
         " before it",
+    )
+    load_lake_ice = commands.add_parser(
+        "load-lake-ice",
+        help="load the Minnesota DNR's ice-in and ice-out dates for lakes near the circle",
+    )
+    load_lake_ice.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=DEFAULT_LAKE_ICE_CACHE_DIR,
+        help=f"where downloads are saved (default {DEFAULT_LAKE_ICE_CACHE_DIR})",
     )
     load_land_cover = commands.add_parser(
         "load-land-cover",
@@ -302,6 +325,25 @@ def _load_north_snow(target: date | None, cache_dir: Path) -> None:
     )
 
 
+def _load_lake_ice(cache_dir: Path) -> None:
+    # DNR adds each winter's dates to the same URLs as they come in, so every run downloads
+    # them fresh; the saved copy is for inspecting a download that fails to parse.
+    fetcher = CachedFetcher(cache_dir, PoliteDownloader(), is_refreshed=True)
+    lakes = [fetch_lake_ice(fetcher.get_bytes, lake) for lake in load_tracked_lakes()]
+    with psycopg.connect(database_url()) as conn:
+        migrate(conn)
+        store_lake_ice(conn, lakes)
+        records = stored_ice_in_records(conn)
+    for record in records:
+        logger.info(
+            "%s: ice-in for %d winters (%d-%d)",
+            record.name,
+            record.winters,
+            record.first_winter,
+            record.last_winter,
+        )
+
+
 def _load_land_cover(circle_id: int, center: LatLon, cache_dir: Path) -> None:
     fetcher = mrlc_fetcher(cache_dir)
     with psycopg.connect(database_url(), autocommit=True) as conn:
@@ -343,12 +385,22 @@ def _lat_lon(text: str) -> LatLon:
 
 def _fit_model(circle_id: int, out: Path) -> None:
     with psycopg.connect(database_url()) as conn:
+        migrate(conn)
         counts = load_counts(conn, circle_id)
         freeze_by_ice = load_freeze_by_lake_ice(conn, circle_id)
+        freeze_by_dnr_ice = load_freeze_by_dnr_lake_ice(conn, circle_id)
     model = Model(counts)
     held_out = leave_one_year_out(counts)
     validation = score(held_out, model.modeled)
-    write_results(out, model, held_out, validation, freeze_by_ice, load_species_groups())
+    write_results(
+        out,
+        model,
+        held_out,
+        validation,
+        freeze_by_ice,
+        freeze_by_dnr_ice,
+        load_species_groups(),
+    )
     logger.info(
         "fitted %d species on %d years (left out for missing weather: %s)",
         len(model.modeled),

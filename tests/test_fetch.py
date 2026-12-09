@@ -33,6 +33,19 @@ def test_cached_page_is_downloaded_once(tmp_path: Path) -> None:
     assert [p.name for p in tmp_path.iterdir()] == ["moumn.org_CBC_count_data.php_cid=157_cy=126"]
 
 
+def test_refreshed_fetcher_downloads_again_and_saves_the_new_copy(tmp_path: Path) -> None:
+    bodies = iter([b"first", b"second"])
+
+    def download(url: str) -> bytes:
+        return next(bodies)
+
+    CachedFetcher(tmp_path, download).get_bytes(URL)
+    refreshed = CachedFetcher(tmp_path, download, is_refreshed=True).get_bytes(URL)
+    cached = CachedFetcher(tmp_path, download).get_bytes(URL)
+
+    assert (refreshed, cached) == (b"second", b"second")
+
+
 class FakeResponse:
     def __enter__(self) -> FakeResponse:
         return self
