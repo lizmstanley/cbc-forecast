@@ -1,0 +1,80 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "monitoring_location_id": "USGS-05330000",
+    "time": "2024-12-14",
+    "parameter_code": "00060",
+    "statistic_id": "00003",
+    "value": "2150",
+    "unit_of_measure": "ft^3/s",
+    "approval_status": "Provisional",
+    "qualifier": ["ESTIMATED"]
+   },
+   "id": "a1",
+   "geometry": null
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "monitoring_location_id": "USGS-05330000",
+    "time": "2024-11-30",
+    "parameter_code": "00010",
+    "statistic_id": "00003",
+    "value": "0.5",
+    "unit_of_measure": "degC",
+    "approval_status": "Approved",
+    "qualifier": null
+   },
+   "id": "a2",
+   "geometry": null
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "monitoring_location_id": "USGS-05330000",
+    "time": "2024-11-30",
+    "parameter_code": "00060",
+    "statistic_id": "00003",
+    "value": "3190",
+    "unit_of_measure": "ft^3/s",
+    "approval_status": "Approved",
+    "qualifier": null
+   },
+   "id": "a3",
+   "geometry": null
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "monitoring_location_id": "USGS-05330000",
+    "time": "2024-12-01",
+    "parameter_code": "00010",
+    "statistic_id": "00003",
+    "value": null,
+    "unit_of_measure": "degC",
+    "approval_status": "Approved",
+    "qualifier": null
+   },
+   "id": "a4",
+   "geometry": null
+  }
+ ],
+ "numberReturned": 4,
+ "links": [
+  {
+   "href": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/daily/items?f=json",
+   "rel": "self",
+   "type": "application/geo+json",
+   "title": "This document as GeoJSON"
+  },
+  {
+   "href": "https://api.waterdata.usgs.gov/ogcapi/v1/collections/daily",
+   "rel": "collection",
+   "type": "application/json",
+   "title": "Daily values"
+  }
+ ]
+}

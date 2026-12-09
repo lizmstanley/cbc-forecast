@@ -21,6 +21,7 @@ from cbc_forecast.forecast.outlook import load_outlook
 from cbc_forecast.forecast.report import Forecast
 from cbc_forecast.model.data import load_counts, load_found_species
 from cbc_forecast.model.report import load_species_groups
+from cbc_forecast.rivers.load import latest_discharge
 
 logger = logging.getLogger(__name__)
 
@@ -31,11 +32,14 @@ class Sources:
 
     @param ebird: None when the forecaster has set no eBird key.
     @param refresh_airport_weather: stores observed airport weather for the count's window.
+    @param refresh_rivers: stores river readings for the count's window; it should not raise
+        when the readings can't be fetched, since they aren't a model input.
     """
 
     nws: Callable[[str], bytes]
     ebird: Callable[[str], bytes] | None
     refresh_airport_weather: Callable[[date], None]
+    refresh_rivers: Callable[[date], None]
 
 
 def run_forecast(
@@ -66,6 +70,7 @@ def run_forecast(
     hourly = fetch_hourly_forecast(sources.nws, circle.lat, circle.lon)
     check_reaches(hourly, count_date, today, zone)
     sources.refresh_airport_weather(count_date)
+    sources.refresh_rivers(count_date)
     observed = load_observed(conn, settings.airport, Window(count_date, zone), today)
     weather = count_day_weather(hourly, observed, count_date, zone)
     turnout = (
@@ -93,4 +98,5 @@ def run_forecast(
         turnout,
         sightings,
         load_outlook(year),
+        latest_discharge(conn, circle_id, settings.rivers or (), Window(count_date, zone)),
     )

@@ -14,6 +14,7 @@ from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook, Link
 from cbc_forecast.forecast.report import Forecast, to_json, to_markdown
 from cbc_forecast.forecast.species import Band, SpeciesForecast
 from cbc_forecast.model.data import CountYear, Inputs
+from cbc_forecast.rivers.load import LatestDischarge
 
 SPECIES = (
     SpeciesForecast("Mallard", 1.0, ChanceSource.FOUND_RATE, 1.0),
@@ -54,7 +55,7 @@ FORECAST = Forecast(
     total_check=TotalCheck(years=40, error_low=-4.4, error_high=5.6, mae=6.6, mae_history=6.3),
     history_average=2.4,
     sightings=None,
-    discussion=discuss_weather(THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}),
+    discussion=discuss_weather(THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}, ()),
     outlook=None,
     worth_noting=note(SPECIES, None, {c.year: c.found for c in PAST}, 2.0999, None),
 )
@@ -290,3 +291,36 @@ def test_without_an_outlook_there_is_no_note_and_no_credit() -> None:
     assert document["worth_noting"]["irruption_outlook"] is None
     assert "Irruption outlook" not in markdown
     assert "Finch Research Network" not in markdown
+
+
+def test_river_discharge_joins_the_weather_discussion_and_credits_usgs() -> None:
+    jordan = LatestDischarge(
+        "Minnesota River near Jordan, MN", date(2026, 12, 18), 4510.0, (900.0,)
+    )
+    with_rivers = replace(
+        FORECAST,
+        discussion=discuss_weather(THIS_YEAR, PAST, SPECIES, {"Smew": "waterfowl"}, (jordan,)),
+    )
+    text = (
+        "Minnesota River near Jordan, MN: 4,510 ft³/s on December 18, higher than on 1 of 1"
+        " past count days."
+    )
+
+    document = _document(with_rivers)
+
+    assert document["weather_discussion"]["rivers"] == [
+        {
+            "gauge": "Minnesota River near Jordan, MN",
+            "observed_on": "2026-12-18",
+            "discharge_cfs": 4510,
+            "past_counts": 1,
+            "below": 1,
+            "same": 0,
+            "above": 0,
+            "text": text,
+        }
+    ]
+    assert f"- {text}" in to_markdown(with_rivers)
+    usgs = "River data: U.S. Geological Survey (https://waterdata.usgs.gov)"
+    assert usgs in document["attribution"]
+    assert usgs not in _document(FORECAST)["attribution"]

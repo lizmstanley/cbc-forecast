@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from cbc_forecast.lake_ice.dnr import LAKE_ID
 from cbc_forecast.lake_ice.load import TrackedLake
 from cbc_forecast.land_cover.load import LatLon
+from cbc_forecast.rivers.usgs import SITE_ID, Gauge
 
 CIRCLES_DIR = Path("circles")
 DEFAULT_CIRCLE = "bloomington"
@@ -99,6 +100,7 @@ class CircleSettings:
     @param time_zone: the zone a count day and its weather window are local days in.
     @param north_snow: None when the circle has no snow depth stations up north.
     @param lake_ice: None when the circle has no lake ice source.
+    @param rivers: USGS stream gauges in or near the circle; None when the circle has none.
     """
 
     results: MouResults | AudubonResults
@@ -107,6 +109,7 @@ class CircleSettings:
     airport: AirportStations
     north_snow: NorthSnowStations | None
     lake_ice: LakeIceSettings | None
+    rivers: tuple[Gauge, ...] | None
 
 
 def circle_settings_path(name: str, circles_dir: Path = CIRCLES_DIR) -> Path:
@@ -134,6 +137,7 @@ def load_circle_settings(path: Path) -> CircleSettings:
         airport=_airport(fields.section("airport_weather")),
         north_snow=_north_snow(fields.section("north_snow")) if "north_snow" in document else None,
         lake_ice=_lake_ice(fields.section("lake_ice")) if "lake_ice" in document else None,
+        rivers=_rivers(fields.section("rivers")) if "rivers" in document else None,
     )
 
 
@@ -254,3 +258,18 @@ def _lake_ice(fields: _Fields) -> LakeIceSettings:
     if len(set(ids)) != len(ids):
         raise fields.error("lakes", f"lists a lake twice: {ids}")
     return LakeIceSettings(source=fields.choice("source", LAKE_ICE_SOURCES), lakes=lakes)
+
+
+def _rivers(fields: _Fields) -> tuple[Gauge, ...]:
+    gauges = tuple(
+        Gauge(
+            gauge.text("site_id", SITE_ID),
+            gauge.text("river", NON_EMPTY),
+            gauge.text("name", NON_EMPTY),
+        )
+        for gauge in fields.tables("gauges")
+    )
+    ids = [gauge.site_id for gauge in gauges]
+    if len(set(ids)) != len(ids):
+        raise fields.error("gauges", f"lists a gauge twice: {ids}")
+    return gauges

@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from cbc_forecast.forecast.choose import ChanceSource
@@ -9,12 +11,14 @@ from cbc_forecast.forecast.discussion import (
     freeze_finding,
     note,
     rank,
+    river_rank,
     third,
 )
 from cbc_forecast.forecast.ebird import RecentSightings
 from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook
 from cbc_forecast.forecast.species import SpeciesForecast
 from cbc_forecast.model.data import CountYear, Inputs
+from cbc_forecast.rivers.load import LatestDischarge
 
 CONDITION = {c.name: c for c in CONDITIONS}
 GROUPS = {
@@ -125,8 +129,8 @@ def test_general_context_follows_snow_cover_and_the_outer_thirds() -> None:
     past = [_count(2000 + i, low=10 + i, freezing=100 + 50 * i) for i in range(6)]
     species = [_species("Mallard", 0.5, ChanceSource.WITHOUT_WEATHER)]
 
-    mild = discuss_weather(_inputs(low=9, snow=0, freezing=0), past, species, GROUPS)
-    cold = discuss_weather(_inputs(low=13, snow=1, freezing=500), past, species, GROUPS)
+    mild = discuss_weather(_inputs(low=9, snow=0, freezing=0), past, species, GROUPS, ())
+    cold = discuss_weather(_inputs(low=13, snow=1, freezing=500), past, species, GROUPS, ())
 
     assert [(c.input, c.direction) for c in mild.general_context] == [
         ("snow_depth_in", "none"),
@@ -324,3 +328,35 @@ def test_without_an_outlook_worth_noting_marks_no_species() -> None:
 
     assert noted.outlook_marks is None
     assert not any("Irruption outlook" in item for item in noted.items)
+
+
+@pytest.mark.parametrize(
+    ("discharge", "counts", "text"),
+    [
+        (4510.4, (1000.0, 2000.0, 4510.0, 9000.0), "higher than on 2 of 4 past count days."),
+        (1500.0, (1000.0, 2000.0, 3000.0), "lower than on 2 of 3 past count days."),
+        (1500.0, (1500.0, 1500.0), "the same as on all 2 past count days."),
+    ],
+    ids=["higher", "lower", "all-same"],
+)
+def test_river_discharge_reads_against_past_count_days(
+    discharge: float, counts: tuple[float, ...], text: str
+) -> None:
+    latest = LatestDischarge("Example River at Town", date(2026, 12, 7), discharge, counts)
+
+    ranked = river_rank(latest)
+
+    assert ranked.text == f"Example River at Town: {round(discharge):,} ft³/s on December 7, {text}"
+    assert ranked.below + ranked.same + ranked.above == ranked.past_counts == len(counts)
+
+
+def test_a_gauge_with_no_past_count_day_is_left_out_of_the_discussion() -> None:
+    past = [_count(2000 + i) for i in range(3)]
+    rivers = (
+        LatestDischarge("Kept", date(2026, 12, 7), 100.0, (50.0,)),
+        LatestDischarge("New gauge", date(2026, 12, 7), 100.0, ()),
+    )
+
+    discussion = discuss_weather(_inputs(), past, [], GROUPS, rivers)
+
+    assert [r.gauge for r in discussion.rivers] == ["Kept"]
