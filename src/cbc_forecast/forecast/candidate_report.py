@@ -8,7 +8,13 @@ from cbc_forecast.forecast.build import Models
 from cbc_forecast.forecast.choose import Selection, check_total
 from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import CountYear
-from cbc_forecast.model.permutation import MAX_P_VALUE, SHUFFLES, WEATHER, MeasureTest
+from cbc_forecast.model.permutation import (
+    BLOCK_YEARS,
+    FALSE_DISCOVERY_RATE,
+    SHUFFLES,
+    WEATHER,
+    MeasureTest,
+)
 from cbc_forecast.model.validate import MIN_CANDIDATE_SHARE, HeldOutYear, brier
 
 DIGITS = 4
@@ -31,13 +37,16 @@ def write_candidate_results(
                 "shuffled_median",
                 "share_of_shuffles_beaten",
                 "p_value",
+                "adjusted_p_value",
+                "passes",
                 "used",
             ]
         )
         writer.writerows(
             [t.measure, t.group, t.species]
             + [f"{v:.{DIGITS}f}" for v in (t.brier_change, t.shuffled_median)]
-            + [f"{t.share_beaten:.3f}", f"{t.p_value:.3f}", is_used(t, models.selection, groups)]
+            + [f"{v:.3f}" for v in (t.share_beaten, t.p_value, t.adjusted_p_value)]
+            + [t.passes, is_used(t, models.selection, groups)]
             for t in models.tests
         )
     (out / "candidates.json").write_text(
@@ -77,7 +86,8 @@ def _summary(
     return {
         "min_value_share": MIN_CANDIDATE_SHARE,
         "shuffles": SHUFFLES,
-        "max_p_value": MAX_P_VALUE,
+        "false_discovery_rate": FALSE_DISCOVERY_RATE,
+        "block_years": BLOCK_YEARS,
         "weather": used_by(WEATHER) | {"species": len(after.helped)},
         "tested": {
             c.name: described(c)

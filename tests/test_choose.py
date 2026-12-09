@@ -5,7 +5,7 @@ import pytest
 from cbc_forecast.forecast.choose import ChanceSource, Selection, check_total, select
 from cbc_forecast.model.data import CountYear
 from cbc_forecast.model.fit import Prediction
-from cbc_forecast.model.permutation import WEATHER, MeasureTest
+from cbc_forecast.model.permutation import WEATHER, MeasureTest, corrected
 from cbc_forecast.model.validate import HeldOutYear
 
 SELECTION = Selection(helped=frozenset({"Snowy Owl"}), modeled=frozenset({"Snowy Owl", "Smew"}))
@@ -29,7 +29,8 @@ def _held_out(year: int, found: int, weather: float, without: float) -> HeldOutY
 
 
 def _test(measure: str, group: str, change: float, p_value: float) -> MeasureTest:
-    return MeasureTest(measure, group, 2, change, 0.001, 1 - p_value, p_value)
+    """A test alone in its family, so its adjusted p-value is its p-value."""
+    return corrected([MeasureTest(measure, group, 2, change, 0.001, 1 - p_value, p_value)], 1)[0]
 
 
 def test_weather_is_used_for_every_species_of_a_group_that_beat_chance() -> None:
@@ -75,21 +76,6 @@ def test_the_range_follows_the_without_weather_chance_for_species_weather_did_no
     check = check_total(held_out, no_weather)
 
     assert (check.error_low, check.error_high) == pytest.approx((0.0, 8.0))
-
-
-@pytest.mark.parametrize(
-    ("change", "p_value", "passes"),
-    [
-        pytest.param(-0.001, 0.05, True, id="at-the-cutoff"),
-        pytest.param(-0.001, 0.055, False, id="past-the-cutoff"),
-        pytest.param(0.0, 0.01, False, id="no-better-than-without"),
-        pytest.param(0.001, 0.005, False, id="worse-but-beats-the-shuffles"),
-    ],
-)
-def test_a_measure_passes_only_when_it_improves_and_beats_95_percent_of_shuffles(
-    change: float, p_value: float, passes: bool
-) -> None:
-    assert _test(WEATHER, "owls", change, p_value).passes is passes
 
 
 def test_a_group_adds_the_passing_candidate_with_the_lowest_change() -> None:

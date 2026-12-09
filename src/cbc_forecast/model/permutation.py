@@ -1,8 +1,8 @@
 import os
 import zlib
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from numpy.typing import NDArray
@@ -18,8 +18,12 @@ from cbc_forecast.model.report import UngroupedSpeciesError
 from cbc_forecast.model.validate import folds
 
 WEATHER = "weather"
-SHUFFLES = 200
-MAX_P_VALUE = 0.05
+# Enough that a pair no shuffle beats has p = 0.001, under the 0.05 / 40 the first
+# Benjamini-Hochberg step asks of Bloomington's 40 tests.
+SHUFFLES = 999
+FALSE_DISCOVERY_RATE = 0.05
+CUTOFF_TOLERANCE = 1e-12
+BLOCK_YEARS = 10
 MAX_NEWTON_STEPS = 100
 MAX_HALVINGS = 30
 STEP_TOLERANCE = 1e-9
@@ -42,13 +46,16 @@ class NoConvergenceError(ArithmeticError):
 @dataclass(frozen=True)
 class MeasureTest:
     """How a measure changed one species group's held-out mean Brier score, against the same
-    change with the measure's values shuffled across count years.
+    change with the measure's values shuffled among count years in the same block.
 
     @param brier_change: the mean over the group's species of the Brier score with the measure
         minus without; below 0 is better.
     @param shuffled_median: the median change over the shuffles.
     @param share_beaten: the share of shuffles whose change is above `brier_change`.
     @param p_value: (1 + shuffles at or below `brier_change`) / (1 + shuffles).
+    @param adjusted_p_value: `p_value` adjusted by Benjamini-Hochberg over every test.
+    @param passes: whether the forecast may use the measure for the group: better with it, and
+        past the false discovery rate cutoff.
     """
 
     measure: str
@@ -58,11 +65,8 @@ class MeasureTest:
     shuffled_median: float
     share_beaten: float
     p_value: float
-
-    @property
-    def passes(self) -> bool:
-        """Better with the measure, and by more than chance gives 95% of the time."""
-        return self.brier_change < 0 and self.p_value <= MAX_P_VALUE
+    adjusted_p_value: float = 1.0
+    passes: bool = False
 
 
 @dataclass(frozen=True)
@@ -96,6 +100,10 @@ def measure_tests(
     """Tests weather, as one block, for each species group, then each candidate added to each
     group's version: the weather version where weather passed, else the version without.
 
+    Every test is corrected for the others by Benjamini-Hochberg. Weather is decided first, with
+    each candidate test counted as p = 1, since the candidate tests build on its answer; a
+    weather pass there also passes the full correction.
+
     Fits match `Model`'s leave-one-year-out fits, and each measure's shuffles repeat run to run.
 
     @param species: the species the model fits on every count.
@@ -111,6 +119,7 @@ def measure_tests(
     features = np.array([c.inputs.vector() for c in fitted if c.inputs is not None])
     weather = len(WEATHER_TERMS)
     table = _folds(counts, fitted, species)
+    blocks = year_blocks([c.year for c in fitted])
     everyone = np.ones(len(species), dtype=np.bool_)
     without = _chances(table, features[:, weather:], everyone)
 
@@ -119,9 +128,10 @@ def measure_tests(
         moved[:, :weather] = features[order, :weather]
         return _chances(table, moved, everyone)
 
-    tests = _group_tests(WEATHER, table, member_of, without, shuffled_weather, len(fitted))
-    weather_groups = [t.group for t in tests if t.passes]
-    uses_weather = np.isin(member_of, weather_groups)
+    tests = _group_tests(WEATHER, table, member_of, without, shuffled_weather, blocks)
+    weather_groups = weather_passes(tests, len(candidates))
+    # np.isin takes a set as one object, not as its members.
+    uses_weather = np.isin(member_of, sorted(weather_groups))
     base = np.where(uses_weather, _chances(table, features, uses_weather), without)
     for name in candidates:
         values = np.array([c.candidates.get(name, np.nan) for c in fitted])
@@ -136,8 +146,74 @@ def measure_tests(
             # A held-out year without the value is scored without the measure.
             return np.where(np.isnan(moved[table.held])[:, None], base, chances)
 
-        tests += _group_tests(name, table, member_of, base, added, len(fitted))
-    return tests
+        tests += _group_tests(name, table, member_of, base, added, blocks)
+    return all_corrected(tests, weather_groups)
+
+
+def weather_passes(weather: Sequence[MeasureTest], candidates: int) -> frozenset[str]:
+    """The groups whose weather test passes over the full family of tests, counting each of
+    the `candidates` measures' tests, one per group, as p = 1.
+
+    A group that passes here passes the full correction too, whatever the candidate tests give.
+    """
+    family = len(weather) * (1 + candidates)
+    return frozenset(t.group for t in corrected(weather, family) if t.passes)
+
+
+def all_corrected(
+    tests: Sequence[MeasureTest], weather_groups: Collection[str]
+) -> tuple[MeasureTest, ...]:
+    """Every test corrected over all of them. Weather passes only for `weather_groups`, the
+    answer the candidate tests were built on."""
+    return tuple(
+        replace(t, passes=t.group in weather_groups) if t.measure == WEATHER else t
+        for t in corrected(tests, len(tests))
+    )
+
+
+def corrected(tests: Sequence[MeasureTest], family: int) -> tuple[MeasureTest, ...]:
+    """Each test with its adjusted p-value and whether it passes, corrected over a family of
+    `family` tests."""
+    adjusted = adjusted_p_values([t.p_value for t in tests], family)
+    return tuple(
+        replace(
+            t,
+            adjusted_p_value=float(a),
+            # p * family / rank can land a hair above an exact tie with the cutoff.
+            passes=t.brier_change < 0 and bool(a <= FALSE_DISCOVERY_RATE + CUTOFF_TOLERANCE),
+        )
+        for t, a in zip(tests, adjusted, strict=True)
+    )
+
+
+def adjusted_p_values(p_values: Sequence[float], family: int) -> Array:
+    """Benjamini-Hochberg adjusted p-values: a test passes at false discovery rate q when its
+    adjusted p-value is at most q.
+
+    @param family: the number of tests corrected for; the ones not given count as p = 1, which
+        can only raise the adjusted values.
+    """
+    p = np.asarray(p_values, dtype=np.float64)
+    order = np.argsort(p, kind="stable")
+    scaled = p[order] * family / np.arange(1, len(p) + 1)
+    adjusted = np.empty(len(p))
+    adjusted[order] = np.minimum(np.minimum.accumulate(scaled[::-1])[::-1], 1.0)
+    return adjusted
+
+
+def year_blocks(years: Sequence[int]) -> tuple[NDArray[np.intp], ...]:
+    """The positions of `years` in each run of `BLOCK_YEARS` count years from the first."""
+    block = (np.asarray(years) - min(years)) // BLOCK_YEARS
+    return tuple(np.flatnonzero(block == b) for b in np.unique(block))
+
+
+def block_order(rng: np.random.Generator, blocks: Sequence[NDArray[np.intp]]) -> NDArray[np.intp]:
+    """A shuffle of every position that moves each one only within its block, so a shuffled
+    measure keeps its trend across blocks and loses only its year-to-year swings."""
+    order = np.arange(sum(len(b) for b in blocks))
+    for positions in blocks:
+        order[positions] = rng.permutation(positions)
+    return order
 
 
 def _group_tests(
@@ -146,18 +222,20 @@ def _group_tests(
     member_of: NDArray[np.str_],
     before: Array,
     with_measure: Chances,
-    counts: int,
+    blocks: Sequence[NDArray[np.intp]],
 ) -> tuple[MeasureTest, ...]:
     """@param with_measure: held-out chances with the measure's values in the given order of
-    the counts with inputs."""
+    the counts with inputs.
+    @param blocks: the positions of the counts with inputs that a shuffle mixes together.
+    @returns: the tests, uncorrected and not passed."""
     rng = np.random.default_rng(zlib.crc32(measure.encode()))
     names = sorted(set(member_of))
-    orders = [rng.permutation(counts) for _ in range(SHUFFLES)]
+    orders = [block_order(rng, blocks) for _ in range(SHUFFLES)]
 
     def changes(order: NDArray[np.intp]) -> Array:
         return _group_changes(table, member_of, names, before, with_measure(order))
 
-    real = changes(np.arange(counts))
+    real = changes(np.arange(sum(len(b) for b in blocks)))
     # numpy releases the GIL in its array work, so threads run shuffles side by side.
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         shuffled = np.array(list(pool.map(changes, orders)))
