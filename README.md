@@ -4,7 +4,7 @@ How much does count-day weather shape Christmas Bird Count (CBC) results, and wh
 
 A CBC is a one-day bird census inside a fixed circle 15 miles across. Each year's totals swing for many reasons. Weather on count day is one the counters cannot control: snow cover, wind, cold, and open water change both where birds are and how well people find them. This project measures that effect, with habitat held constant, and turns it into the CBC Forecast: before a count, it uses the weather forecast for count day to predict which species the count will likely find and the expected species total.
 
-Status: CBC results, the weather counters recorded on count day, airport weather, and land cover load into PostGIS. The analysis comes next.
+Status: CBC results, the weather counters recorded on count day, airport weather, and land cover load into PostGIS, and a first per-species weather model is fitted and validated. The forecast comes next.
 
 ## Approach
 
@@ -119,6 +119,84 @@ uv run cbc-forecast chart-land-cover
 Table: `land_cover_share` (one row per circle, year, and class present, with `pixel_count` and `share`).
 
 Land cover data: Annual NLCD, U.S. Geological Survey and the Multi-Resolution Land Characteristics Consortium, [mrlc.gov](https://www.mrlc.gov/).
+
+## Fit the weather model
+
+```sh
+uv run cbc-forecast fit-model
+```
+
+This fits, for each species, the chance it is found on count day, and checks how well that predicts a year it never saw. It reads the database, so run `load-cbc`, `load-weather`, and `load-airport-weather` first. Results and figures go to [`results/`](results/) (`--out` to change it), and a rerun on the same data writes the same files. Fitting and validating takes a few minutes.
+
+**Inputs.** Only what is known before count day, so the forecast can feed the same model: the count day's low and high temperature, mean wind, precipitation, and snow depth, the freezing degree-days over the 14 days before, the number of participants, and the count year. Airport weather comes from MSP, with FCM filling a value only where MSP has none. The weather counters record (ice, cloud, precipitation codes) is not an input, since no forecast gives it.
+
+The model also takes each species' found rate over the 10 counts before. The species total rose from the 40s in the 1970s and 1980s to the 60s around 2000, and has fallen since, and a straight-line year trend can't follow that, while the rate over recent counts can. A count with no count before it has no rate, so the first count (1967) is never fitted or scored.
+
+**What counts as found.** A species seen on count day (`number_seen > 0`). Count week birds don't count, and neither do entries like `gull sp.` that aren't identified to species. 1966 has no date or participants, so it's left out.
+
+**The model.** For each species found in at least 5 years and missed in at least 5, a logistic regression on the standardized inputs, with L2 regularization at C = 0.1. Species found nearly every year (22) or in fewer than 5 years (47) get their found rate as their chance, and are listed as such in `species.csv`. The species total is the sum of the chances, and its 80% range comes from treating each species as an independent coin flip (a Poisson-binomial distribution).
+
+**Validation.** Each year is held out in turn: the model is fitted on every other year, then predicts the held-out year. Two things it has to beat:
+
+- History: the mean species total, or a species' found rate, over the 10 counts before the held-out year (fewer near the start).
+- The same model without weather: participants, count year, and recent found rate only, fitted on the same years. This is what tells whether weather adds anything.
+
+C = 0.1 was picked from 0.03, 0.1, 0.3, and 1 by this same validation, so the model's scores are slightly optimistic.
+
+Over 58 held-out years (1968 to 2025):
+
+| | Model | Without weather | History |
+|---|---|---|---|
+| Species total, mean absolute error | 6.7 | 6.7 | 6.3 |
+| 75 modeled species, mean Brier score (lower is better) | 0.149 | 0.146 | 0.156 |
+| Actual species total inside the model's 80% range | 40% of years | | |
+
+What that says:
+
+- Weather doesn't improve the predictions overall. The model beats history for 48 of 75 species, but the version without weather does slightly better still, so that gain comes from participants, the year, and recent found rates.
+- Weather helps for 23 of 75 species. The biggest gains are Ring-billed Gull, Double-crested Cormorant, Snowy Owl, Golden-crowned Kinglet, American Coot, Ring-necked Duck, and American Herring Gull, and 10 of the 23 are waterfowl or gulls. For the other 52, the weather terms add noise.
+- For the species total, neither model beats history. The year-to-year swing in the total is shared across species (a good year is good for many species at once), and per-species chances don't capture that.
+- The 80% range is too narrow: the actual total lands inside it only 40% of the time. Species aren't independent coin flips, for the same reason. Widen it before the forecast leans on it.
+- The fitted weather coefficients are small, half a unit of log-odds per standard deviation at most, and out of sample they mostly don't hold up, so treat their signs as leads to check. The most consistent is freezing: after a cold two weeks, the fits give all 4 gull species and 16 of 21 waterfowl a lower chance, which fits open water freezing over. Ring-billed Gull is also the species weather helps most.
+- Freezing degree-days only roughly track the lake ice counters record ([`freeze_by_lake_ice.csv`](results/freeze_by_lake_ice.csv)). The 2 counts with open lakes averaged 24 and the 1 mostly open count 83; partly open, partly frozen, and frozen all averaged 160 to 175, and the 3 mostly frozen counts 328. Open water does show up as a low value, but the frozen levels overlap too much to read ice from it.
+
+Files in `results/`:
+
+- `validation.json`: the scores above and the settings behind them.
+- `species.csv`: each species' status, years found, chance (for species not modeled), coefficients (log-odds per standard deviation of each input), and Brier scores for the model, the model without weather, and history.
+- `groups.csv`: for each species group and weather input, the number of modeled species, the mean coefficient, and how many are positive and negative. Groups come from [`species_groups.csv`](src/cbc_forecast/model/species_groups.csv); a modeled species missing from it stops the run with its name.
+- `freeze_by_lake_ice.csv`: mean freezing degree-days for each lake ice level the counters recorded.
+- `species_total.png`: each year's actual species total, the model's prediction with its 80% range, and the baseline.
+- `coefficients.png`: each weather coefficient by species group.
+
+Per-species results are summaries across years. Nothing here copies a year's species list.
+
+The forecast calls the model from Python:
+
+```python
+from cbc_forecast.model.data import Inputs
+from cbc_forecast.model.fit import build_model
+
+model = build_model(conn, circle_id=157)
+prediction = model.predict(
+    Inputs(
+        low_f=12,
+        high_f=24,
+        mean_wind_mph=9,
+        precip_in=0,
+        snow_depth_in=4,
+        freezing_degree_days=150,
+        participants=70,
+        count_year=2026,
+    )
+)
+snowy_owl = prediction.chances["Snowy Owl"]
+total_range = (prediction.total_low, prediction.expected_total, prediction.total_high)
+```
+
+`build_model` fits at call time from the database, so there's no saved model file to go stale.
+
+Bird data: the MOU's published CBC results. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
 
 ## License
 
