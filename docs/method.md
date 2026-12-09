@@ -1,0 +1,177 @@
+# How the CBC Forecast is made and tested
+
+The CBC Forecast predicts, before a Christmas Bird Count, which species the count will find, how many of each it will see, and how many species it will find in all. It covers the full count circle, 15 miles across, the same area the count's results cover. This document is for a technical reader who wants to check how that works: where the data comes from and how it's cleaned, what the two models are, how they're validated, which inputs earned a place and which didn't, and where the method is weak.
+
+Every number below is from the Bloomington circle, over the 58 counts from 1968 to 2025 that the models score. The files behind them are in [`results/`](../results/), and `uv run cbc-forecast fit-model` writes them again from the database (see the [README](../README.md#fit-the-weather-model) for setup and commands).
+
+## Data sources and cleaning
+
+### Bird counts
+
+The count history comes from the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)): for each year, the count date, each species with the number seen and whether it was seen only in count week, and the MOU's mark for that species in that year (occasional, rare, or a first winter record for the county). A compiler of another circle can load the same history from their own Audubon CBC data files instead.
+
+Cleaning:
+
+- Each year's results page is the source, since only it gives the count date and the count week flag. The circle's all-years species table is read as well, and every species and year is checked against the results pages. Any difference stops the load and names the species, the year, and both numbers, so a page parsed wrong never stores wrong numbers.
+- Species names go through one mapping file, [`species_names.csv`](../src/cbc_forecast/cbc_results/species_names.csv), so a form like `Redpoll (Hoary)` counts as `Redpoll` and an older name like `Herring Gull` as `American Herring Gull`. A name not in the file is listed at the end of the load so it can be added.
+- Entries not identified to species, like `gull sp.`, don't count as a species found.
+- 1966 has no count date and no participant count, so it's left out.
+
+### Participants
+
+Turnout is the only measure of effort the models get. Party hours exist, but only behind the compiler login, so they aren't loaded. The MOU also publishes no turnout table, so the participant count per year comes from the species charts on the circle's results: each chart has a second line for the number of participants. That's read from the chart's own axis labels, starting with the species seen in the most years and adding species until every year has a value. Two charts that disagree on a year stop the load.
+
+The chart adds one participant value for each time the MOU's weather summary lists a count, so a year listed twice shows double. The loader divides each year's value by the number of real entries for that year: Bloomington's 2018 chart shows 142 for two identical entries, which loads as 71. All-zero placeholder entries add an amount no public page shows, so a year with placeholders, with entries that differ, or with a value that doesn't divide evenly keeps its best estimate and is listed as approximate. A year no chart covers loads with no participant count, and the models leave that count out.
+
+### Weather
+
+- **Count day and the two weeks before:** hourly airport observations (ASOS) from Minneapolis-St. Paul, with Flying Cloud filling an hour MSP missed, from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM). A day needs at least 20 hourly readings to get a low, high, or mean wind. Freezing degree-days are the sum over the 14 days before the count of max(0, 32 °F minus the day's mean temperature).
+- **Snow depth and precipitation:** IEM's daily climate record for the Minneapolis-St. Paul area, which covers every count season. A trace loads as 0.0001, as IEM reports it.
+- **Weather the counters recorded:** the weather summary in the MOU's published results gives temperature, wind, snow, ice, cloud, and precipitation as the counters saw them. The codes change style across years, so one mapping file turns each code into one stored value, and an unknown code stops the load. Placeholder rows of zeros and blanks are dropped. This record isn't a model input, since no forecast gives it, but it's used to check how well freezing degree-days track ice (below).
+- **Before a count:** the [National Weather Service](https://www.weather.gov/documentation/services-web-api) hourly forecast for the circle center supplies the count day's low, high, mean wind, and precipitation, and fills the freezing degree-day days not yet observed. Snow depth is the latest observed depth plus forecast snowfall to count day, with no settling or melt, so it's rough.
+
+### Other measures
+
+Three more measures were loaded to test as inputs:
+
+- **Snow depth up north:** daily depth at Duluth, Grand Rapids, and International Falls from IEM, averaged over the stations with a reading.
+- **Lake ice:** ice-in and ice-out dates from the [Minnesota DNR](https://www.dnr.state.mn.us/ice_in/index.html) State Climatology Office for 9 Twin Cities lakes within 20 km of the circle center with at least 25 ice-in reports. A lake is frozen on a date when its latest report that winter on or before the date is an ice-in. The measure is the share of lakes frozen, leaving out a lake with no ice-in reported that winter.
+- **River discharge:** daily mean discharge from U.S. Geological Survey gauges on the Minnesota River near Jordan and the Mississippi River at St. Paul, as log10 of ft³/s. Water temperature was loaded too, but neither gauge has measured it since 1999, so it covers only 11 and 12 counts and isn't tested.
+
+Each measure is taken from the day before the count, so it's known before count day.
+
+## The models
+
+### Inputs
+
+Both models take only what's known before count day, so the forecast feeds them the same way as any past year:
+
+- the count day's low and high temperature, mean wind, precipitation, and snow depth
+- freezing degree-days over the 14 days before
+- the number of participants
+- the count year
+- the species' own history over the 10 counts before: its found rate for the chance model, its mean log(number + 1) for the number model
+
+Inputs are standardized. The 10-count history is there because the species total rose from the 40s in the 1970s and 1980s to the 60s around 2000 and has fallen since, which a straight-line year trend can't follow. The first count (1967) has no history, so it's never fitted or scored.
+
+For the forecast, participants are the mean of the last 5 counts unless the compiler passes a better number.
+
+### Found or not
+
+For each species found in at least 5 years and missed in at least 5 (75 species), a logistic regression with an L2 penalty at C = 0.1. Species found nearly every year (22) or in fewer than 5 years (47) get their found rate as their chance. A species counts as found when it was seen on count day: count-week birds don't count.
+
+The expected species total is the sum of the chances.
+
+### How many
+
+For each species seen on count day on at least 10 counts (80 species, including the 22 found nearly every year), a ridge regression on log(number + 1), with strength 10. Count-week birds and species not reported count as 0. The log scale keeps a flock of 2,000 against 1,000 the same step as 20 against 10, so a few huge flocks don't decide the fit.
+
+The number shown is exp(prediction) − 1, which sits closer to a median than a mean. The mean of a flocking species is pulled up by its rare huge flocks, so it would rarely be the number counters see. A negative binomial count model was the other choice. It needs a dispersion per species from about 58 counts and an iterative fit inside every shuffle in the tests below, and the log scale already keeps flocks from dominating.
+
+### Ranges
+
+- **A species' number:** the prediction plus the 10th and 90th percentiles of that species' own held-out errors, turned back into birds.
+- **The species total:** the expected total plus the 10th and 90th percentiles of how far each held-out year's actual total landed from its prediction. The first try treated each species as an independent coin flip (a Poisson-binomial range), and the actual total landed inside that 80% range in only 40% of years. Species aren't independent: a good year is good for many at once. So the forecast uses the held-out errors instead.
+
+## Validation
+
+### Leave one year out
+
+Each year is held out in turn: the model is fitted on every other year, then predicts the held-out year. Every score below is on held-out years only.
+
+Each model has to beat two things:
+
+- **History:** a species' found rate, mean log(number + 1), or the mean species total over the 10 counts before the held-out year (fewer near the start).
+- **The model without weather:** participants, count year, and the species' recent history only, fitted on the same years. This is what tells whether weather adds anything.
+
+Chances are scored by the Brier score (the mean squared difference between the chance and 1 or 0; lower is better). Numbers are scored by the mean squared error of log(number + 1). The species total is scored by mean absolute error.
+
+C = 0.1 for the chance model was picked from 0.03, 0.1, 0.3, and 1, and ridge strength 10 from 1, 3, 10, 30, and 100, by this same validation. So the scores run a little optimistic.
+
+### Which measures beat chance
+
+Picking inputs species by species doesn't work here. Added one at a time, each candidate measure helped about a quarter of the species and hurt three quarters. Weather, which makes the predictions worse overall, also helped 23 of 75 species. That's what an input with no real effect does with this many species and this few years. So inputs are tested by species group, with 8 groups from [`species_groups.csv`](../src/cbc_forecast/model/species_groups.csv): waterfowl, gulls, ground feeders, finches and irruptives, owls, raptors, woodpeckers, and other.
+
+For each group and measure:
+
+1. **Real change:** the group's mean held-out score with the measure, minus without. Below 0 is better.
+2. **Shuffles:** the same change with the measure's values shuffled among the count years in the same 10-year block (1967 to 1976, 1977 to 1986, and so on, to 2017 to 2025), everything else kept, 999 times. A shuffled measure keeps its slow rise or fall across the decades but loses its year-to-year swings. A measure that only follows the long-term trend does about as well shuffled as real, and can't pass. Weather's six inputs are shuffled together as one block.
+3. **p-value:** the share of shuffles whose change is at or below the real one, counting the real run as one of the shuffles. 0.001 when no shuffle beats it.
+4. **False discovery rate:** 8 groups times weather and 4 candidates is 40 tests, and at p ≤ 0.05 about 2 would pass by chance alone. Each p-value is adjusted by the Benjamini-Hochberg method over all 40, which holds the expected share of false passes among the passes to about 5%.
+5. **Rule:** the group uses the measure when the real change is below 0 and the adjusted p-value is 0.05 or less. Requiring both matters, since a shuffled input usually hurts, so beating the shuffles alone could pass a measure that still makes the group worse.
+
+Weather is tested first. Each candidate is then added to the group's version: with weather where weather passed, else without. Weather's pass is decided before the candidate tests, counting each of them as p = 1, so a weather pass also passes the full correction. When more than one candidate passes for a group, the one with the lowest real change is added. Numbers run the same tests on their own, so a group can take weather for its numbers and not for its chances.
+
+Group totals (all individuals of a group's species) get the same model and tests on log(1 + total): weather, freezing degree-days alone, and each candidate, each added to the version without weather. That's 8 groups times 6 measures, 48 tests, corrected as their own family. They feed the forecast's weather discussion, not the species numbers.
+
+Each measure's shuffles come from a seed set by its name, so a rerun on the same data gives the same answer.
+
+The first version of these tests shuffled across all years, with 200 shuffles and no correction. 4 of 32 pairs passed, where chance gives about 2. Shuffling within decades and correcting for 40 tests cut that to 1. Snow up north is where the difference showed: owls and waterfowl beat 97% of shuffles across all years, but 86% and 94% inside decades, so much of what it seemed to add was the long-term trend.
+
+## Results
+
+### Found or not
+
+[`validation.json`](../results/validation.json), [`measure_tests.csv`](../results/measure_tests.csv), [`candidates.json`](../results/candidates.json):
+
+| | Model | Without weather | History |
+|---|---|---|---|
+| 75 modeled species, mean Brier score | 0.149 | 0.146 | 0.156 |
+| Species total, mean absolute error | 6.7 | 6.7 | 6.3 |
+
+- Weather doesn't improve the chances. The model beats history for 48 of 75 species, but the version without weather does slightly better still, so that gain comes from participants, the year, and recent found rates.
+- Weather passes for no group. Gulls come closest: weather lowers their mean Brier score by 0.0027 and beats 96% of shuffles (p = 0.042), but adjusted for 40 tests that's 0.45.
+- One candidate passes: the share of lakes frozen for ground feeders (13 species), real change −0.0056, no shuffle beat it, adjusted p = 0.040. It's not a group open water should matter to. It may stand in for the cold and snow that bring them to feeders. One pass is a lead to check, not a finding.
+- With lake ice added for ground feeders, the mean Brier score goes from 0.146 to 0.145, and the species total's mean error from 6.70 to 6.65.
+- For the species total, neither model beats history. The year-to-year swing is shared across species, and per-species chances don't capture it. The forecast shows the 10-count average next to its total, with each one's mean error, for that reason.
+
+### How many
+
+[`numbers.json`](../results/numbers.json), [`numbers.csv`](../results/numbers.csv), [`number_tests.csv`](../results/number_tests.csv), [`group_total_tests.csv`](../results/group_total_tests.csv):
+
+| 80 species, mean squared error of log(number + 1) | |
+|---|---|
+| History | 0.855 |
+| Model without weather | 0.738 |
+| Model with weather for every species | 0.737 |
+| Versions the tests pick | 0.701 |
+
+The tests that pass. A group with two passing candidates takes the one with the lower real change:
+
+| Tested on | Measure | Group | Species | Real change | Median shuffled change | p-value | Adjusted p-value |
+|---|---|---|---|---|---|---|---|
+| Species numbers | Weather | gulls | 4 | −0.470 | +0.187 | 0.001 | 0.040 |
+| Species numbers | Share of lakes frozen | ground feeders | 17 | −0.017 | +0.011 | 0.002 | 0.040 |
+| Species numbers | Share of lakes frozen | gulls | 4 | −0.121 | +0.065 | 0.007 | 0.047 |
+| Species numbers | Snow depth up north | owls | 4 | −0.012 | +0.003 | 0.004 | 0.047 |
+| Species numbers | Snow depth up north | waterfowl | 18 | −0.017 | +0.011 | 0.007 | 0.047 |
+| Species numbers | Share of lakes frozen | waterfowl | 18 | −0.015 | +0.019 | 0.007 | 0.047 |
+| Group total | Weather | gulls | | −1.202 | +0.410 | 0.002 | 0.032 |
+| Group total | Freezing degree-days | gulls | | −1.515 | +0.106 | 0.001 | 0.024 |
+| Group total | Share of lakes frozen | gulls | | −0.424 | +0.125 | 0.001 | 0.024 |
+
+- 71 of 80 species do better than history with the versions the tests pick. Most of that is participants, the year, and recent numbers.
+- Weather moves gull numbers a lot, unlike gull chances, and freezing degree-days alone carry it for the gull total. The direction is the reverse of gulls crowding onto open water: the median gull total is 405 on the mildest third of counts by freezing degree-days, 21 on the middle third, and 6 on the coldest. After a cold stretch, gulls leave.
+- Waterfowl numbers don't follow weather (weather makes them worse, +0.013). Snow up north passes for them and is added. Lake ice passes too, by a little less (−0.015), so it isn't added. The waterfowl total passes nothing; lake ice comes closest (adjusted 0.056).
+- Lake ice for ground feeder numbers and snow up north for owl numbers are leads to check, like lake ice for ground feeder chances.
+- Neither river's discharge passes for anything.
+- The 80% number range holds the actual number in 77% of held-out years, checked by leaving each year's own error out of the percentiles. A little short of 80%.
+
+### Freezing degree-days as a stand-in for ice
+
+- Against the ice the counters recorded ([`freeze_by_lake_ice.csv`](../results/freeze_by_lake_ice.csv)), freezing degree-days only roughly track it. Open water shows up as a low value, but partly open, partly frozen, and frozen counts all averaged 160 to 175, so the frozen levels overlap too much to read ice from it.
+- Against DNR's ice-in dates ([`freeze_by_dnr_lake_ice.csv`](../results/freeze_by_dnr_lake_ice.csv)), they do much better: a count with the lake frozen had more freezing degree-days than one with it open 96% of the time. But of 304 lake and count pairs, only 26 were open, from 8 count years, so the open side rests on few counts.
+
+## Known limits
+
+- **Small sample.** 58 scored counts and 40 tests per family (48 for group totals). 69 species are found in too few or too many years to model, and the tests can only catch large group effects. A pass at adjusted p near 0.05 is a lead, and a fail doesn't show a measure has no effect.
+- **Selection on the same years.** The penalty strengths, the measures each group takes, and the ranges all come from the same 58 held-out years they're scored on. Scores run a little optimistic, and the species total's 80% range is probably a little narrow.
+- **Found or not versus how many.** The chance model only sees whether a species was found. A species found nearly every year gets its found rate as its chance, so weather can reach it only through its number. Gulls show the gap: weather fails for gull chances and passes for gull numbers.
+- **Open water is always in the circle.** The Minnesota River runs through the circle and meets the Mississippi inside it at Fort Snelling, and the rivers stay open when the lakes freeze. So even a count with every tracked lake frozen has some open water in the circle. Lake ice and freezing degree-days measure how much open water is gone, never whether it's all gone, and the "last open water" effect that would push waterfowl and gulls together can't be tested cleanly here.
+- **Turnout is the only effort measure.** Party hours aren't in the MOU's published results, so a count with the same turnout but more hours in the field looks the same to the models. The forecast's participant number is a 5-count mean unless the compiler gives one.
+- **Participant counts are read from a chart.** The per-year count comes from the line on the MOU's published species charts, corrected for years the weather summary lists twice. Years with placeholder entries or uneven values keep an estimate and are flagged as approximate.
+- **Scores use what was observed.** Validation feeds each past year its observed weather and recorded turnout. A real forecast uses the NWS forecast and a 5-count turnout mean, so its errors run larger by however far those inputs miss.
+- **Snow depth before a count is rough.** The forecast adds forecast snowfall to the latest observed depth, with no settling or melt.
+- **Added measures may be a few days staler before a count.** Past counts use the day before the count, while the forecast often runs several days ahead. A tracked lake with no ice-in reported yet counts as open, so if DNR's reports lag the freeze-up, the share reads low. Past counts instead leave out a lake with no ice-in all winter, which uses reports from after the count.
+- **No seed crops in the model.** Redpolls, siskins, crossbills, and grosbeaks swing with northern seed crops, which the model doesn't see. The forecast shows the Finch Research Network's Winter Finch Forecast next to them but doesn't change any chance with it.
+- **One circle.** Everything here is fitted and tested on Bloomington. Another circle loads and runs the same way, but these results don't carry over to it.
