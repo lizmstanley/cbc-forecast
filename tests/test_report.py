@@ -11,18 +11,20 @@ from cbc_forecast.forecast.count_day import CountDayWeather
 from cbc_forecast.forecast.discussion import discuss_weather, note
 from cbc_forecast.forecast.ebird import RecentSightings
 from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook, Link
-from cbc_forecast.forecast.report import Forecast, to_json, to_markdown
+from cbc_forecast.forecast.report import AddedInput, Forecast, to_json, to_markdown
 from cbc_forecast.forecast.species import Band, SpeciesForecast
+from cbc_forecast.model.candidates import LAKES_FROZEN, Candidate
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.rivers.load import LatestDischarge
 
 SPECIES = (
-    SpeciesForecast("Mallard", 1.0, ChanceSource.FOUND_RATE, 1.0),
-    SpeciesForecast("Snowy Owl", 0.7, ChanceSource.WEATHER, 0.5),
-    SpeciesForecast("Smew", 0.3, ChanceSource.WITHOUT_WEATHER, 0.3),
-    SpeciesForecast("Gadwall", 0.05, ChanceSource.WITHOUT_WEATHER, 0.05),
-    SpeciesForecast("Ross's Gull", 0.0499, ChanceSource.FOUND_RATE, 0.0499),
+    SpeciesForecast("Mallard", 1.0, ChanceSource.FOUND_RATE, 1.0, 1.0),
+    SpeciesForecast("Snowy Owl", 0.7, ChanceSource.WEATHER, 0.7, 0.5),
+    SpeciesForecast("Smew", 0.3, ChanceSource.WITHOUT_WEATHER, 0.2, 0.2, LAKES_FROZEN),
+    SpeciesForecast("Gadwall", 0.05, ChanceSource.WITHOUT_WEATHER, 0.05, 0.05),
+    SpeciesForecast("Ross's Gull", 0.0499, ChanceSource.FOUND_RATE, 0.0499, 0.0499),
 )
+DISCHARGE = Candidate("log10_discharge_cfs:USGS-05330000", "discharge, Minnesota River")
 THIS_YEAR = Inputs(14.0, 32.0, 10.0, 0.5, 5.0, 154.5, 60, 2026)
 PAST = tuple(
     CountYear(
@@ -51,6 +53,10 @@ FORECAST = Forecast(
     participants_set=False,
     count_year=2026,
     species=SPECIES,
+    added_inputs=(
+        AddedInput(Candidate(LAKES_FROZEN, "share of lakes frozen"), 0.25, 1),
+        AddedInput(DISCHARGE, None, 2),
+    ),
     expected_total=2.0999,
     total_check=TotalCheck(years=40, error_low=-4.4, error_high=5.6, mae=6.6, mae_history=6.3),
     history_average=2.4,
@@ -97,7 +103,7 @@ def _document(forecast: Forecast) -> Any:
     ],
 )
 def test_bands_split_at_70_30_and_5_percent(chance: float, band: Band) -> None:
-    assert SpeciesForecast("Smew", chance, ChanceSource.WEATHER, chance).band is band
+    assert SpeciesForecast("Smew", chance, ChanceSource.WEATHER, chance, chance).band is band
 
 
 def test_the_range_adds_the_held_out_error_percentiles_to_the_expected_total() -> None:
@@ -116,12 +122,54 @@ def test_json_keeps_every_species_with_its_band_and_model() -> None:
     species = _document(FORECAST)["species"]
 
     assert species == [
-        {"species": "Mallard", "chance": 1.0, "band": "likely", "model": "found_rate"},
-        {"species": "Snowy Owl", "chance": 0.7, "band": "likely", "model": "weather"},
-        {"species": "Smew", "chance": 0.3, "band": "possible", "model": "without_weather"},
-        {"species": "Gadwall", "chance": 0.05, "band": "long_shot", "model": "without_weather"},
-        {"species": "Ross's Gull", "chance": 0.05, "band": "unlikely", "model": "found_rate"},
+        _species_entry("Mallard", 1.0, "likely", "found_rate"),
+        _species_entry("Snowy Owl", 0.7, "likely", "weather"),
+        _species_entry("Smew", 0.3, "possible", "without_weather", LAKES_FROZEN),
+        _species_entry("Gadwall", 0.05, "long_shot", "without_weather"),
+        _species_entry("Ross's Gull", 0.05, "unlikely", "found_rate"),
     ]
+
+
+def _species_entry(
+    species: str, chance: float, band: str, model: str, added: str | None = None
+) -> dict[str, object]:
+    return {
+        "species": species,
+        "chance": chance,
+        "band": band,
+        "model": model,
+        "added_input": added,
+    }
+
+
+def test_added_inputs_show_their_value_or_that_their_species_went_without() -> None:
+    document = _document(FORECAST)
+    markdown = to_markdown(FORECAST)
+
+    assert document["added_inputs"] == [
+        {"name": LAKES_FROZEN, "label": "share of lakes frozen", "value": 0.25, "species": 1},
+        {"name": DISCHARGE.name, "label": DISCHARGE.label, "value": None, "species": 2},
+    ]
+    assert "| Share of lakes frozen | 25% | latest before the count; added for 1 species |" in (
+        markdown
+    )
+    assert (
+        "| Discharge, Minnesota River | not available | no reading, so its 2 species go"
+        " without it |" in markdown
+    )
+    assert "| Smew | 30% | without weather + share of lakes frozen |" in markdown
+    assert "Lake ice data: Minnesota Department of Natural Resources" in markdown
+
+
+def test_lake_ice_is_credited_only_when_its_value_was_used() -> None:
+    without_lakes = replace(
+        FORECAST,
+        species=tuple(replace(s, added_input=None) for s in SPECIES),
+        added_inputs=(AddedInput(DISCHARGE, 3.5, 2),),
+    )
+
+    assert "| Discharge, Minnesota River | 3,162 ft³/s |" in to_markdown(without_lakes)
+    assert not any("Lake ice" in line for line in without_lakes.attribution)
 
 
 def test_json_says_which_inputs_were_forecast() -> None:
@@ -169,7 +217,7 @@ def test_with_ebird_species_are_flagged_and_ebird_is_credited_with_a_link() -> N
     assert flags["Smew"] is True
     assert flags["Snowy Owl"] is False
     assert document["ebird"] == {"unmatched_names": ["gull sp."]}
-    assert "| Smew | 30% | without weather | yes |" in markdown
+    assert "| Smew | 30% | without weather + share of lakes frozen | yes |" in markdown
     assert "Recent sightings from eBird (https://ebird.org)" in markdown
     assert document["attribution"][-1] == "Recent sightings from eBird (https://ebird.org)"
 
@@ -222,6 +270,15 @@ def test_json_lists_what_is_worth_noting_with_the_numbers_behind_it() -> None:
         "last_count": {"year": 2025, "species": 2},
     }
     assert worth_noting["items"][0].endswith("on count day: Gadwall (5%).")
+
+
+def test_json_weather_moved_gives_the_weather_model_chance_before_an_added_measure() -> None:
+    owl = SpeciesForecast("Snowy Owl", 0.9, ChanceSource.WEATHER, 0.7, 0.5, LAKES_FROZEN)
+    forecast = replace(FORECAST, worth_noting=note((owl,), None, {2000: frozenset()}, 0.9, None))
+
+    assert _document(forecast)["worth_noting"]["weather_moved"] == [
+        {"species": "Snowy Owl", "chance": 0.7, "chance_without_weather": 0.5}
+    ]
 
 
 def test_markdown_keeps_general_birding_knowledge_apart_from_the_counts() -> None:

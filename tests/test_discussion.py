@@ -47,7 +47,7 @@ def _count(year: int, found: frozenset[str] = frozenset(), **weather: float) -> 
 def _species(
     name: str, chance: float, source: ChanceSource, without: float | None = None
 ) -> SpeciesForecast:
-    return SpeciesForecast(name, chance, source, chance if without is None else without)
+    return SpeciesForecast(name, chance, source, chance, chance if without is None else without)
 
 
 def test_a_zero_value_counts_the_past_counts_that_also_had_none() -> None:
@@ -271,6 +271,19 @@ def test_weather_moved_keeps_the_five_largest_weather_model_changes_of_5_points_
         "Chances that differ most between the weather model and the version without it:"
         " A 50% (10% without weather), B 50%"
     )
+
+
+def test_weather_moved_leaves_out_what_an_added_measure_moved() -> None:
+    # Weather moves A 2 points and its added measure 38 more; weather alone moves B 10.
+    species = [
+        SpeciesForecast("A", 0.90, ChanceSource.WEATHER, 0.52, 0.50, "lakes_frozen_share"),
+        SpeciesForecast("B", 0.30, ChanceSource.WEATHER, 0.60, 0.50, "lakes_frozen_share"),
+    ]
+
+    noted = note(species, None, {2000: frozenset()}, 4, None)
+
+    assert [s.species for s in noted.weather_moved] == ["B"]
+    assert noted.items[0].endswith(": B 60% (50% without weather).")
 
 
 def test_the_record_is_the_first_count_to_reach_it_and_last_count_the_latest() -> None:

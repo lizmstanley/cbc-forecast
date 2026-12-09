@@ -1,0 +1,179 @@
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from cbc_forecast.forecast.build import fit_models
+from cbc_forecast.forecast.candidate_report import write_candidate_results
+from cbc_forecast.model.candidates import Candidate
+from cbc_forecast.model.data import CountYear, Inputs
+from cbc_forecast.model.fit import Model, NoCandidateValuesError
+from cbc_forecast.model.validate import add_candidate, has_enough_values, leave_one_year_out
+
+YEARS = 60
+OPEN_WATER = "open_water"
+
+
+def _counts(seed: int = 11) -> list[CountYear]:
+    """Made-up years where Common Goldeneye is found with more open water, a candidate measure
+    the weather doesn't carry. Mallard is found every year, Gadwall at random."""
+    rng = np.random.default_rng(seed)
+    counts = []
+    for i in range(YEARS):
+        water = float(rng.uniform(0, 1))
+        inputs = Inputs(
+            low_f=float(rng.normal(10, 8)),
+            high_f=float(rng.normal(25, 8)),
+            mean_wind_mph=float(rng.uniform(2, 20)),
+            precip_in=float(rng.exponential(0.05)),
+            snow_depth_in=float(rng.uniform(0, 12)),
+            freezing_degree_days=float(rng.uniform(0, 250)),
+            participants=int(rng.integers(30, 120)),
+            count_year=1966 + i,
+        )
+        found = {"Mallard"}
+        if rng.random() < 1 / (1 + np.exp(-(water - 0.5) * 12)):
+            found.add("Common Goldeneye")
+        if rng.random() < 0.5:
+            found.add("Gadwall")
+        counts.append(CountYear(1966 + i, frozenset(found), inputs, {OPEN_WATER: water}))
+    return counts
+
+
+def _inputs(count: CountYear) -> Inputs:
+    assert count.inputs is not None
+    return count.inputs
+
+
+def test_a_candidate_becomes_an_input_before_the_recent_found_rate() -> None:
+    model = Model(_counts(), use_weather=False, candidate=OPEN_WATER)
+
+    assert model.terms == ("participants", "count_year", OPEN_WATER, "recent_found_rate")
+    assert model.coefficients("Common Goldeneye")[OPEN_WATER] > 0.5
+    assert abs(model.coefficients("Gadwall")[OPEN_WATER]) < 0.3
+
+
+def test_a_missing_value_takes_the_mean_of_the_fitted_counts() -> None:
+    counts = _counts()
+    with_gap = [*counts[:20], replace(counts[20], candidates={}), *counts[21:]]
+    model = Model(with_gap, candidate=OPEN_WATER)
+    # The first count has no count before it, so it isn't fitted.
+    mean = float(np.mean([c.candidates[OPEN_WATER] for c in with_gap[1:] if c.candidates]))
+    target = _inputs(counts[40])
+
+    missing = model.predict(target, {})
+
+    assert missing == model.predict(target, {OPEN_WATER: mean})
+    assert missing != model.predict(target, {OPEN_WATER: 0.9})
+
+
+def test_only_the_named_species_are_fitted() -> None:
+    model = Model(_counts(), candidate=OPEN_WATER, species={"Common Goldeneye"})
+
+    assert model.modeled == ["Common Goldeneye"]
+    assert model.frequencies == {"Mallard": 1.0}
+
+
+def test_a_candidate_no_fitted_count_has_is_an_error() -> None:
+    counts = [replace(c, candidates={}) for c in _counts()]
+
+    with pytest.raises(NoCandidateValuesError) as error:
+        Model(counts, candidate=OPEN_WATER)
+
+    assert error.value.candidate == OPEN_WATER
+
+
+@pytest.mark.parametrize(
+    ("missing", "is_enough"),
+    [pytest.param(30, True, id="half"), pytest.param(31, False, id="under-half")],
+)
+def test_a_candidate_needs_a_value_on_half_the_counts_with_inputs(
+    missing: int, is_enough: bool
+) -> None:
+    counts = _counts()
+    gaps = [replace(c, candidates={}) if i < missing else c for i, c in enumerate(counts)]
+    no_inputs = [replace(c, inputs=None, candidates={}) for c in counts[:5]]
+
+    assert has_enough_values(gaps + no_inputs, OPEN_WATER) is is_enough
+
+
+def test_a_measure_that_predicts_a_species_is_kept_for_it_and_reported(tmp_path: Path) -> None:
+    counts = _counts()
+    empty = Candidate("empty", "a measure with no readings")
+
+    models = fit_models(counts, [Candidate(OPEN_WATER, "open water"), empty])
+    write_candidate_results(tmp_path, models, counts, {"Common Goldeneye": "waterfowl"})
+
+    assert models.selection.added.get("Common Goldeneye") == OPEN_WATER
+    assert (models.tested, models.untested) == ((Candidate(OPEN_WATER, "open water"),), (empty,))
+    summary = json.loads((tmp_path / "candidates.json").read_text(encoding="utf-8"))
+    tested = summary["tested"][OPEN_WATER]
+    kept = sum(c == OPEN_WATER for c in models.selection.added.values())
+    assert (tested["counts_with_value"], tested["species"], tested["kept"]) == (YEARS, 2, kept)
+    assert summary["untested"] == {
+        "empty": {"label": "a measure with no readings", "counts": YEARS, "counts_with_value": 0}
+    }
+    after = summary["selected_chances"]["mean_brier_after"]
+    assert after < summary["selected_chances"]["mean_brier_before"]
+    rows = (tmp_path / "candidate_groups.csv").read_text(encoding="utf-8").splitlines()
+    assert [row.split(",")[:3] for row in rows[1:]] == [
+        [OPEN_WATER, "", "1"],
+        [OPEN_WATER, "waterfowl", "1"],
+        [OPEN_WATER, "all groups", "2"],
+    ]
+
+
+def test_a_species_rare_without_the_held_out_year_takes_its_found_rate() -> None:
+    smew_years = (3, 10, 20, 30, 41)
+    counts = [
+        replace(c, found=c.found | {"Smew"}) if i in smew_years else c
+        for i, c in enumerate(_counts())
+    ]
+    assert "Smew" in Model(counts).modeled
+
+    held_out = add_candidate(leave_one_year_out(counts), counts, OPEN_WATER, {"Smew"}, set())
+
+    # Without year 20, Smew is found in 4 of the other 58 fitted years.
+    assert held_out[19].with_candidates[OPEN_WATER] == {"Smew": 4 / 58}
+
+
+def test_a_held_out_year_without_the_value_keeps_each_version_chance() -> None:
+    counts = _counts()[:30]
+    counts[20] = replace(counts[20], candidates={})
+    base = leave_one_year_out(counts)
+
+    held_out = add_candidate(base, counts, OPEN_WATER, {"Common Goldeneye"}, {"Gadwall"})
+
+    assert held_out[19].with_candidates[OPEN_WATER] == {
+        "Common Goldeneye": base[19].prediction.chances["Common Goldeneye"],
+        "Gadwall": base[19].without_weather.chances["Gadwall"],
+    }
+    assert held_out[18].with_candidates[OPEN_WATER] != {
+        "Common Goldeneye": base[18].prediction.chances["Common Goldeneye"],
+        "Gadwall": base[18].without_weather.chances["Gadwall"],
+    }
+
+
+def test_candidate_chances_come_from_each_species_version_without_the_held_out_year() -> None:
+    counts = _counts()[:30]
+    held = 20
+    changed = list(counts)
+    changed[held] = replace(counts[held], found=frozenset({"Mallard"}))
+
+    def chances(years: list[CountYear]) -> dict[str, float]:
+        held_out = add_candidate(
+            leave_one_year_out(years), years, OPEN_WATER, {"Common Goldeneye"}, {"Gadwall"}
+        )
+        return dict(held_out[held - 1].with_candidates[OPEN_WATER])
+
+    others = counts[:held] + counts[held + 1 :]
+    target, values = _inputs(counts[held]), counts[held].candidates
+    goldeneye = Model(others, candidate=OPEN_WATER, species={"Common Goldeneye"})
+    gadwall = Model(others, use_weather=False, candidate=OPEN_WATER, species={"Gadwall"})
+    assert chances(counts) == chances(changed)
+    assert chances(counts) == {
+        "Common Goldeneye": goldeneye.predict(target, values).chances["Common Goldeneye"],
+        "Gadwall": gadwall.predict(target, values).chances["Gadwall"],
+    }

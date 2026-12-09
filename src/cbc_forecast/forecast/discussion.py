@@ -289,7 +289,8 @@ class WorthNoting:
             )
         if self.weather_moved:
             moved = ", ".join(
-                f"{s.species} {s.chance:.0%} ({s.chance_without_weather:.0%} without weather)"
+                f"{s.species} {s.version_chance:.0%}"
+                f" ({s.chance_without_weather:.0%} without weather)"
                 for s in self.weather_moved
             )
             items.append(
@@ -483,9 +484,9 @@ def _weather_moved(species: Sequence[SpeciesForecast]) -> tuple[SpeciesForecast,
         s
         for s in species
         if s.source is ChanceSource.WEATHER
-        and abs(s.chance - s.chance_without_weather) >= MOVED_MIN
+        and abs(s.version_chance - s.chance_without_weather) >= MOVED_MIN
     ]
-    moved.sort(key=lambda s: (-abs(s.chance - s.chance_without_weather), s.species))
+    moved.sort(key=lambda s: (-abs(s.version_chance - s.chance_without_weather), s.species))
     return tuple(moved[:MOVED_TOP])
 
 

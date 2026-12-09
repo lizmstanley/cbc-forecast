@@ -8,7 +8,7 @@ from pathlib import Path
 
 import psycopg
 
-from cbc_forecast.airport_weather.iem import Window
+from cbc_forecast.airport_weather.iem import IemFormatError, Window
 from cbc_forecast.airport_weather.load import (
     count_dates,
     fetch_window,
@@ -44,6 +44,8 @@ from cbc_forecast.count_weather.load import load_circle_weather
 from cbc_forecast.count_weather.page import parse_weather_summary, weather_summary_url
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.fetch import CachedFetcher, PoliteDownloader, retrying
+from cbc_forecast.forecast.build import fit_models
+from cbc_forecast.forecast.candidate_report import write_candidate_results
 from cbc_forecast.forecast.count_day import (
     CountDateNotAheadError,
     ForecastGapError,
@@ -54,6 +56,7 @@ from cbc_forecast.forecast.data import CenterNotLoadedError, NoParticipantsError
 from cbc_forecast.forecast.ebird import KEY_VARIABLE, keyed_downloader
 from cbc_forecast.forecast.report import write_forecast
 from cbc_forecast.forecast.run import Sources, run_forecast
+from cbc_forecast.lake_ice.dnr import DnrFormatError, NoIceInError
 from cbc_forecast.lake_ice.load import (
     fetch_lake_ice,
     store_lake_ice,
@@ -68,14 +71,13 @@ from cbc_forecast.land_cover.load import (
     store_land_cover,
     stored_class_shares,
 )
+from cbc_forecast.model.candidates import circle_candidates
 from cbc_forecast.model.data import (
     load_counts,
     load_freeze_by_dnr_lake_ice,
     load_freeze_by_lake_ice,
 )
-from cbc_forecast.model.fit import Model
 from cbc_forecast.model.report import load_species_groups, write_results
-from cbc_forecast.model.validate import leave_one_year_out, score
 from cbc_forecast.north_snow import load as north_snow
 from cbc_forecast.rivers.load import fetch_window as fetch_river_window
 from cbc_forecast.rivers.load import store_windows as store_river_windows
@@ -485,13 +487,28 @@ def _load_rivers(settings: CircleSettings, target: date | None, cache_dir: Path)
     )
 
 
+# A refresh that fails leaves the last stored readings in place instead of stopping the
+# forecast: a species whose added measure has no reading in the count's window takes its
+# chance without it.
 def _refresh_rivers(settings: CircleSettings, target: date) -> None:
-    # River flow is context in the discussion, not a model input, so a USGS outage leaves the
-    # last stored readings in place instead of stopping the forecast.
     try:
         _load_rivers(settings, target, DEFAULT_RIVER_CACHE_DIR)
     except (OSError, http.client.HTTPException, UsgsFormatError) as err:
         logger.warning("river readings not refreshed, using those already stored: %s", err)
+
+
+def _refresh_north_snow(settings: CircleSettings, target: date) -> None:
+    try:
+        _load_north_snow(settings, target, DEFAULT_WEATHER_CACHE_DIR)
+    except (OSError, http.client.HTTPException, IemFormatError) as err:
+        logger.warning("snow depth up north not refreshed, using what is stored: %s", err)
+
+
+def _refresh_lake_ice(settings: CircleSettings) -> None:
+    try:
+        _load_lake_ice(settings, DEFAULT_LAKE_ICE_CACHE_DIR)
+    except (OSError, http.client.HTTPException, DnrFormatError, NoIceInError) as err:
+        logger.warning("lake ice not refreshed, using the dates already stored: %s", err)
 
 
 def _load_land_cover(settings: CircleSettings, cache_dir: Path) -> None:
@@ -533,18 +550,22 @@ def _fit_model(settings: CircleSettings, out: Path) -> None:
         counts = load_counts(conn, circle_id, settings)
         freeze_by_ice = load_freeze_by_lake_ice(conn, circle_id, settings)
         freeze_by_dnr_ice = load_freeze_by_dnr_lake_ice(conn, circle_id, settings)
-    model = Model(counts)
-    held_out = leave_one_year_out(counts)
-    validation = score(held_out, model.modeled)
+    logger.info(
+        "fitting and validating both model versions and each candidate measure;"
+        " this takes several minutes"
+    )
+    models = fit_models(counts, circle_candidates(settings))
+    model, validation, groups = models.weather, models.validation, load_species_groups()
     write_results(
         out,
         model,
-        held_out,
+        models.held_out,
         validation,
         freeze_by_ice,
         freeze_by_dnr_ice,
-        load_species_groups(),
+        groups,
     )
+    write_candidate_results(out, models, counts, groups)
     logger.info(
         "fitted %d species on %d years (left out for missing weather: %s)",
         len(model.modeled),
@@ -562,16 +583,24 @@ def _fit_model(settings: CircleSettings, out: Path) -> None:
     )
     logger.info(
         "modeled species, mean Brier score: model %.4f, without weather %.4f, baseline %.4f;"
-        " better than baseline for %d and than without weather for %d of %d species."
-        " Results in %s",
+        " better than baseline for %d and than without weather for %d of %d species",
         validation.brier_model,
         validation.brier_without_weather,
         validation.brier_baseline,
         validation.species_beating_baseline,
         validation.species_helped_by_weather,
         len(validation.species),
-        out,
     )
+    for candidate in models.tested:
+        logger.info(
+            "%s: added for %d of %d species",
+            candidate.name,
+            sum(name == candidate.name for name in models.selection.added.values()),
+            len(validation.species),
+        )
+    for candidate in models.untested:
+        logger.info("%s: too few counts with a value to test", candidate.name)
+    logger.info("results in %s", out)
 
 
 def _positive_int(text: str) -> int:
@@ -588,6 +617,8 @@ def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
         ebird=keyed_downloader(os.environ),
         refresh_airport_weather=lambda day: _load_airport_weather(settings, day, args.cache_dir),
         refresh_rivers=lambda day: _refresh_rivers(settings, day),
+        refresh_north_snow=lambda day: _refresh_north_snow(settings, day),
+        refresh_lake_ice=lambda: _refresh_lake_ice(settings),
     )
     if sources.ebird is None:
         logger.info("no %s set, so no eBird sightings", KEY_VARIABLE)
