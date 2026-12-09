@@ -336,8 +336,7 @@ def test_worth_noting_lists_mou_marked_species_shown_in_the_tables_with_past_fin
     document = _document(FORECAST)
     markdown = to_markdown(FORECAST)
 
-    # Mallard is plain, Snowy Owl is occasional with no eBird sighting, and Ross's Gull is
-    # under 5%, so none is listed.
+    # Mallard is plain, Snowy Owl is occasional, and Ross's Gull is under 5%, so none is listed.
     assert document["worth_noting"]["mou_marks"] == [
         {"species": "Smew", "chance": 0.3, "status": "rare", "found_on": 2, "past_counts": 2},
         {"species": "Gadwall", "chance": 0.05, "status": "first", "found_on": 0, "past_counts": 2},

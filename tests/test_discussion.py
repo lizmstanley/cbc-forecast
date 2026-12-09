@@ -317,22 +317,21 @@ MOU_STATUSES = {
 }
 
 
-def test_mou_marks_list_rare_and_first_and_occasional_species_seen_this_week() -> None:
+def test_mou_marks_list_only_rare_and_first_species_even_occasional_ones_seen_this_week() -> None:
     sightings = RecentSightings(
-        frozenset({"Snowy Owl", "Mallard", "Ross's Gull", "Snow Bunting"}), ()
+        frozenset({"Common Grackle", "Snowy Owl", "Mallard", "Ross's Gull", "Snow Bunting"}), ()
     )
     past = {2000: frozenset({"Common Grackle", "Smew"}), 2001: frozenset({"Smew"})}
 
     noted = note(MOU_SPECIES, sightings, past, 3, None, MOU_STATUSES)
 
     assert [(m.species.species, m.status, m.found_on) for m in noted.mou_marks or ()] == [
-        ("Snowy Owl", MouStatus.OCCASIONAL, 0),
         ("Smew", MouStatus.RARE, 2),
         ("Gadwall", MouStatus.FIRST, 0),
     ]
 
 
-def test_without_ebird_mou_marks_leave_occasional_species_out() -> None:
+def test_without_ebird_mou_marks_still_list_rare_and_first_species() -> None:
     noted = note(MOU_SPECIES, None, {2000: frozenset()}, 3, None, MOU_STATUSES)
 
     assert [m.species.species for m in noted.mou_marks or ()] == ["Smew", "Gadwall"]
