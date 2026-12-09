@@ -42,8 +42,9 @@ def fetch_window(get_bytes: Callable[[str], bytes], window: Window) -> WindowWea
         for station in HOURLY_STATIONS
         for observation in _hourly(get_bytes, station, window)
     )
-    url = daily_url(window)
-    return WindowWeather(window, hourly, parse_daily(get_bytes(url), url, window))
+    stations = (DAILY_STATION,)
+    url = daily_url(stations, window)
+    return WindowWeather(window, hourly, parse_daily(get_bytes(url), url, stations, window))
 
 
 def count_dates(conn: psycopg.Connection) -> list[date]:

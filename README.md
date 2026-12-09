@@ -4,7 +4,7 @@ How much does count-day weather shape Christmas Bird Count (CBC) results, and wh
 
 A CBC is a one-day bird census inside a fixed circle 15 miles across. Each year's totals swing for many reasons. Weather on count day is one the counters cannot control: snow cover, wind, cold, and open water change both where birds are and how well people find them. This project measures that effect, with habitat held constant, and turns it into the CBC Forecast: before a count, it uses the weather forecast for count day to predict which species the count will likely find and the expected species total.
 
-Status: CBC results, the weather counters recorded on count day, airport weather, and land cover load into PostGIS, a first per-species weather model is fitted and validated, and `forecast` turns the National Weather Service forecast into a CBC Forecast for an upcoming count.
+Status: CBC results, the weather counters recorded on count day, airport weather, snow depth up north, and land cover load into PostGIS, a first per-species weather model is fitted and validated, and `forecast` turns the National Weather Service forecast into a CBC Forecast for an upcoming count.
 
 ## Approach
 
@@ -19,7 +19,7 @@ Status: CBC results, the weather counters recorded on count day, airport weather
 
 - **CBC results:** the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)) for the Bloomington count circle.
 - **Forecast:** the [National Weather Service](https://www.weather.gov/documentation/services-web-api) forecast for count day.
-- **Weather:** hourly airport observations (ASOS) and the daily climate record for Minneapolis-St. Paul from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM) at Iowa State University.
+- **Weather:** hourly airport observations (ASOS) and the daily climate records for Minneapolis-St. Paul, Duluth, Grand Rapids, and International Falls from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM) at Iowa State University.
 - **Land cover:** [Annual National Land Cover Database](https://www.mrlc.gov/data) (Annual NLCD) from the Multi-Resolution Land Characteristics Consortium (MRLC).
 
 ## Setup
@@ -98,6 +98,30 @@ Tables: `weather_hourly` (one row per station and report, in UTC) and `weather_d
 - `snow_depth_in`, `precip_in`: the count day's values from the daily record, the same for both stations.
 
 A day with fewer than 20 hourly readings gets no low, high, mean, or wind, and freezing degree-days stay null unless all 14 days before have a mean. Before a count, `freezing_degree_days` is ready once the day before is observed; the count-day values fill in on a rerun after the count.
+
+Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
+
+## Load snow depth up north
+
+```sh
+uv run cbc-forecast load-north-snow
+uv run cbc-forecast load-north-snow --date 2026-12-19
+```
+
+Deep snow up north can push seed eaters and raptors south toward the count. This loads daily snow depth for three stations north of the Twin Cities, for every count date in `cbc_count` and the 14 days before it, or for one date such as an upcoming count. It's stored for comparison only; the model doesn't use it yet.
+
+| Station | IEM id | Record | Daily record starts |
+|---|---|---|---|
+| Duluth | `MNTDLH` | Duluth Area threaded record | 1871 |
+| Grand Rapids | `MN3303` | Grand Rapids Forest Lab co-op station | 1915 |
+| International Falls | `MNTINL` | International Falls Area threaded record | 1895 |
+
+All three come from IEM's [daily climate data](https://mesonet.agron.iastate.edu/request/coop/fe.phtml), the same source as the MSP record, and each has snow depth on every Bloomington count day from 1967 through 2025. From December 1 to January 6 of every season since 1965, the only missing days are 8 at International Falls in the 2001 and 2002 seasons. Brainerd, the obvious central Minnesota choice, isn't used: its threaded record (`MNTBRD`) and co-op stations miss snow depth in most seasons since 1998. Grand Rapids stands in for it.
+
+- **One request per date** asks for all three stations, with the same two-second spacing, retries, and `.cache/iem/` cache as `load-airport-weather`. A window less than three days past is downloaded fresh each run.
+- **Upcoming counts.** Grand Rapids is a volunteer co-op station whose reports can arrive only after the month ends, so before a December count it may have no depth for any December day. Duluth and International Falls report daily.
+
+Table: `north_snow_depth` (one row per station and day). The function `north_snow_on(circle_id, date)` gives, for each station, the snow depth on that date and its rank among that date and the circle's counts before it: 1 is the deepest, ties share a rank, and `counts_ranked` is how many of those dates have a reading. A count is ranked only against earlier counts, so its rank is what it would have been on its own count day. A day not yet observed has no depth and no rank, so before a count, pass the latest observed day, such as yesterday, to rank the latest depth against every past count. The view `cbc_count_north_snow` gives the same for every dated count.
 
 Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
 

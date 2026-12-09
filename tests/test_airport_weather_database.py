@@ -88,7 +88,7 @@ def _iem_pages(target: date, *, count_day_observed: bool) -> dict[str, bytes]:
     return {
         hourly_url("MSP", window): "\n".join([HOURLY_HEADER, *msp]).encode(),
         hourly_url("FCM", window): "\n".join([HOURLY_HEADER, *fcm]).encode(),
-        daily_url(window): "\r\n".join(["# made up", DAILY_HEADER, *daily]).encode(),
+        daily_url(("MNTMSP",), window): "\r\n".join(["# made up", DAILY_HEADER, *daily]).encode(),
     }
 
 
