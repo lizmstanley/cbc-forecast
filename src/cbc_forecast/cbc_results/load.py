@@ -31,6 +31,7 @@ from cbc_forecast.count_weather.page import (
     weather_summary_url,
 )
 from cbc_forecast.fetch import Fetcher
+from cbc_forecast.land_cover.load import LatLon
 
 logger = logging.getLogger(__name__)
 
@@ -116,11 +117,14 @@ class CountRecord:
 
 @dataclass(frozen=True)
 class CircleResults:
+    """@param center: None when the source gives no center."""
+
     circle: MouCircle | AudubonCircle
     name: str
     counts: tuple[CountRecord, ...]
     unmapped_names: frozenset[str]
     approximate_participants: frozenset[int]
+    center: LatLon | None
 
 
 @dataclass(frozen=True)
@@ -188,6 +192,7 @@ def fetch_circle_results(
             if reported.common_name not in current_names
         ),
         approximate_participants=participants.approximate_years,
+        center=None,
     )
 
 
@@ -256,11 +261,19 @@ def store_circle(conn: psycopg.Connection, results: CircleResults) -> int:
         source = ResultsSource.MOU if audubon_code is None else ResultsSource.AUDUBON
         cur.execute("DELETE FROM public.cbc_count WHERE circle_id = %s", (circle_id,))
         cur.execute(
-            "INSERT INTO public.cbc_circle (circle_id, name, source, audubon_code)"
-            " VALUES (%s, %s, %s, %s)"
+            "INSERT INTO public.cbc_circle (circle_id, name, source, audubon_code, audubon_center)"
+            " VALUES (%s, %s, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326))"
             " ON CONFLICT (circle_id) DO UPDATE SET name = EXCLUDED.name,"
-            "  source = EXCLUDED.source, audubon_code = EXCLUDED.audubon_code",
-            (circle_id, results.name, source.value, audubon_code),
+            "  source = EXCLUDED.source, audubon_code = EXCLUDED.audubon_code,"
+            "  audubon_center = EXCLUDED.audubon_center",
+            (
+                circle_id,
+                results.name,
+                source.value,
+                audubon_code,
+                None if results.center is None else results.center.lon,
+                None if results.center is None else results.center.lat,
+            ),
         )
         cur.executemany(
             "INSERT INTO public.cbc_count"

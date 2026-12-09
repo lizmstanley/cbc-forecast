@@ -253,16 +253,36 @@ def test_an_audubon_circle_names_its_code_and_files(tmp_path: Path) -> None:
     settings = load_circle_settings(_settings_file(tmp_path, text))
 
     assert settings.results == AudubonResults(
-        "ZZEX", (Path("audubon/a.csv"), Path("audubon/b.csv"))
+        "ZZEX", None, (Path("audubon/a.csv"), Path("audubon/b.csv"))
     )
 
 
-def test_an_audubon_circle_without_files_names_the_field(tmp_path: Path) -> None:
+def test_an_audubon_circle_names_its_download(tmp_path: Path) -> None:
     text = VALID.replace(
-        'source = "mou"\ncircle_id = 900', 'source = "audubon"\naudubon_code = "ZZEX"'
+        'source = "mou"\ncircle_id = 900',
+        'source = "audubon"\naudubon_code = "ZZEX"\ndownload = "audubon/request.zip"',
     )
 
-    with pytest.raises(CircleSettingsError, match="results.files is missing"):
+    settings = load_circle_settings(_settings_file(tmp_path, text))
+
+    assert settings.results == AudubonResults("ZZEX", Path("audubon/request.zip"), ())
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        pytest.param("", id="neither"),
+        pytest.param('\ndownload = "audubon/request.zip"\nfiles = ["a.csv"]', id="both"),
+    ],
+)
+def test_an_audubon_circle_needs_a_download_or_files_but_not_both(
+    tmp_path: Path, fields: str
+) -> None:
+    text = VALID.replace(
+        'source = "mou"\ncircle_id = 900', f'source = "audubon"\naudubon_code = "ZZEX"{fields}'
+    )
+
+    with pytest.raises(CircleSettingsError, match="results.download or files must be set"):
         load_circle_settings(_settings_file(tmp_path, text))
 
 

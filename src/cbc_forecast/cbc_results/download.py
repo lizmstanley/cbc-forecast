@@ -1,0 +1,381 @@
+import csv
+import io
+import logging
+import zipfile
+from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from enum import Enum
+from pathlib import Path, PurePosixPath
+from typing import TextIO
+
+from cbc_forecast.cbc_results.audubon import (
+    COUNT_NUMBER_OFFSET,
+    AudubonFileError,
+    AudubonResultsError,
+    EffortRow,
+    ReportKind,
+    Row,
+    SpeciesRow,
+    cbc_count_number,
+    circle_results,
+    column_key,
+    effort_row,
+    species_row,
+)
+from cbc_forecast.cbc_results.load import CircleResults
+from cbc_forecast.count_weather.page import Measurements, PublishedWeather
+from cbc_forecast.land_cover.load import LatLon
+
+logger = logging.getLogger(__name__)
+
+
+class Report(Enum):
+    """Each report in the download, by the end of its file name."""
+
+    SPECIES = "_CBC_Circle_Species_Report.csv"
+    EFFORT_SUMMARY = "_CBC_Effort_Summary_Report.csv"
+    EFFORT_TYPES = "_CBC_Effort_Many_Types_Report.csv"
+    WEATHER = "_CBC_Weather_Report.csv"
+
+
+# Matched after column_key(), so case and punctuation in the header don't matter.
+REQUIRED_COLUMNS = {
+    Report.SPECIES: (
+        "ABBREV",
+        "NAME",
+        "LATITUDE",
+        "LONGITUDE",
+        "COUNT YR",
+        "CNT DT",
+        "COM NAME",
+        "SCI NAME",
+        "HOW MANY",
+    ),
+    Report.EFFORT_SUMMARY: ("ABBREV", "COUNT YR", "FIELD COUNTERS"),
+    Report.EFFORT_TYPES: ("ABBREV", "COUNT YR", "HOURS"),
+    Report.WEATHER: (
+        "ABBREV",
+        "COUNT YR",
+        "MIN TEMP",
+        "MAX TEMP",
+        "MIN WIND",
+        "MAX WIND",
+        "WIND DIRECTION",
+        "MAX SNOW",
+        "STILL WATER",
+        "MOVING WATER",
+        "AM CLOUD",
+        "PM CLOUD",
+        "AM RAIN COND NAMES",
+        "PM RAIN COND NAMES",
+        "AM SNOW COND NAMES",
+        "PM SNOW COND NAMES",
+    ),
+}
+# Each row's own id, which differs between otherwise identical duplicate rows.
+ROW_ID = "OID"
+UNRECORDED = {"": None, "unknown": None}
+WIND_DIRECTIONS = {
+    "north": "n",
+    "northeast": "ne",
+    "east": "e",
+    "southeast": "se",
+    "south": "s",
+    "southwest": "sw",
+    "west": "w",
+    "northwest": "nw",
+    "calm": "calm",
+    "variable": "variable",
+    **UNRECORDED,
+}
+WATER = {
+    "open": "open",
+    "partly open": "partly_open",
+    "partly frozen": "partly_frozen",
+    "frozen": "frozen",
+    **UNRECORDED,
+}
+CLOUD = {
+    "clear": "clear",
+    "partly clear": "partly_clear",
+    "partly cloudy": "partly_cloudy",
+    "cloudy": "cloudy",
+    "foggy": "fog",
+    "local fog": "local_fog",
+    **UNRECORDED,
+}
+# Lightest first, so the heaviest of several parties' reports is the max.
+FALL_LEVELS = ("none", "light", "heavy")
+UNKNOWN_LEVEL = "unknown"
+
+
+class AudubonDownloadError(ValueError):
+    """The download is not a zip or folder holding each report once."""
+
+    def __init__(self, path: Path, detail: str) -> None:
+        super().__init__(f"Audubon download {path}: {detail}")
+        self.path = path
+        self.detail = detail
+
+
+@dataclass(frozen=True)
+class CircleDownload:
+    """One circle's results and count-day weather from the download."""
+
+    results: CircleResults
+    weather: tuple[PublishedWeather, ...]
+
+
+def read_download(download: Path, code: str, current_names: Mapping[str, str]) -> CircleDownload:
+    """The circle's counts, effort, center, and count-day weather from Audubon's full download.
+
+    Each report is streamed, keeping only the circle's rows. Effort and weather for a count
+    that loads no species are logged and skipped.
+
+    @param download: the zip as Audubon sends it, or its unzipped folder.
+    @param current_names: reported common name to current name.
+    @raises AudubonDownloadError: the download is not a zip or folder with each report once.
+    @raises AudubonFileError: a report lacks a column, or a value doesn't parse.
+    @raises AudubonResultsError: the circle has no rows, or its rows disagree on a count.
+    """
+    species_rows = [
+        species_row(ReportKind.SPECIES, row) for row in _circle_rows(download, Report.SPECIES, code)
+    ]
+    if not species_rows:
+        raise AudubonResultsError(f"the download has no species rows for circle {code}")
+    # A count whose species rows all lack a number found nothing, so it doesn't load.
+    loaded = {r.count_number for r in species_rows if r.number is not None}
+    results = circle_results(species_rows, _efforts(download, code, loaded), current_names)
+    return CircleDownload(
+        results=replace(results, center=_center(species_rows, max(loaded))),
+        weather=tuple(_weather(download, code, loaded)),
+    )
+
+
+def _circle_rows(download: Path, report: Report, code: str) -> Iterator[Row]:
+    """The report's rows for the circle, with every column but the row id."""
+    with _open_report(download, report) as (path, text):
+        reader = csv.reader(text)
+        header = [column_key(cell) for cell in next(reader, [])]
+        missing = [name for name in REQUIRED_COLUMNS[report] if name not in header]
+        if missing:
+            raise AudubonFileError(path, f"header lacks columns {missing}", 1)
+        repeated = sorted({name for name in header if header.count(name) > 1})
+        if repeated:
+            raise AudubonFileError(path, f"header repeats columns {repeated}", 1)
+        abbrev = header.index("ABBREV")
+        kept = [(i, name) for i, name in enumerate(header) if name != ROW_ID]
+        for cells in reader:
+            if len(cells) > abbrev and cells[abbrev].strip() == code:
+                yield Row(
+                    path,
+                    reader.line_num,
+                    {name: cells[i].strip() if i < len(cells) else "" for i, name in kept},
+                )
+
+
+def _loaded_rows(download: Path, report: Report, code: str, loaded: Set[int]) -> list[Row]:
+    """The circle's rows for loaded counts; the rest are logged and skipped unparsed, so a
+    count that doesn't load can't stop the load."""
+    rows = [
+        (cbc_count_number(row, "COUNT YR"), row) for row in _circle_rows(download, report, code)
+    ]
+    skipped = sorted({number for number, _ in rows} - loaded)
+    if skipped:
+        logger.warning(
+            "skipped %s rows for counts %s, which load no species", report.name.lower(), skipped
+        )
+    return [row for number, row in rows if number in loaded]
+
+
+@contextmanager
+def _open_report(download: Path, report: Report) -> Iterator[tuple[Path, TextIO]]:
+    if download.is_dir():
+        name = _only_match(download, report, [entry.name for entry in download.iterdir()])
+        with (download / name).open(encoding="utf-8-sig", newline="") as text:
+            yield download / name, text
+        return
+    if not zipfile.is_zipfile(download):
+        raise AudubonDownloadError(download, "is not a zip file or a folder")
+    try:
+        with zipfile.ZipFile(download) as archive:
+            name = _only_match(download, report, archive.namelist())
+            with (
+                archive.open(name) as raw,
+                io.TextIOWrapper(raw, encoding="utf-8-sig", newline="") as text,
+            ):
+                yield download / name, text
+    except zipfile.BadZipFile as err:
+        raise AudubonDownloadError(download, f"is a damaged zip file: {err}") from err
+
+
+def _only_match(download: Path, report: Report, names: Iterable[str]) -> str:
+    matches = sorted(name for name in names if PurePosixPath(name).name.endswith(report.value))
+    if len(matches) != 1:
+        raise AudubonDownloadError(
+            download, f"needs exactly one file named *{report.value}, found {matches}"
+        )
+    return matches[0]
+
+
+def _efforts(download: Path, code: str, loaded: Set[int]) -> list[EffortRow]:
+    """One effort row per transportation row, each with its count's field counters, plus a
+    row with no hours for a count with no transportation rows.
+
+    The summary report gives counters and the many-types report gives hours, so each side is
+    read with the other's column blank. Identical rows are one row repeated.
+    """
+    counters: dict[int, EffortRow] = {}
+    for row in _loaded_rows(download, Report.EFFORT_SUMMARY, code, loaded):
+        summary = effort_row(_with_blank(row, "HOURS"))
+        known = counters.setdefault(summary.count_number, summary)
+        if known.participants != summary.participants:
+            raise AudubonResultsError(
+                f"count {summary.count_number} effort summary rows give different field"
+                f" counters: {known.participants} and {summary.participants}"
+            )
+    hours = [
+        effort_row(_with_blank(row, "FIELD COUNTERS"))
+        for row in _distinct(_loaded_rows(download, Report.EFFORT_TYPES, code, loaded))
+    ]
+    with_hours = {r.count_number for r in hours}
+    return [
+        replace(r, participants=counters[r.count_number].participants)
+        if r.count_number in counters
+        else r
+        for r in hours
+    ] + [summary for number, summary in counters.items() if number not in with_hours]
+
+
+def _with_blank(row: Row, column: str) -> Row:
+    return Row(row.path, row.number, {**row.cells, column: ""})
+
+
+def _distinct(rows: Iterable[Row]) -> list[Row]:
+    unique: dict[tuple[tuple[str, str], ...], Row] = {}
+    for row in rows:
+        unique.setdefault(tuple(row.cells.items()), row)
+    return list(unique.values())
+
+
+def _weather(download: Path, code: str, loaded: Set[int]) -> list[PublishedWeather]:
+    by_count: dict[int, PublishedWeather] = {}
+    for row in _loaded_rows(download, Report.WEATHER, code, loaded):
+        weather = _published_weather(row)
+        known = by_count.setdefault(weather.count_number, weather)
+        if known != weather:
+            raise AudubonResultsError(f"count {weather.count_number} weather rows differ")
+    return list(by_count.values())
+
+
+def _published_weather(row: Row) -> PublishedWeather:
+    count_number = cbc_count_number(row, "COUNT YR")
+    # The report gives one wind direction for the day; the table has one per wind reading.
+    direction = _coded(row, "WIND DIRECTION", WIND_DIRECTIONS)
+    return PublishedWeather(
+        count_number=count_number,
+        year=COUNT_NUMBER_OFFSET + count_number,
+        weather_date=None,
+        measurements=Measurements(
+            low_temp_f=_whole(_number(row, "MIN TEMP")),
+            high_temp_f=_whole(_number(row, "MAX TEMP")),
+            wind_low_mph=_wind(row, "MIN WIND"),
+            wind_low_direction=direction,
+            wind_high_mph=_wind(row, "MAX WIND"),
+            wind_high_direction=direction,
+            snow_depth_in=_snow(row, "MAX SNOW"),
+            lake_ice=_coded(row, "STILL WATER", WATER),
+            stream_ice=_coded(row, "MOVING WATER", WATER),
+            cloud_am=_coded(row, "AM CLOUD", CLOUD),
+            cloud_pm=_coded(row, "PM CLOUD", CLOUD),
+            precipitation_am=_precipitation(row, "AM"),
+            precipitation_pm=_precipitation(row, "PM"),
+        ),
+    )
+
+
+def _number(row: Row, column: str) -> Decimal | None:
+    text = row.cells[column]
+    if not text:
+        return None
+    try:
+        value = Decimal(text)
+    except InvalidOperation as err:
+        raise row.error(f"{column} must be a number, got {text!r}") from err
+    if not value.is_finite():
+        raise row.error(f"{column} must be a number, got {text!r}")
+    return value
+
+
+def _whole(value: Decimal | None) -> int | None:
+    return None if value is None else int(value.to_integral_value(rounding=ROUND_HALF_UP))
+
+
+def _wind(row: Row, column: str) -> int | None:
+    """None for a negative speed, which no reading can give."""
+    value = _number(row, column)
+    return None if value is None or value < 0 else _whole(value)
+
+
+def _snow(row: Row, column: str) -> Decimal | None:
+    value = _number(row, column)
+    if value is not None and value < 0:
+        raise row.error(f"{column} must be 0 or more, got {row.cells[column]!r}")
+    return None if value is None else value.quantize(Decimal("0.01"))
+
+
+def _coded(row: Row, column: str, codes: Mapping[str, str | None]) -> str | None:
+    text = row.cells[column]
+    if text.lower() not in codes:
+        raise row.error(f"{column} has a value the loader doesn't know: {text!r}")
+    return codes[text.lower()]
+
+
+def _precipitation(row: Row, half: str) -> str | None:
+    """The half day's precipitation from its rain and snow conditions; None when unknown."""
+    rain = _fall_level(row, f"{half} RAIN COND NAMES")
+    snow = _fall_level(row, f"{half} SNOW COND NAMES")
+    falling = [
+        (kind, level)
+        for kind, level in (("rain", rain), ("snow", snow))
+        if level is not None and level != "none"
+    ]
+    if len(falling) > 1:
+        return "rain_and_snow"
+    if falling:
+        kind, level = falling[0]
+        return f"{level}_{kind}"
+    return "none" if rain == snow == "none" else None
+
+
+def _fall_level(row: Row, column: str) -> str | None:
+    """The heaviest level any party reported; None when no party knew.
+
+    A cell lists every party's report, such as "Heavy,Light,None".
+    """
+    reports = [part.strip().lower() for part in row.cells[column].split(",") if part.strip()]
+    unknown = [r for r in reports if r not in FALL_LEVELS and r != UNKNOWN_LEVEL]
+    if unknown:
+        raise row.error(f"{column} has a value the loader doesn't know: {row.cells[column]!r}")
+    known = [r for r in reports if r in FALL_LEVELS]
+    return max(known, key=FALL_LEVELS.index) if known else None
+
+
+def _center(species_rows: Sequence[SpeciesRow], latest: int) -> LatLon:
+    """The latest count's center, since a circle's recorded center can shift over the years."""
+    rows = [r.row for r in species_rows if r.count_number == latest]
+    places = {(row.cells["LATITUDE"], row.cells["LONGITUDE"]) for row in rows}
+    if len(places) > 1:
+        raise AudubonResultsError(f"count {latest} rows give different centers {sorted(places)}")
+    return LatLon(
+        lat=_coordinate(rows[0], "LATITUDE", 90), lon=_coordinate(rows[0], "LONGITUDE", 180)
+    )
+
+
+def _coordinate(row: Row, column: str, limit: int) -> float:
+    value = _number(row, column)
+    if value is None or not -limit <= value <= limit:
+        raise row.error(f"{column} must be from -{limit} to {limit}, got {row.cells[column]!r}")
+    return float(value)
