@@ -46,6 +46,10 @@ ORDER BY observed_on DESC
 LIMIT 1
 """
 
+LAST_COUNT_YEAR = """
+SELECT max(count_year) FROM public.cbc_count WHERE circle_id = %(circle_id)s
+"""
+
 RECENT_PARTICIPANTS = """
 SELECT participants
 FROM public.cbc_count
@@ -66,11 +70,9 @@ ORDER BY s.species, c.count_year DESC,
 
 INSIDE_CIRCLE = """
 SELECT p.i
-FROM public.cbc_circle AS c,
-    unnest(%(lats)s::double precision[], %(lons)s::double precision[])
-        WITH ORDINALITY AS p (lat, lon, i)
-WHERE c.circle_id = %(circle_id)s
-    AND ST_Covers(c.boundary, ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326))
+FROM unnest(%(lats)s::double precision[], %(lons)s::double precision[])
+    WITH ORDINALITY AS p (lat, lon, i)
+WHERE ST_Covers(%(boundary)s::geometry, ST_SetSRID(ST_MakePoint(p.lon, p.lat), 4326))
 ORDER BY p.i
 """
 
@@ -83,6 +85,12 @@ class CenterNotLoadedError(LookupError):
         self.circle_id = circle_id
 
 
+class NoCountsLoadedError(LookupError):
+    def __init__(self, circle_id: int) -> None:
+        super().__init__(f"forecast: circle {circle_id} has no counts; run load-cbc")
+        self.circle_id = circle_id
+
+
 class NoSnowDepthError(LookupError):
     def __init__(self, station: str, through: date) -> None:
         super().__init__(f"forecast: no {station} snow depth on or before {through}")
@@ -91,12 +99,11 @@ class NoSnowDepthError(LookupError):
 
 
 class NoParticipantsError(LookupError):
-    def __init__(self, circle_id: int, count_year: int) -> None:
+    def __init__(self, circle: str, count_year: int) -> None:
         super().__init__(
-            f"forecast: circle {circle_id} has no participants before {count_year};"
-            " pass --participants"
+            f"forecast: {circle} has no participants before {count_year}; pass --participants"
         )
-        self.circle_id = circle_id
+        self.circle = circle
         self.count_year = count_year
 
 
@@ -113,13 +120,15 @@ class NoMouStatusesError(LookupError):
 
 @dataclass(frozen=True)
 class Circle:
-    """@param count_sources: where the circle's counts come from: its results source, then any
-    supplement source, in `ResultsSource` order."""
+    """@param boundary: the circle's polygon, as PostGIS hex EWKB.
+    @param count_sources: where the circle's counts come from: its results source, then any
+        supplement source, in `ResultsSource` order.
+    """
 
-    circle_id: int
     name: str
     lat: float
     lon: float
+    boundary: str
     results_source: ResultsSource
     count_sources: tuple[ResultsSource, ...]
 
@@ -127,21 +136,21 @@ class Circle:
 def load_circle(conn: psycopg.Connection, circle_id: int) -> Circle:
     """@raises CenterNotLoadedError: the circle is missing or has no center."""
     row = conn.execute(
-        "SELECT name, ST_Y(center), ST_X(center), source,"
+        "SELECT name, ST_Y(center), ST_X(center), ST_AsHexEWKB(boundary), source,"
         " ARRAY(SELECT DISTINCT source FROM public.cbc_count WHERE circle_id = %(id)s)"
         " FROM public.cbc_circle WHERE circle_id = %(id)s AND center IS NOT NULL",
         {"id": circle_id},
     ).fetchone()
     if row is None:
         raise CenterNotLoadedError(circle_id)
-    name, lat, lon, source, count_sources = row
+    name, lat, lon, boundary, source, count_sources = row
     results_source = ResultsSource(source)
     supplements = {ResultsSource(s) for s in count_sources} - {results_source}
     return Circle(
-        circle_id,
         name,
         lat,
         lon,
+        boundary,
         results_source,
         (results_source, *(s for s in ResultsSource if s in supplements)),
     )
@@ -171,28 +180,34 @@ def load_observed(
     return Observed(temperatures, winds, snow_depth_in=snow[1], snow_depth_on=snow[0])
 
 
-def recent_participants(conn: psycopg.Connection, circle_id: int, count_year: int) -> int:
-    """Mean participants over the last 5 counts before the year, rounded.
+def last_count_year(conn: psycopg.Connection, circle_id: int) -> int:
+    """@raises NoCountsLoadedError: the circle has no counts."""
+    row = conn.execute(LAST_COUNT_YEAR, {"circle_id": circle_id}).fetchone()
+    if row is None or row[0] is None:
+        raise NoCountsLoadedError(circle_id)
+    return int(row[0])
 
-    @raises NoParticipantsError: no count before the year has participants.
-    """
+
+def recent_participants(conn: psycopg.Connection, circle_id: int, count_year: int) -> int | None:
+    """Mean participants over the last 5 counts before the year, rounded; None when no count
+    before the year has participants."""
     rows = conn.execute(
         RECENT_PARTICIPANTS,
         {"circle_id": circle_id, "count_year": count_year, "counts": PARTICIPANT_COUNTS},
     ).fetchall()
     if not rows:
-        raise NoParticipantsError(circle_id, count_year)
+        return None
     return round(fmean(row[0] for row in rows))
 
 
 def inside_circle(
-    conn: psycopg.Connection, circle_id: int, sightings: Sequence[Sighting]
+    conn: psycopg.Connection, circle: Circle, sightings: Sequence[Sighting]
 ) -> list[Sighting]:
     """The sightings whose point lies inside the circle's boundary."""
     rows = conn.execute(
         INSIDE_CIRCLE,
         {
-            "circle_id": circle_id,
+            "boundary": circle.boundary,
             "lats": [s.lat for s in sightings],
             "lons": [s.lon for s in sightings],
         },
@@ -201,17 +216,15 @@ def inside_circle(
 
 
 def load_mou_statuses(
-    conn: psycopg.Connection, circle: Circle, count_year: int
+    conn: psycopg.Connection, circle_id: int, results_source: ResultsSource, count_year: int
 ) -> dict[str, MouStatus]:
     """Each species' MOU mark on the latest count before the year that recorded it, by
     current name; empty for a circle loaded from Audubon files.
 
     @raises NoMouStatusesError: an MOU circle has no marks stored.
     """
-    rows = conn.execute(
-        LATEST_MOU_STATUSES, {"circle_id": circle.circle_id, "count_year": count_year}
-    )
+    rows = conn.execute(LATEST_MOU_STATUSES, {"circle_id": circle_id, "count_year": count_year})
     statuses = {species: MouStatus(status) for species, status in rows}
-    if circle.results_source is ResultsSource.MOU and not statuses:
-        raise NoMouStatusesError(circle.circle_id)
+    if results_source is ResultsSource.MOU and not statuses:
+        raise NoMouStatusesError(circle_id)
     return statuses

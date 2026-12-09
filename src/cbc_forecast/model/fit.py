@@ -1,3 +1,4 @@
+import math
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -54,6 +55,74 @@ class Prediction:
     total_high: int
 
 
+@dataclass(frozen=True)
+class LogisticFit:
+    """One species' fitted chance: its inputs standardized, then the logistic regression.
+
+    @param mean: each input's mean over the fitted counts.
+    @param scale: each input's standard deviation, 1 for a constant input.
+    @param coefficients: each standardized input's change in log-odds.
+    """
+
+    mean: tuple[float, ...]
+    scale: tuple[float, ...]
+    coefficients: tuple[float, ...]
+    intercept: float
+
+    @classmethod
+    def of(cls, pipeline: Pipeline) -> LogisticFit:
+        scaler, regression = pipeline[0], pipeline[-1]
+        return cls(
+            tuple(float(v) for v in scaler.mean_),
+            tuple(float(v) for v in scaler.scale_),
+            tuple(float(v) for v in regression.coef_[0]),
+            float(regression.intercept_[0]),
+        )
+
+    def chance(self, features: Sequence[float]) -> float:
+        """Repeats scikit-learn's arithmetic, so the chance equals the pipeline's."""
+        standardized = (np.array([features], dtype=np.float64) - self.mean) / self.scale
+        log_odds = float((standardized @ np.array(self.coefficients))[0] + self.intercept)
+        # Exponentiating only a non-positive value keeps an extreme input from overflowing.
+        if log_odds >= 0:
+            return 1.0 / (1.0 + math.exp(-log_odds))
+        odds = math.exp(log_odds)
+        return odds / (1.0 + odds)
+
+
+@dataclass(frozen=True)
+class ChanceVersion:
+    """A fitted model version's values, enough to predict without the counts.
+
+    @param fill: the candidate's value for a count without one.
+    @param frequencies: found rates of the species the version does not fit.
+    """
+
+    use_weather: bool
+    candidate: str | None
+    fill: float
+    frequencies: Mapping[str, float]
+    fits: Mapping[str, LogisticFit]
+
+    def predict(
+        self,
+        inputs: Inputs,
+        recent_rates: Mapping[str, float],
+        candidates: Mapping[str, float] | None = None,
+    ) -> dict[str, float]:
+        """Each species' chance, by name.
+
+        @param recent_rates: each fitted species' found rate over the counts before the year.
+        @param candidates: candidate values by name; the version's candidate, when missing,
+            takes `fill`.
+        """
+        known = input_values(inputs, self.use_weather, self.candidate, candidates or {}, self.fill)
+        chances = dict(self.frequencies)
+        for s, fit in self.fits.items():
+            chances[s] = fit.chance((*known, recent_rates[s]))
+        return dict(sorted(chances.items()))
+
+
 class NoCandidateValuesError(ValueError):
     def __init__(self, candidate: str) -> None:
         super().__init__(f"model: no fitted count has a value for {candidate}")
@@ -83,10 +152,10 @@ class Model:
         species: Collection[str] | None = None,
     ) -> None:
         self._counts = tuple(sorted(counts, key=lambda c: c.year))
-        self._first_input = 0 if use_weather else len(WEATHER_TERMS)
+        self.use_weather = use_weather
         self.candidate = candidate
         self.terms = (
-            *FEATURES[self._first_input :],
+            *FEATURES[0 if use_weather else len(WEATHER_TERMS) :],
             *((candidate,) if candidate else ()),
             RECENT_RATE,
         )
@@ -134,6 +203,25 @@ class Model:
         regression = self._fits[species][-1]
         return dict(zip(self.terms, (float(c) for c in regression.coef_[0]), strict=True))
 
+    def version(self) -> ChanceVersion:
+        return ChanceVersion(
+            self.use_weather,
+            self.candidate,
+            self._fill,
+            dict(self.frequencies),
+            {s: LogisticFit.of(pipeline) for s, pipeline in self._fits.items()},
+        )
+
+    def recent_found_rates(self, count_year: int) -> dict[str, float]:
+        """Each fitted species' found rate over the history before the year.
+
+        @throws NoHistoryError: the model has no count before the year.
+        """
+        history = self.history(count_year)
+        if not history:
+            raise NoHistoryError(count_year)
+        return {s: recent_found_rate(history, s) for s in self._fits}
+
     def predict(self, inputs: Inputs, candidates: Mapping[str, float] | None = None) -> Prediction:
         """@param candidates: candidate values by name; the model's candidate, when missing,
             takes the fitted mean.
@@ -152,10 +240,22 @@ class Model:
         return Prediction(chances, sum(chances.values()), low, high)
 
     def _features(self, inputs: Inputs, candidates: Mapping[str, float]) -> tuple[float, ...]:
-        weather = inputs.vector()[self._first_input :]
-        if self.candidate is None:
-            return weather
-        return (*weather, candidates.get(self.candidate, self._fill))
+        return input_values(inputs, self.use_weather, self.candidate, candidates, self._fill)
+
+
+def input_values(
+    inputs: Inputs,
+    use_weather: bool,
+    candidate: str | None,
+    candidates: Mapping[str, float],
+    fill: float,
+) -> tuple[float, ...]:
+    """A model version's inputs before the recent rate: the weather ones only when it uses
+    weather, then its candidate's value, or `fill` when it has none."""
+    known = inputs.vector()[0 if use_weather else len(WEATHER_TERMS) :]
+    if candidate is None:
+        return known
+    return (*known, candidates.get(candidate, fill))
 
 
 def build_model(conn: psycopg.Connection, circle_id: int, circle: CircleSettings) -> Model:

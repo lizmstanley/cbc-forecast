@@ -7,6 +7,7 @@ from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.numbers import (
     NumberModel,
     NumberTests,
+    NumberVersion,
     error_range,
     group_total_tests,
     number_species,
@@ -88,19 +89,54 @@ def fit_numbers(
     )
 
 
+@dataclass(frozen=True)
+class StoredNumbers:
+    """The number models' values the forecast needs, without the counts.
+
+    @param recent: each species' mean log(number + 1) over the counts before the year.
+    """
+
+    weather: NumberVersion
+    without_weather: NumberVersion
+    with_candidates: Mapping[str, tuple[NumberVersion, ...]]
+    selection: Selection
+    error_low: Mapping[str, float]
+    error_high: Mapping[str, float]
+    recent: Mapping[str, float]
+
+    @classmethod
+    def of(cls, models: NumberModels, count_year: int) -> StoredNumbers:
+        """@throws NoHistoryError: no count is before the year."""
+        return cls(
+            models.weather.version(),
+            models.without_weather.version(),
+            {
+                name: tuple(m.version() for m in versions)
+                for name, versions in models.with_candidates.items()
+            },
+            models.selection,
+            models.error_low,
+            models.error_high,
+            models.weather.recent_log_numbers(count_year),
+        )
+
+
 def forecast_numbers(
-    models: NumberModels, inputs: Inputs, candidate_values: Mapping[str, float]
+    models: StoredNumbers, inputs: Inputs, candidate_values: Mapping[str, float]
 ) -> dict[str, NumberForecast]:
     """Each number-modeled species' forecast.
 
     @param candidate_values: each candidate's latest value before the count, by name; a species
         whose added candidate has none takes its version's number without it.
     """
-    weather = models.weather.predict(inputs)
-    without_weather = models.without_weather.predict(inputs)
+    recent = models.recent
+    weather = models.weather.predict(inputs, recent)
+    without_weather = models.without_weather.predict(inputs, recent)
     with_candidates = {
         name: {
-            s: v for model in versions for s, v in model.predict(inputs, candidate_values).items()
+            s: v
+            for model in versions
+            for s, v in model.predict(inputs, recent, candidate_values).items()
         }
         for name, versions in models.with_candidates.items()
         if name in candidate_values

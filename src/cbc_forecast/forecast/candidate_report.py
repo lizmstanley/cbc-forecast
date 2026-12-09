@@ -120,7 +120,9 @@ def _mean_brier(held_out: Sequence[HeldOutYear], selection: Selection) -> float:
         brier(
             held_out,
             species,
-            lambda h, s: selection.chance(h.prediction, h.without_weather, s, h.with_candidates),
+            lambda h, s: selection.chance(
+                h.prediction.chances, h.without_weather.chances, s, h.with_candidates
+            ),
         )
         for species in sorted(selection.modeled)
     )

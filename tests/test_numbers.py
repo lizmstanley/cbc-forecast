@@ -10,7 +10,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from cbc_forecast.forecast.number_report import write_number_results
-from cbc_forecast.forecast.numbers import fit_numbers, forecast_numbers
+from cbc_forecast.forecast.numbers import StoredNumbers, fit_numbers, forecast_numbers
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.numbers import (
     FREEZING,
@@ -129,13 +129,30 @@ def test_held_out_numbers_match_the_number_model_fitted_without_the_year() -> No
         )
 
 
+def test_a_stored_version_predicts_what_its_model_does() -> None:
+    counts = _counts()
+    species = number_species(counts)
+    model = NumberModel(counts, species, use_weather=False, candidate=OPEN_WATER)
+    future = replace(_inputs(counts[-1]), count_year=2026)
+
+    stored = model.version().predict(future, model.recent_log_numbers(2026), {OPEN_WATER: 0.4})
+
+    assert stored == model.predict(future, {OPEN_WATER: 0.4})
+    assert len(stored) == len(species)
+
+
 def test_a_circle_with_no_species_seen_often_enough_forecasts_no_numbers() -> None:
     counts = _counts()[: MIN_YEARS_COUNTED - 1]
 
     numbers = fit_numbers(counts, [OPEN_WATER], GROUPS)
 
     assert numbers.held_out.species == ()
-    assert forecast_numbers(numbers, replace(_inputs(counts[-1]), count_year=2026), {}) == {}
+    assert (
+        forecast_numbers(
+            StoredNumbers.of(numbers, 2026), replace(_inputs(counts[-1]), count_year=2026), {}
+        )
+        == {}
+    )
     assert {t.group for t in numbers.group_totals} == set(GROUPS.values())
 
 
@@ -174,9 +191,9 @@ def test_the_forecast_number_takes_the_added_measure_when_it_has_a_value() -> No
     numbers = fit_numbers(counts, [OPEN_WATER], GROUPS)
     future = replace(_inputs(counts[-1]), count_year=2026)
 
-    open_lake = forecast_numbers(numbers, future, {OPEN_WATER: 0.9})
-    frozen = forecast_numbers(numbers, future, {OPEN_WATER: 0.1})
-    unknown = forecast_numbers(numbers, future, {})
+    open_lake = forecast_numbers(StoredNumbers.of(numbers, 2026), future, {OPEN_WATER: 0.9})
+    frozen = forecast_numbers(StoredNumbers.of(numbers, 2026), future, {OPEN_WATER: 0.1})
+    unknown = forecast_numbers(StoredNumbers.of(numbers, 2026), future, {})
 
     goldeneye = open_lake["Common Goldeneye"]
     assert goldeneye.added_input == OPEN_WATER

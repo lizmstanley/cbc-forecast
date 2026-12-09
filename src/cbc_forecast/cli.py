@@ -63,24 +63,42 @@ from cbc_forecast.count_weather.page import parse_weather_summary, weather_summa
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.env_file import ENV_FILE, EnvFileError, with_env_file
 from cbc_forecast.fetch import CachedFetcher, Fetcher, PoliteDownloader, retrying
-from cbc_forecast.forecast.build import fit_models
+from cbc_forecast.forecast.build import fit_models, store_models
 from cbc_forecast.forecast.candidate_report import write_candidate_results
 from cbc_forecast.forecast.count_day import (
     CountDatePastError,
     ForecastGapError,
     MissingHoursError,
     TooFarAheadError,
+    count_year,
 )
 from cbc_forecast.forecast.data import (
     CenterNotLoadedError,
+    NoCountsLoadedError,
     NoMouStatusesError,
     NoParticipantsError,
     NoSnowDepthError,
+    last_count_year,
+    load_circle,
 )
 from cbc_forecast.forecast.ebird import KEY_VARIABLE, keyed_downloader
+from cbc_forecast.forecast.model_file import (
+    ModelCircleError,
+    ModelFile,
+    ModelFileError,
+    ModelYearError,
+    read_model_file,
+    results_key,
+    write_model_file,
+)
 from cbc_forecast.forecast.number_report import write_number_results
 from cbc_forecast.forecast.report import write_forecast
-from cbc_forecast.forecast.run import Sources, run_forecast
+from cbc_forecast.forecast.run import (
+    Sources,
+    load_count_records,
+    run_forecast,
+    run_model_forecast,
+)
 from cbc_forecast.lake_ice.dnr import DnrFormatError, NoIceInError
 from cbc_forecast.lake_ice.load import (
     fetch_lake_ice,
@@ -118,6 +136,7 @@ DEFAULT_RIVER_CACHE_DIR = Path(".cache/usgs")
 DEFAULT_OUTPUT_DIR = Path("output")
 DEFAULT_RESULTS_DIR = Path("results")
 DEFAULT_FORECAST_DIR = Path("forecasts")
+DEFAULT_MODEL_DIR = Path("models")
 IEM_REQUEST_INTERVAL_S = 2.0
 FORECAST_ATTEMPTS = 3
 FORECAST_RETRY_WAIT_S = 10.0
@@ -148,7 +167,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.command == "chart-land-cover":
         _chart_land_cover(settings.results, args.output_dir)
     elif args.command == "fit-model":
-        _fit_model(settings, args.out)
+        _fit_model(settings, args.out, args.model or DEFAULT_MODEL_DIR / f"{args.circle.stem}.json")
     elif args.command == "forecast":
         _forecast(settings, args)
     elif isinstance(settings.results, AudubonResults) and settings.results.download is not None:
@@ -315,6 +334,11 @@ def _parser() -> argparse.ArgumentParser:
         default=DEFAULT_RESULTS_DIR,
         help=f"where results and figures are written (default {DEFAULT_RESULTS_DIR})",
     )
+    fit_model.add_argument(
+        "--model",
+        type=Path,
+        help=f"where the model file is written (default {DEFAULT_MODEL_DIR}/<circle>.json)",
+    )
     forecast = commands.add_parser(
         "forecast",
         parents=[circle_option],
@@ -333,6 +357,12 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         default=DEFAULT_FORECAST_DIR,
         help=f"where the JSON and markdown files are written (default {DEFAULT_FORECAST_DIR})",
+    )
+    forecast.add_argument(
+        "--model",
+        type=Path,
+        help="forecast from this model file, which fit-model writes, instead of fitting to the"
+        " counts in the database",
     )
     forecast.add_argument(
         "--cache-dir",
@@ -654,13 +684,20 @@ def _chart_land_cover(results: MouResults | AudubonResults, output_dir: Path) ->
     logger.info("wrote %s", path)
 
 
-def _fit_model(settings: CircleSettings, out: Path) -> None:
-    with psycopg.connect(database_url()) as conn:
-        migrate(conn)
-        circle_id = _circle_id(conn, settings.results)
-        counts = load_counts(conn, circle_id, settings)
-        freeze_by_ice = load_freeze_by_lake_ice(conn, circle_id, settings)
-        freeze_by_dnr_ice = load_freeze_by_dnr_lake_ice(conn, circle_id, settings)
+def _fit_model(settings: CircleSettings, out: Path, model_path: Path) -> None:
+    """Writes the results, then the model file for the counts after the latest one."""
+    try:
+        with psycopg.connect(database_url()) as conn:
+            migrate(conn)
+            circle_id = _circle_id(conn, settings.results)
+            counts = load_counts(conn, circle_id, settings)
+            freeze_by_ice = load_freeze_by_lake_ice(conn, circle_id, settings)
+            freeze_by_dnr_ice = load_freeze_by_dnr_lake_ice(conn, circle_id, settings)
+            circle = load_circle(conn, circle_id)
+            for_year = last_count_year(conn, circle_id) + 1
+            records = load_count_records(conn, circle_id, circle, settings, for_year)
+    except (CenterNotLoadedError, NoCountsLoadedError, NoMouStatusesError) as err:
+        raise SystemExit(str(err)) from err
     logger.info(
         "fitting and validating both model versions and testing weather and each candidate"
         " measure by species group; this takes several minutes"
@@ -679,6 +716,14 @@ def _fit_model(settings: CircleSettings, out: Path) -> None:
     )
     write_candidate_results(out, models, counts, groups)
     write_number_results(out, models.numbers, counts, groups)
+    write_model_file(
+        model_path,
+        ModelFile(
+            results_key(settings.results),
+            circle,
+            store_models(models, counts, groups, records, for_year),
+        ),
+    )
     logger.info(
         "fitted %d species on %d years (left out for missing weather: %s)",
         len(model.modeled),
@@ -727,7 +772,7 @@ def _fit_model(settings: CircleSettings, out: Path) -> None:
         sorted({groups[s] for s in numbers.selection.helped}) or "none",
         len(numbers.selection.added),
     )
-    logger.info("results in %s", out)
+    logger.info("results in %s; model file %s, for counts after %d", out, model_path, for_year - 1)
 
 
 def _audubon_code(text: str) -> str:
@@ -788,22 +833,43 @@ def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
     if sources.ebird is None:
         logger.info("no %s in the environment or %s, so no eBird sightings", KEY_VARIABLE, ENV_FILE)
     try:
+        model_file = None if args.model is None else read_model_file(args.model)
+        if model_file is not None:
+            model_file.check_circle(args.model, settings.results)
+            # Refused before any download, as the database path refuses a missing center.
+            model_file.model.check_covers(count_year(args.date))
         with psycopg.connect(database_url()) as conn:
             migrate(conn)
-            forecast = run_forecast(
-                conn,
-                _circle_id(conn, settings.results),
-                settings,
-                args.date,
-                datetime.now(UTC),
-                args.participants,
-                sources,
-            )
+            if model_file is None:
+                forecast = run_forecast(
+                    conn,
+                    _circle_id(conn, settings.results),
+                    settings,
+                    args.date,
+                    datetime.now(UTC),
+                    args.participants,
+                    sources,
+                )
+            else:
+                forecast = run_model_forecast(
+                    conn,
+                    model_file.circle,
+                    lambda _: model_file.model,
+                    settings,
+                    args.date,
+                    datetime.now(UTC),
+                    args.participants,
+                    sources,
+                )
     except (
         CenterNotLoadedError,
         CountDatePastError,
         ForecastGapError,
         MissingHoursError,
+        ModelCircleError,
+        ModelFileError,
+        ModelYearError,
+        NoCountsLoadedError,
         NoMouStatusesError,
         NoParticipantsError,
         NoSnowDepthError,

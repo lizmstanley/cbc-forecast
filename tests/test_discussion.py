@@ -6,12 +6,14 @@ from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.forecast.choose import ChanceSource
 from cbc_forecast.forecast.discussion import (
     CONDITIONS,
+    FoundHistory,
+    FreezeFinding,
+    NumbersFinding,
+    PastCounts,
     PastTotal,
     Third,
     discuss_weather,
-    freeze_finding,
     note,
-    numbers_finding,
     rank,
     river_rank,
     third,
@@ -47,6 +49,33 @@ def _inputs(
 
 def _count(year: int, found: frozenset[str] = frozenset(), **weather: float) -> CountYear:
     return CountYear(year, found, _inputs(year, **weather))
+
+
+def _past(past: list[CountYear], species: list[SpeciesForecast] | None = None) -> PastCounts:
+    """The past counts as the model file keeps them, with the species fitted that `species`
+    doesn't give the found rate."""
+    fitted = [s.species for s in species or [] if s.source is not ChanceSource.FOUND_RATE]
+    return PastCounts.of(past, fitted, GROUPS)
+
+
+def _freeze(
+    freezing: float, past: list[CountYear], species: list[SpeciesForecast]
+) -> FreezeFinding | None:
+    this_year = _inputs(freezing=freezing)
+    return discuss_weather(this_year, _past(past, species), species, GROUPS, (), (), {}).freeze
+
+
+def _numbers(
+    group: str,
+    freezing: float,
+    past: list[CountYear],
+    tests: tuple[MeasureTest, ...] = (),
+    labels: dict[str, str] | None = None,
+) -> NumbersFinding | None:
+    discussion = discuss_weather(
+        _inputs(freezing=freezing), _past(past), [], GROUPS, (), tests, labels or {}
+    )
+    return next((f for f in discussion.numbers if f.group == group), None)
 
 
 def _species(
@@ -155,8 +184,12 @@ def test_general_context_follows_snow_cover_and_the_outer_thirds() -> None:
     past = [_count(2000 + i, low=10 + i, freezing=100 + 50 * i) for i in range(6)]
     species = [_species("Mallard", 0.5, ChanceSource.WITHOUT_WEATHER)]
 
-    mild = discuss_weather(_inputs(low=9, snow=0, freezing=0), past, species, GROUPS, (), (), {})
-    cold = discuss_weather(_inputs(low=13, snow=1, freezing=500), past, species, GROUPS, (), (), {})
+    mild = discuss_weather(
+        _inputs(low=9, snow=0, freezing=0), _past(past), species, GROUPS, (), (), {}
+    )
+    cold = discuss_weather(
+        _inputs(low=13, snow=1, freezing=500), _past(past), species, GROUPS, (), (), {}
+    )
 
     assert [(c.input, c.direction) for c in mild.general_context] == [
         ("snow_depth_in", "none"),
@@ -176,7 +209,7 @@ def test_the_freeze_finding_needs_a_waterfowl_or_gull_species_on_the_weather_mod
         _species("Snowy Owl", 0.5, ChanceSource.WEATHER),
     ]
 
-    assert freeze_finding(0, past, species, GROUPS) is None
+    assert _freeze(0, past, species) is None
 
 
 def test_the_freeze_finding_compares_waterfowl_and_gulls_found_in_this_years_third() -> None:
@@ -196,7 +229,7 @@ def test_the_freeze_finding_compares_waterfowl_and_gulls_found_in_this_years_thi
         _species("Snowy Owl", 0.3, ChanceSource.WEATHER, 0.2),
     ]
 
-    finding = freeze_finding(0, past, species, GROUPS)
+    finding = _freeze(0, past, species)
 
     assert finding is not None
     assert (finding.similar_counts, finding.similar_low, finding.similar_high) == (2, 10, 20)
@@ -231,7 +264,7 @@ def test_the_freeze_finding_names_this_years_third(freezing: float, opening: str
     past = [_count(2000 + i, freezing=f) for i, f in enumerate((10, 20, 200, 300, 400, 500))]
     species = [_species("Mallard", 0.6, ChanceSource.WEATHER, 0.4)]
 
-    finding = freeze_finding(freezing, past, species, GROUPS)
+    finding = _freeze(freezing, past, species)
 
     assert finding is not None
     assert finding.text.startswith(f"{opening}, counters found 0.0 of 1 ")
@@ -258,9 +291,7 @@ def test_the_numbers_finding_compares_a_groups_median_total_in_this_years_third(
         MeasureTest(FREEZING, "gulls", 1, -0.1, 0.0, 1.0, 0.001, 0.01, True),
     )
 
-    finding = numbers_finding(
-        "waterfowl", 0, past, GROUPS, tests, {LAKES_FROZEN: "share of lakes frozen"}
-    )
+    finding = _numbers("waterfowl", 0, past, tests, {LAKES_FROZEN: "share of lakes frozen"})
 
     assert finding is not None
     assert (finding.similar_counts, finding.median_similar) == (2, 560)
@@ -278,7 +309,7 @@ def test_the_numbers_finding_compares_a_groups_median_total_in_this_years_third(
 def test_the_numbers_finding_says_when_no_measure_beat_chance_for_the_total() -> None:
     past = [_numbers_count(2000 + i, f, {"Ring-billed Gull": 10}) for i, f in enumerate((1, 2, 3))]
 
-    finding = numbers_finding("gulls", 3, past, GROUPS, (), {})
+    finding = _numbers("gulls", 3, past)
 
     assert finding is not None
     assert finding.text.endswith(
@@ -290,7 +321,7 @@ def test_the_numbers_finding_says_when_no_measure_beat_chance_for_the_total() ->
 def test_the_numbers_finding_needs_past_counts_outside_this_years_third() -> None:
     past = [_numbers_count(2000, 10, {"Mallard": 5})]
 
-    assert numbers_finding("waterfowl", 10, past, GROUPS, (), {}) is None
+    assert _numbers("waterfowl", 10, past) is None
 
 
 def test_worth_noting_lists_unlikely_species_seen_and_species_new_to_the_count() -> None:
@@ -312,7 +343,9 @@ def test_worth_noting_lists_unlikely_species_seen_and_species_new_to_the_count()
         ),
     )
 
-    noted = note(species, sightings, {2000: frozenset({"Mallard", "Smew"})}, 3.2, None, {})
+    noted = note(
+        species, sightings, FoundHistory.of({2000: frozenset({"Mallard", "Smew"})}), 3.2, None, {}
+    )
 
     assert [s.species for s in noted.seen_but_unlikely or ()] == ["Snowy Owl", "Smew"]
     assert noted.not_on_past_counts == ("Ross's Goose",)
@@ -350,7 +383,7 @@ def test_mou_marks_list_only_rare_and_first_species_even_occasional_ones_seen_th
     )
     past = {2000: frozenset({"Common Grackle", "Smew"}), 2001: frozenset({"Smew"})}
 
-    noted = note(MOU_SPECIES, sightings, past, 3, None, MOU_STATUSES)
+    noted = note(MOU_SPECIES, sightings, FoundHistory.of(past), 3, None, MOU_STATUSES)
 
     assert [(m.species.species, m.status, m.found_on) for m in noted.mou_marks or ()] == [
         ("Smew", MouStatus.RARE, 2),
@@ -359,14 +392,19 @@ def test_mou_marks_list_only_rare_and_first_species_even_occasional_ones_seen_th
 
 
 def test_without_ebird_mou_marks_still_list_rare_and_first_species() -> None:
-    noted = note(MOU_SPECIES, None, {2000: frozenset()}, 3, None, MOU_STATUSES)
+    noted = note(MOU_SPECIES, None, FoundHistory.of({2000: frozenset()}), 3, None, MOU_STATUSES)
 
     assert [m.species.species for m in noted.mou_marks or ()] == ["Smew", "Gadwall"]
 
 
 def test_without_ebird_worth_noting_leaves_the_sightings_out() -> None:
     noted = note(
-        [_species("Mallard", 0.9, ChanceSource.FOUND_RATE)], None, {2000: frozenset()}, 1, None, {}
+        [_species("Mallard", 0.9, ChanceSource.FOUND_RATE)],
+        None,
+        FoundHistory.of({2000: frozenset()}),
+        1,
+        None,
+        {},
     )
 
     assert (noted.seen_but_unlikely, noted.not_on_past_counts) == (None, None)
@@ -388,7 +426,7 @@ def test_weather_moved_keeps_the_five_largest_weather_model_changes_of_5_points_
         _species("H", 0.50, ChanceSource.WITHOUT_WEATHER, 0.50),
     ]
 
-    noted = note(species, None, {2000: frozenset()}, 4, None, {})
+    noted = note(species, None, FoundHistory.of({2000: frozenset()}), 4, None, {})
 
     assert [s.species for s in noted.weather_moved] == ["A", "B", "G", "F", "E"]
     assert noted.items[0].startswith(
@@ -403,7 +441,7 @@ def test_weather_moved_leaves_out_what_an_added_measure_moved() -> None:
         SpeciesForecast("B", 0.30, ChanceSource.WEATHER, 0.60, 0.50, "lakes_frozen_share"),
     ]
 
-    noted = note(species, None, {2000: frozenset()}, 4, None, {})
+    noted = note(species, None, FoundHistory.of({2000: frozenset()}), 4, None, {})
 
     assert [s.species for s in noted.weather_moved] == ["B"]
     assert noted.items[0].endswith(": B 60% (50% without weather).")
@@ -417,7 +455,7 @@ def test_the_record_is_the_first_count_to_reach_it_and_last_count_the_latest() -
         2002: frozenset({"A", "C", "D"}),
     }
 
-    noted = note([], None, past, 2.6, None, {})
+    noted = note([], None, FoundHistory.of(past), 2.6, None, {})
 
     assert (noted.record, noted.last_count) == (PastTotal(2001, 3), PastTotal(2003, 1))
     assert noted.items == (
@@ -444,7 +482,7 @@ def test_outlook_marks_forecast_species_it_covers_by_direction_in_chance_order()
         _species("Red Crossbill", 0.1, ChanceSource.FOUND_RATE),
     ]
 
-    noted = note(species, None, {2000: frozenset()}, 1.4, outlook, {})
+    noted = note(species, None, FoundHistory.of({2000: frozenset()}), 1.4, outlook, {})
 
     assert [(m.species.species, m.direction) for m in noted.outlook_marks or ()] == [
         ("Pine Siskin", Direction.EXPECTED_IN),
@@ -460,7 +498,7 @@ def test_outlook_marks_forecast_species_it_covers_by_direction_in_chance_order()
 def test_without_an_outlook_worth_noting_marks_no_species() -> None:
     species = [_species("Pine Siskin", 0.6, ChanceSource.FOUND_RATE)]
 
-    noted = note(species, None, {2000: frozenset()}, 1, None, {})
+    noted = note(species, None, FoundHistory.of({2000: frozenset()}), 1, None, {})
 
     assert noted.outlook_marks is None
     assert not any("Irruption outlook" in item for item in noted.items)
@@ -493,6 +531,6 @@ def test_a_gauge_with_no_past_count_day_is_left_out_of_the_discussion() -> None:
         LatestDischarge("New gauge", date(2026, 12, 7), 100.0, ()),
     )
 
-    discussion = discuss_weather(_inputs(), past, [], GROUPS, rivers, (), {})
+    discussion = discuss_weather(_inputs(), _past(past), [], GROUPS, rivers, (), {})
 
     assert [r.gauge for r in discussion.rivers] == ["Kept"]

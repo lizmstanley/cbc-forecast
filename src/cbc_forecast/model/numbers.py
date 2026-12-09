@@ -7,7 +7,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from cbc_forecast.model.data import FEATURES, WEATHER_TERMS, CountYear, Inputs
-from cbc_forecast.model.fit import NoCountsError, NoHistoryError, candidate_mean, history
+from cbc_forecast.model.fit import (
+    NoCountsError,
+    NoHistoryError,
+    candidate_mean,
+    history,
+    input_values,
+)
 from cbc_forecast.model.permutation import (
     WEATHER,
     Array,
@@ -57,10 +63,10 @@ class NumberModel:
     ) -> None:
         self._counts = tuple(sorted(counts, key=lambda c: c.year))
         self.species = tuple(species)
+        self.use_weather = use_weather
         self.candidate = candidate
-        self._first_input = 0 if use_weather else len(WEATHER_TERMS)
         self.terms = (
-            *FEATURES[self._first_input :],
+            *FEATURES[0 if use_weather else len(WEATHER_TERMS) :],
             *((candidate,) if candidate else ()),
             RECENT_NUMBER,
         )
@@ -91,20 +97,90 @@ class NumberModel:
             raise NoHistoryError(inputs.count_year)
         known = self._features(inputs, candidates or {})
         recent = self._recent(inputs.count_year)
-        target = np.column_stack([np.broadcast_to(known, (len(self.species), len(known))), recent])
-        weights = np.ones(self._values.shape)
-        predicted = ridge_fit_predict(self._design, weights, self._values, target)
+        predicted = ridge_predict(self._fit(), _targets(known, recent))
         return dict(zip(self.species, (float(p) for p in predicted), strict=True))
+
+    def version(self) -> NumberVersion:
+        fits = self._fit()
+        return NumberVersion(
+            self.use_weather,
+            self.candidate,
+            self._fill,
+            self.species,
+            _rows(fits.mean),
+            _rows(fits.spread),
+            _rows(fits.beta),
+            tuple(float(v) for v in fits.center),
+        )
+
+    def recent_log_numbers(self, count_year: int) -> dict[str, float]:
+        """Each species' mean log(number + 1) over the history before the year.
+
+        @throws NoHistoryError: the model has no count before the year.
+        """
+        if not history(self._counts, count_year):
+            raise NoHistoryError(count_year)
+        return dict(zip(self.species, (float(v) for v in self._recent(count_year)), strict=True))
+
+    def _fit(self) -> RidgeFits:
+        return ridge_fit(self._design, np.ones(self._values.shape), self._values)
 
     def _recent(self, count_year: int) -> Array:
         before = history(self._counts, count_year)
         return np.array([fmean(log_number(c, s) for c in before) for s in self.species])
 
     def _features(self, inputs: Inputs, candidates: Mapping[str, float]) -> tuple[float, ...]:
-        weather = inputs.vector()[self._first_input :]
-        if self.candidate is None:
-            return weather
-        return (*weather, candidates.get(self.candidate, self._fill))
+        return input_values(inputs, self.use_weather, self.candidate, candidates, self._fill)
+
+
+@dataclass(frozen=True)
+class NumberVersion:
+    """A fitted number model version's values, enough to predict without the counts: by
+    species, then input, each input's mean and spread over the fitted counts and its
+    coefficient on the standardized input, and each species' mean log(number + 1).
+
+    @param fill: the candidate's value for a count without one.
+    """
+
+    use_weather: bool
+    candidate: str | None
+    fill: float
+    species: tuple[str, ...]
+    mean: tuple[tuple[float, ...], ...]
+    spread: tuple[tuple[float, ...], ...]
+    beta: tuple[tuple[float, ...], ...]
+    center: tuple[float, ...]
+
+    def predict(
+        self,
+        inputs: Inputs,
+        recent: Mapping[str, float],
+        candidates: Mapping[str, float] | None = None,
+    ) -> dict[str, float]:
+        """Each species' predicted log(number + 1).
+
+        @param recent: each species' mean log(number + 1) over the counts before the year.
+        @param candidates: candidate values by name; the version's candidate, when missing,
+            takes `fill`.
+        """
+        if not self.species:
+            return {}
+        known = input_values(inputs, self.use_weather, self.candidate, candidates or {}, self.fill)
+        fits = RidgeFits(
+            np.array(self.mean), np.array(self.spread), np.array(self.beta), np.array(self.center)
+        )
+        predicted = ridge_predict(
+            fits, _targets(known, np.array([recent[s] for s in self.species]))
+        )
+        return dict(zip(self.species, (float(p) for p in predicted), strict=True))
+
+
+def _targets(known: tuple[float, ...], recent: Array) -> Array:
+    return np.column_stack([np.broadcast_to(known, (len(recent), len(known))), recent])
+
+
+def _rows(values: Array) -> tuple[tuple[float, ...], ...]:
+    return tuple(tuple(float(v) for v in row) for row in values)
 
 
 @dataclass(frozen=True)
@@ -218,15 +294,33 @@ def group_log_total(groups: Mapping[str, str]) -> Outcome:
     return total
 
 
+@dataclass(frozen=True)
+class RidgeFits:
+    """Many ridge regressions on standardized inputs: by problem, each input's mean and spread,
+    the coefficients, and the mean value, which the unpenalized intercept equals."""
+
+    mean: Array
+    spread: Array
+    beta: Array
+    center: Array
+
+
 def ridge_fit_predict(design: Array, weights: Array, values: Array, target: Array) -> Array:
+    """Fits many ridge regressions at once and predicts each one's target row.
+
+    @param target: problem, then input.
+    """
+    return ridge_predict(ridge_fit(design, weights, values), target)
+
+
+def ridge_fit(design: Array, weights: Array, values: Array) -> RidgeFits:
     """Fits many ridge regressions at once on standardized inputs (alpha = `RIDGE_ALPHA`,
     intercept not penalized), the objective scikit-learn's `Ridge` fits after a
-    `StandardScaler`, and predicts each one's target row.
+    `StandardScaler`.
 
     @param design: problem, then row, then input.
     @param weights: 1 for a row of the problem, 0 for an unused slot.
     @param values: problem, then row.
-    @param target: problem, then input.
     """
     rows = weights.sum(axis=1, keepdims=True)
     mean = np.einsum("pn,pnq->pq", weights, design) / rows
@@ -238,7 +332,14 @@ def ridge_fit_predict(design: Array, weights: Array, values: Array, target: Arra
     gram = np.matmul(z.transpose(0, 2, 1), z) + RIDGE_ALPHA * np.eye(design.shape[2])
     moment = np.matmul(z.transpose(0, 2, 1), ((values - center) * weights)[..., None])
     beta = np.linalg.solve(gram, moment)[..., 0]
-    return np.asarray(center[:, 0] + np.einsum("pq,pq->p", (target - mean) / spread, beta))
+    return RidgeFits(mean, spread, beta, center[:, 0])
+
+
+def ridge_predict(fits: RidgeFits, target: Array) -> Array:
+    """Each problem's prediction for its target row, problem by input."""
+    return np.asarray(
+        fits.center + np.einsum("pq,pq->p", (target - fits.mean) / fits.spread, fits.beta)
+    )
 
 
 def error_range(errors: Array) -> tuple[Array, Array]:
