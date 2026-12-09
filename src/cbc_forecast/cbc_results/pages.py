@@ -1,4 +1,5 @@
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from urllib.parse import parse_qs, urlsplit
@@ -10,6 +11,7 @@ UNKNOWN_DATE = "0000-00-00"
 HEADER_PATTERN = re.compile(r"(?P<year>\d{4}) Christmas Bird Count - (?P<circle>.+)")
 BIRD_ID_PATTERN = re.compile(r"birds\.php\?bid=(?P<bid>[0-9]+)$")
 NUMBER_PATTERN = re.compile(r"[0-9]{1,3}(,[0-9]{3})*|[0-9]+")
+YEAR_PATTERN = re.compile(r"[0-9]{4}")
 
 
 class PageFormatError(ValueError):
@@ -37,6 +39,18 @@ class ReportedSpecies:
 
 
 @dataclass(frozen=True)
+class TableSpecies:
+    """One species row of a circle's all-years species table.
+
+    @param number_by_year: every count year with a value; a species the count week found
+        shows 0.
+    """
+
+    common_name: str
+    number_by_year: Mapping[int, int]
+
+
+@dataclass(frozen=True)
 class CountResults:
     circle_name: str
     year: int
@@ -50,6 +64,10 @@ def circle_url(circle_id: int) -> str:
 
 def count_results_url(circle_id: int, count_number: int) -> str:
     return f"{MOU_CBC_URL}count_data.php?cid={circle_id}&cy={count_number}"
+
+
+def species_table_url(circle_id: int) -> str:
+    return f"{MOU_CBC_URL}birds_table.php?cid={circle_id}"
 
 
 def parse_count_year_links(html: bytes, circle_id: int) -> tuple[CountYearLink, ...]:
@@ -78,15 +96,80 @@ def parse_count_results(html: bytes, url: str) -> CountResults:
     table = soup.find("table", class_="tableBeige")
     if table is None:
         raise PageFormatError(url, "no results table")
+    species = tuple(
+        _parse_species_row(row, url)
+        for row in table.find_all("tr")
+        if "tableBeigeRowHeader" not in (row.get("class") or [])
+    )
+    _require_unique_names([s.common_name for s in species], url)
     return CountResults(
         circle_name=match["circle"],
         year=int(match["year"]),
         count_date=_parse_count_date(date_text, url),
-        species=tuple(
-            _parse_species_row(row, url)
-            for row in table.find_all("tr")
-            if "tableBeigeRowHeader" not in (row.get("class") or [])
-        ),
+        species=species,
+    )
+
+
+def parse_species_table(html: bytes, url: str) -> tuple[TableSpecies, ...]:
+    """Each species row of the all-years table, with its number for each year it has one."""
+    soup = BeautifulSoup(html, "html.parser")
+    table = soup.find("table")
+    rows = table.find_all("tr", recursive=False) if table else []
+    if not rows:
+        raise PageFormatError(url, "no species table")
+    header, *body = rows
+    columns = header.find_all(["th", "td"], recursive=False)
+    years = _column_years(columns, url)
+    species = tuple(
+        _parse_table_row(cells, len(columns), years, url)
+        for row in body
+        if _is_species_row(cells := row.find_all("td", recursive=False))
+    )
+    _require_unique_names([s.common_name for s in species], url)
+    return species
+
+
+def _require_unique_names(names: list[str], url: str) -> None:
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated:
+        raise PageFormatError(url, f"species listed more than once: {', '.join(repeated)}")
+
+
+def _column_years(columns: list[Tag], url: str) -> dict[int, int]:
+    years: dict[int, int] = {}
+    for column, cell in enumerate(columns):
+        label = cell.find("b")
+        text = label.get_text(strip=True) if label is not None else ""
+        if not YEAR_PATTERN.fullmatch(text):
+            continue
+        if int(text) in years.values():
+            raise PageFormatError(url, f"species table header repeats year {text}")
+        years[column] = int(text)
+    if not years:
+        raise PageFormatError(url, "species table header has no year columns")
+    return years
+
+
+def _is_species_row(cells: list[Tag]) -> bool:
+    return any("species" in (cell.get("class") or []) for cell in cells)
+
+
+def _parse_table_row(
+    cells: list[Tag], width: int, years: Mapping[int, int], url: str
+) -> TableSpecies:
+    name_cell = next(cell for cell in cells if "species" in (cell.get("class") or []))
+    name = name_cell.get_text(strip=True)
+    if len(cells) != width:
+        raise PageFormatError(
+            url, f"species table row for {name!r} has {len(cells)} cells, header has {width}"
+        )
+    return TableSpecies(
+        common_name=name,
+        number_by_year={
+            year: _parse_number(text, url)
+            for column, year in years.items()
+            if (text := cells[column].get_text(strip=True))
+        },
     )
 
 

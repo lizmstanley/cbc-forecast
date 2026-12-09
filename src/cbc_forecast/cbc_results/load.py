@@ -15,10 +15,13 @@ from cbc_forecast.cbc_results.pages import (
     CountYearLink,
     PageFormatError,
     ReportedSpecies,
+    TableSpecies,
     circle_url,
     count_results_url,
     parse_count_results,
     parse_count_year_links,
+    parse_species_table,
+    species_table_url,
 )
 from cbc_forecast.count_weather.codes import WeatherCodes
 from cbc_forecast.count_weather.page import (
@@ -44,6 +47,27 @@ class ParticipantMismatchError(ValueError):
         self.year = year
         self.first = first
         self.second = second
+        self.url = url
+
+
+class SpeciesTableMismatchError(ValueError):
+    """The all-years species table and a results page give a species different numbers.
+
+    @param page_number: None when the results page does not list the species.
+    @param table_number: None when the table has no number for the species that year.
+    """
+
+    def __init__(
+        self, species: str, year: int, page_number: int | None, table_number: int | None, url: str
+    ) -> None:
+        super().__init__(
+            f"MOU species table: {species} in {year} is {_shown(page_number)} on the results"
+            f" page and {_shown(table_number)} in the table ({url})"
+        )
+        self.species = species
+        self.year = year
+        self.page_number = page_number
+        self.table_number = table_number
         self.url = url
 
 
@@ -110,14 +134,22 @@ def fetch_circle_results(
     """Every count year's published results for one circle, with species names mapped.
 
     @param current_names: reported common name to current name.
-    @raises PageFormatError: a results or weather summary page does not parse, or gives a
-        count another year than the circle page.
+    @raises PageFormatError: a results, species table, or weather summary page does not parse,
+        or gives a count another year than the circle page.
     @raises UnknownWeatherCodeError: a weather summary code is not in the mapping file.
     @raises ChartFormatError: a species chart does not decode.
     @raises ParticipantMismatchError: two charts disagree on a year's participants.
+    @raises SpeciesTableMismatchError: the all-years species table disagrees with a results
+        page.
     """
     links = parse_count_year_links(fetcher.get_bytes(circle_url(circle_id)), circle_id)
     results = [(link, _fetch_count(fetcher, circle_id, link)) for link in links]
+    table_url = species_table_url(circle_id)
+    _check_species_table(
+        parse_species_table(fetcher.get_bytes(table_url), table_url),
+        [count for _, count in results],
+        table_url,
+    )
     participants = per_count_participants(
         participants_by_year(
             fetcher, circle_id, {link.year: count.species for link, count in results}
@@ -305,6 +337,33 @@ def _fetch_count(fetcher: Fetcher, circle_id: int, link: CountYearLink) -> Count
     if count.year != link.year:
         raise PageFormatError(url, f"shows year {count.year}, circle page links it as {link.year}")
     return count
+
+
+def _check_species_table(
+    table: Sequence[TableSpecies], counts: Sequence[CountResults], url: str
+) -> None:
+    # The table shows 0 for a species found only in count week, like the results page does.
+    page_numbers = {
+        (reported.common_name, count.year): reported.number_seen or 0
+        for count in counts
+        for reported in count.species
+    }
+    table_numbers = {
+        (species.common_name, year): number
+        for species in table
+        for year, number in species.number_by_year.items()
+    }
+    for name, year in sorted(
+        page_numbers.keys() | table_numbers.keys(), key=lambda k: (k[1], k[0])
+    ):
+        page_number = page_numbers.get((name, year))
+        table_number = table_numbers.get((name, year))
+        if page_number != table_number:
+            raise SpeciesTableMismatchError(name, year, page_number, table_number, url)
+
+
+def _shown(number: int | None) -> str:
+    return "missing" if number is None else str(number)
 
 
 def _summary_entries_by_year(
