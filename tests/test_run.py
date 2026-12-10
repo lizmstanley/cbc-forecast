@@ -1,6 +1,7 @@
 import argparse
 import dataclasses
 import json
+import logging
 import os
 import shutil
 import time
@@ -14,6 +15,7 @@ import pytest
 from test_init import DOWNLOAD, FOUND
 
 from cbc_forecast import cli
+from cbc_forecast.cbc_results.download import Cutoff, RegionCircle, RegionRead
 from cbc_forecast.circle import AudubonResults, CircleSettings
 from cbc_forecast.circle_setup.find import FoundSources
 from cbc_forecast.database_service import DOCKER_INSTALL_URL, run_compose
@@ -341,3 +343,60 @@ def test_unreadable_inputs_read_as_none(tmp_path: Path) -> None:
     write_fit_inputs(model, fit_inputs(model, model, [model], None))
     model.unlink()
     assert stored_fit_inputs(model) is None
+
+
+def test_the_pooled_fit_logs_each_region_circles_and_what_a_cutoff_left_out(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    circles = tuple(
+        RegionCircle(code, region, ()) for code, region in (("ZZA", "US-IL"), ("ZZB", "US-MN"))
+    )
+    region = RegionRead(circles, {"US-IL": Cutoff(40.7, frozenset({"ZZC", "ZZD"}))})
+
+    with caplog.at_level(logging.INFO, logger=cli.__name__):
+        cli._log_region(region, ["US-MN", "US-IL", "US-WI"])
+
+    assert caplog.messages == [
+        "US-IL: 1 circles north of 40.7, 2 left out",
+        "US-MN: 1 circles",
+        "US-WI: 0 circles",
+    ]
+
+
+def test_north_of_cuts_only_the_region_given_just_before_it() -> None:
+    args = cli._parser().parse_args(
+        ["pooled-fit", "--region", "US-MN", "--region", "US-IL", "--north-of", "40.7"]
+    )
+
+    assert args.region == ["US-MN", "US-IL"]
+    assert args.north_of == {"US-IL": 40.7}
+    assert cli._parser().parse_args(["pooled-fit", "--region", "US-MN"]).north_of == {}
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        pytest.param(
+            ["--north-of", "40.7", "--region", "US-IL"],
+            "--north-of must follow the --region it cuts",
+            id="before-any-region",
+        ),
+        pytest.param(
+            ["--region", "US-IL", "--north-of", "40.7", "--north-of", "41"],
+            "--north-of is given twice for US-IL",
+            id="twice-for-one-region",
+        ),
+        pytest.param(
+            ["--region", "US-IL", "--north-of", "140"],
+            "must be from -90 to 90, got 140",
+            id="not-a-latitude",
+        ),
+    ],
+)
+def test_a_misplaced_north_of_stops_the_command(
+    arguments: list[str], message: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        cli._parser().parse_args(["pooled-fit", *arguments])
+
+    assert message in capsys.readouterr().err

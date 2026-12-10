@@ -269,11 +269,36 @@ class RegionCircle:
     counts: tuple[RegionCount, ...]
 
 
+@dataclass(frozen=True)
+class Cutoff:
+    """@param left_out: the region's circles whose center is not north of the cutoff, or whose
+    latest count gives no clear center."""
+
+    north_of: float
+    left_out: frozenset[str]
+
+
+@dataclass(frozen=True)
+class RegionRead:
+    """@param circles: ordered by code, each circle's counts by year.
+    @param cutoffs: by region given a cutoff, what it left out.
+    """
+
+    circles: tuple[RegionCircle, ...]
+    cutoffs: Mapping[str, Cutoff]
+
+
 def read_region(
-    download: Path, regions: Set[str], current_names: Mapping[str, str]
-) -> tuple[RegionCircle, ...]:
+    download: Path,
+    regions: Set[str],
+    current_names: Mapping[str, str],
+    north_of: Mapping[str, float] | None = None,
+) -> RegionRead:
     """Every circle in the regions, with each count's species numbers, effort, and count-day
-    weather from Audubon's full download, ordered by code, each circle's counts by year.
+    weather from Audubon's full download.
+
+    A region in `north_of` keeps only the circles whose latest count's center lies north of
+    its latitude.
 
     Each report is streamed once. A circle with a species row that doesn't parse is left out,
     and so is a count that lists one name twice with different numbers, since neither can be
@@ -283,15 +308,22 @@ def read_region(
 
     @param regions: subnational codes, as the species report's `subnational_code` gives them.
     @param current_names: reported common name to current name.
+    @param north_of: by region, the latitude its circles must lie north of.
     @raises AudubonDownloadError: the download is not a zip or folder with each report once.
     @raises AudubonFileError: a report lacks a column.
     """
-    numbers, region_of = _region_numbers(download, regions, current_names)
-    codes = set(numbers)
+    north_of = north_of or {}
+    numbers, latest = _region_numbers(download, regions, current_names)
+    region_of = {code: _region_of(rows) for code, rows in latest.items()}
+    cutoffs = {
+        region: Cutoff(latitude, _not_north_of(latest, region, latitude))
+        for region, latitude in north_of.items()
+    }
+    codes = set(numbers).difference(*(c.left_out for c in cutoffs.values()))
     weather = _region_weather(download, codes)
     summary = _by_circle_count(_rows_where(download, Report.EFFORT_SUMMARY, "ABBREV", codes))
     travel = _by_circle_count(_rows_where(download, Report.EFFORT_TYPES, "ABBREV", codes))
-    return tuple(
+    circles = tuple(
         RegionCircle(
             code,
             region_of[code],
@@ -308,22 +340,44 @@ def read_region(
         )
         for code in sorted(codes)
     )
+    return RegionRead(circles, cutoffs)
+
+
+def _not_north_of(
+    latest: Mapping[str, Sequence[SpeciesRow]], region: str, latitude: float
+) -> frozenset[str]:
+    """The circles whose latest count lies in the region, south of or on the latitude or
+    with no clear center."""
+    in_region = {code: rows for code, rows in latest.items() if _region_of(rows) == region}
+    left_out: set[str] = set()
+    for code, rows in in_region.items():
+        try:
+            center = _center(rows, rows[0].count_number)
+        except (AudubonFileError, AudubonResultsError) as err:
+            logger.warning("leaving out circle %s, whose center is unclear: %s", code, err)
+            left_out.add(code)
+            continue
+        if center.lat <= latitude:
+            left_out.add(code)
+    return frozenset(left_out)
 
 
 def _region_numbers(
-    download: Path, regions: Set[str], current_names: Mapping[str, str]
-) -> tuple[dict[str, dict[int, dict[str, int]]], dict[str, str]]:
-    """Each circle's species numbers seen on count day by count, and each circle's region."""
+    download: Path,
+    regions: Set[str],
+    current_names: Mapping[str, str],
+) -> tuple[dict[str, dict[int, dict[str, int]]], dict[str, list[SpeciesRow]]]:
+    """Each circle's species numbers seen on count day by count, and its latest count's
+    species rows."""
     numbers: defaultdict[str, defaultdict[int, Counter[str]]] = defaultdict(
         lambda: defaultdict(Counter)
     )
-    region_of: dict[str, str] = {}
     unparsed: set[str] = set()
     repeated: set[tuple[str, int]] = set()
     reported: dict[tuple[str, int, str], int] = {}
+    latest: dict[str, list[SpeciesRow]] = {}
     for row in _rows_where(download, Report.SPECIES, "SUBNATIONAL CODE", regions):
         code = row.cells["ABBREV"]
-        region_of[code] = row.cells["SUBNATIONAL CODE"]
         try:
             parsed = species_row(ReportKind.SPECIES, row)
         except AudubonFileError as err:
@@ -331,6 +385,7 @@ def _region_numbers(
                 logger.warning("leaving out circle %s: %s", code, err)
             unparsed.add(code)
             continue
+        _keep_latest(latest, parsed)
         species = current_name(parsed.reported_name, current_names) or parsed.reported_name
         # Audubon reports 0 for count week only, and an entry like "gull sp." adds no species.
         if not parsed.number or species.endswith(" sp."):
@@ -359,7 +414,20 @@ def _region_numbers(
         for code, counts in numbers.items()
         if code not in unparsed
     }
-    return kept, region_of
+    return kept, {code: rows for code, rows in latest.items() if code in kept}
+
+
+def _region_of(latest: Sequence[SpeciesRow]) -> str:
+    """A circle's region on its latest count, since a circle can change subnational code."""
+    return latest[0].row.cells["SUBNATIONAL CODE"]
+
+
+def _keep_latest(latest: dict[str, list[SpeciesRow]], parsed: SpeciesRow) -> None:
+    rows = latest.get(parsed.code)
+    if rows is None or parsed.count_number > rows[0].count_number:
+        latest[parsed.code] = [parsed]
+    elif parsed.count_number == rows[0].count_number:
+        rows.append(parsed)
 
 
 def _region_weather(download: Path, codes: Set[str]) -> dict[tuple[str, int], CountDayWeather]:

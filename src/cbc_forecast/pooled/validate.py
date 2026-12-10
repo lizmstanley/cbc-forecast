@@ -84,9 +84,18 @@ class FamilyResult:
     def scores(self, version: str, species: NDArray[np.bool_] | None = None) -> float:
         """Mean over species of each one's mean squared error over the held-out years: the
         Brier score for chances."""
-        predicted = self.history if version == "history" else self.versions[version]
-        per_species = ((predicted - self.actual) ** 2).mean(axis=0)
+        per_species = self._squared_errors(version).mean(axis=0)
         return float(per_species[species].mean() if species is not None else per_species.mean())
+
+    def year_scores(self, version: str) -> dict[int, float]:
+        """Each held-out year's mean over species of its squared error; their mean is
+        `scores(version)`."""
+        per_year = self._squared_errors(version).mean(axis=1)
+        return dict(zip(self.years, per_year.tolist(), strict=True))
+
+    def _squared_errors(self, version: str) -> Array:
+        predicted = self.history if version == "history" else self.versions[version]
+        return np.asarray((predicted - self.actual) ** 2)
 
 
 @dataclass(frozen=True)
