@@ -245,12 +245,12 @@ The tests that pass. A group with two passing candidates takes the one with the 
 
 These tests ran on the Audubon load of Bloomington: 59 counts from the download plus the 2025 count from the MOU's published results, 60 counts in all, 59 of them scored. The effort values come from the download, so the 2025 count has none and takes the fitted mean, as any count missing a value does. Party hours, foot miles, car miles, owling hours, and owling miles are known for 58 counts, and feeder hours for 59. With the effort measures added, the chance and number families each have 69 tests: weather for 8 groups, the 4 earlier candidates for 8 groups, party hours, foot miles, and car miles for 8 groups, feeder hours for 3, and owling hours and miles for 1 each. The group total family has 77. The MOU load's numbers above aren't changed by this; a refit on the Audubon load gives somewhat different ones.
 
-The result, against each expectation stated under [Effort on count day](#effort-on-count-day) above:
+The result, against each expectation stated under [Effort on count day](#effort-on-count-day) above. The numbers are from the current fit, with the regional freeze-up tests in each family (75 tests for chances and for species numbers, 83 for group totals) and 1,999 shuffles each (see [Shuffles sized to each family, tested](#shuffles-sized-to-each-family-tested)):
 
-- **Chances.** No effort measure passes for any group. The closest is party hours for gulls (4 species): real change −0.0124, beating 99.6% of shuffles (p = 0.005), but 0.138 adjusted. Car miles for gulls (adjusted 0.241) and raptors (0.404) come next. Feeder hours don't help the feeder groups' chances (ground feeders adjusted 0.460, the other two worse with them), and neither owling measure helps owls (adjusted 0.768 and 0.662).
-- **Species numbers.** No effort measure passes. Car miles come closest, for gulls, raptors, and waterfowl, each at adjusted 0.100, with real changes of −0.268, −0.004, and −0.026; party hours for waterfowl and for finches and irruptives are next (0.121 and 0.106). These are the groups the car expectation named, and party hours point the same way, but none clears the cutoff. Foot miles come as close only for waterfowl (adjusted 0.103), not the land birds the expectation named. Feeder hours make finch and woodpecker numbers worse, and owling hours for owls reach adjusted 0.236.
-- **Group totals.** Two effort tests pass: party hours for the woodpecker total (real change −0.0064, p = 0.002, adjusted 0.038) and car miles for the owl total (−0.0155, p = 0.004, adjusted 0.044). Both go the expected way: in a least-squares fit of log(1 + total) on participants, year, and the measure over the 58 counts with a value, one standard deviation more party hours goes with a woodpecker total about 13% higher, and one more of car miles with an owl total about 24% higher. Car miles for owls isn't the measure the expectations named for owls, and party hours for woodpeckers is a small effect; both are leads to check, not findings.
-- **Species total.** No effort measure was added to any species' chances, so the species total's held-out mean error stays at 6.66, the same as before the effort tests.
+- **Chances.** No effort measure passes for any group. The closest is party hours for gulls (4 species): real change −0.0124, p = 0.007, but 0.200 adjusted. Car miles for gulls (adjusted 0.263) and raptors (0.366) come next. Feeder hours don't help the feeder groups' chances (ground feeders adjusted 0.484, the other two worse with them), and neither owling measure helps owls (adjusted 0.738 and 0.658).
+- **Species numbers.** No effort measure passes. Car miles come closest, for gulls, raptors, and waterfowl, each at adjusted 0.101, with real changes of −0.262, −0.004, and −0.026, then for finches and irruptives (0.103). Foot miles come as close only for waterfowl (adjusted 0.101), not the land birds the expectation named. Feeder hours for ground feeders go the expected way (−0.0078, adjusted 0.103), but make finch and woodpecker numbers worse. Party hours for finches and irruptives and for waterfowl are next (0.115 and 0.131). These are the groups the car expectation named, and party hours point the same way, but none clears the cutoff. Owling hours for owls reach adjusted 0.220.
+- **Group totals.** Two effort tests pass: party hours for the woodpecker total (real change −0.0064, p = 0.002, adjusted 0.021) and car miles for the owl total (−0.0155, p = 0.003, adjusted 0.028). Both go the expected way: in a least-squares fit of log(1 + total) on participants, year, and the measure over the 58 counts with a value, one standard deviation more party hours goes with a woodpecker total about 13% higher, and one more of car miles with an owl total about 24% higher. Car miles for owls isn't the measure the expectations named for owls, and party hours for woodpeckers is a small effect; both are leads to check, not findings.
+- **Species total.** No effort measure was added to any species' chances. Lake ice for ground feeders now is, which moves the species total's held-out mean error from 6.66 to 6.61.
 
 So on this circle, effort beyond turnout doesn't measurably change which species a count finds. Participants already carry much of it: across the counts, participants correlate with party hours at 0.65, foot miles at 0.76, and car miles at 0.57, and once participants are in the model, the extra effort changes the held-out scores by amounts the shuffles match. What it may change is how many birds a count finds of the birds seen from roads, which is where the near misses fall. Owling has the least to show, with only 3 of 58 counts recording any.
 
@@ -258,16 +258,16 @@ So on this circle, effort beyond turnout doesn't measurably change which species
 
 ### Regional freeze-up, tested
 
-[`regional_freeze.json`](../results/regional_freeze.json). These tests ran on the same Audubon load as the effort tests: 60 counts, 59 of them scored. Regional lake ice has a value on all 60. Upstream river ice has one on 35, the counts from 1991 on, so its tests rest on those 35 and the rest take the fitted mean. Each family is corrected over every test in it, the effort tests included: 75 for chances, 75 for species numbers, 83 for group totals.
+[`regional_freeze.json`](../results/regional_freeze.json). These tests ran on the same Audubon load as the effort tests: 60 counts, 59 of them scored. Regional lake ice has a value on all 60. Upstream river ice has one on 35, the counts from 1991 on, so its tests rest on those 35 and the rest take the fitted mean. Each family is corrected over every test in it, the effort tests included: 75 for chances, 75 for species numbers, 83 for group totals, with 1,999 shuffles each.
 
 The group tests, against each direction stated under [Regional freeze-up, stated before the tests](#regional-freeze-up-stated-before-the-tests):
 
-- **Chances.** Neither measure passes for any group. The closest is regional lake ice for waterfowl (21 species): p = 0.026, 0.384 adjusted.
-- **Species numbers.** Regional lake ice passes for two groups. Waterfowl (18 species): real change −0.035 against a shuffled median of +0.014, p = 0.001, adjusted 0.012. Gulls (4 species): −0.407 against +0.035, p = 0.001, adjusted 0.012. It doesn't pass for raptors (11 species, adjusted 0.327). Upstream river ice passes for nothing; gulls come closest (p = 0.006, adjusted 0.056).
-- **Group totals.** Regional lake ice passes for the gull total (real change −0.691, p = 0.001, adjusted 0.021) and the waterfowl total (−0.089, p = 0.002, adjusted 0.028), not the raptor total (adjusted 0.995). Upstream river ice passes for no total.
+- **Chances.** Neither measure passes for any group. The closest is regional lake ice for waterfowl (21 species): p = 0.027, 0.366 adjusted.
+- **Species numbers.** Regional lake ice passes for waterfowl (18 species): real change −0.035 against a shuffled median of +0.014, p = 0.0005 (no shuffle beat it), adjusted 0.012. Gull numbers now take weather, so regional lake ice is tested on top of it for gulls (4 species), and there it doesn't pass: −0.143 against +0.042, p = 0.008, adjusted 0.075. Weather carries most of what it added for gulls. It doesn't pass for raptors (11 species, adjusted 0.373). Upstream river ice passes for nothing; waterfowl come closest (p = 0.021, adjusted 0.103), and for gulls, on top of weather, it adds almost nothing (−0.0006, adjusted 0.295).
+- **Group totals.** Regional lake ice passes for the gull total (real change −0.691, p = 0.0005, adjusted 0.021) and the waterfowl total (−0.089, p = 0.002, adjusted 0.021), not the raptor total (adjusted 0.993). Upstream river ice passes for no total.
 - **Direction.** Gulls go the stated way: after a wider regional freeze-up, fewer gulls are found (mean effect −0.475 in log(number + 1) per standard deviation of regional lake ice; 1 of 4 species rises). Waterfowl go against it: fewer are found, not more (−0.222; 3 of 18 species rise). Raptors show no clear direction (−0.049; 2 of 11 rise), and their tests don't pass. Upstream river ice leans the same way for gulls (−0.247) and waterfowl (−0.127), and is flat for raptors (−0.001).
 
-Regional lake ice is added to the number model of 22 species, the waterfowl and gulls whose version it improves, the same way the other measures are. A forecast uses it with the latest ice-in reports before the count.
+Regional lake ice is added to the number model of the 18 waterfowl species, the same way the other measures are. A forecast uses it with the latest ice-in reports before the count.
 
 The stated single-species tests, on 60 counts, Holm-adjusted over the three:
 
@@ -279,7 +279,31 @@ The stated single-species tests, on 60 counts, Holm-adjusted over the three:
 
 The effect is the change in log(number found + 1) for one standard deviation more of the measure, after the count year and participants. None passes. More Bald Eagles are not found after a wider regional freeze-up on this circle; the fitted effect is near zero and on the other side. Goldeneyes lean the expected way for both measures (about 16% more in number + 1 per standard deviation of regional lake ice), but no more than shuffled years do.
 
-So a wider freeze-up across the region does change how many water birds this circle finds, but the other way from the open-water idea for waterfowl: both ducks and gulls are found in smaller numbers after the region freezes, as if they leave instead of gathering on the circle's rivers. The eagle story isn't borne out.
+So a wider freeze-up across the region does change how many water birds this circle finds, but the other way from the open-water idea for waterfowl: both ducks and gulls are found in smaller numbers after the region freezes, as if fewer stay on the circle's rivers to be found. The eagle story isn't borne out.
+
+> CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
+
+### Shuffles sized to each family, tested
+
+With 999 shuffles, the smallest p-value is 0.001, and Benjamini-Hochberg over m tests lets a lone test pass only at 0.05 / m or under, so in a family of more than 50 tests no single strong effect could pass on its own. On the Audubon load the chance and species number families hold 75 tests and the group total family 83, so each now runs 1,999 shuffles, by the rule under [Which measures beat chance](#which-measures-beat-chance). The weather detail families already ran 1,999, and the three stated single-species tests keep 999; neither changes.
+
+These come from the same Audubon load as the two sections above: 60 counts, 59 of them scored. Every test was rerun on the same data with 999 and with 1,999 shuffles. Each test whose pass changed:
+
+| Tested on | Measure | Group | Species | Real change | Adjusted p, 999 shuffles | Adjusted p, 1,999 shuffles | Now |
+|---|---|---|---|---|---|---|---|
+| Chances | Share of lakes frozen | ground feeders | 14 | −0.0052 | 0.075 | 0.037 | passes |
+| Species numbers | Weather | gulls | 4 | −0.462 | 0.012, not passed | 0.012 | passes |
+| Species numbers | Regional lake ice | gulls | 4 | −0.407, then −0.143 | 0.012 | 0.075 | fails |
+| Species numbers | Snow depth up north | gulls | 4 | −0.271, then +0.017 | 0.012 | 0.462 | fails |
+
+- **Lake ice for ground feeder chances** passes now. No shuffle beat it at 999, but 0.001 × 75 is above 0.05. It's the same lead the MOU load showed, not a group open water should matter to. With it added, the mean Brier score goes from 0.1437 to 0.1428 and the species total's mean error from 6.66 to 6.61, over the 59 scored counts. Lake ice has a value on 57 of the 60.
+- **Weather for gull numbers** passes now. It had an adjusted p-value of 0.012 before, but weather is decided first with every candidate test counted as p = 1, and at 999 shuffles that is 0.001 × 75 = 0.075. At 1,999 it clears. Gull numbers take weather, as they do on the MOU load.
+- **Regional lake ice and snow up north for gull numbers** stop passing. They aren't weaker by the shuffles: they are now tested on top of weather, and weather already carries most of what they added. Regional lake ice's real change goes from −0.407 to −0.143, snow up north's from −0.271 to +0.017. Lake ice for gulls still passes on top of weather (−0.118, adjusted 0.012), so gulls take weather plus lake ice, and regional lake ice goes only to the 18 waterfowl.
+- **Group totals.** No pass changes. Of the 10 passing tests, 6 have lower adjusted p-values, for example lake ice for the waterfowl total from 0.050 to 0.029, and 4 stay at 0.021.
+
+Every other test keeps its result. With these, the species number versions the tests pick have a held-out mean squared error of 0.702, from 0.711, and 72 of 80 species beat history, from 73.
+
+The fit took 2 hours 10 minutes locally, against 1 hour 40 minutes for the same fit at 999 shuffles, both run side by side on one machine.
 
 > CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
 

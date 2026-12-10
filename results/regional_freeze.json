@@ -5,28 +5,28 @@
     "regional_lakes_frozen_share": {
       "chances": [
         {
-          "adjusted_p_value": 0.557,
+          "adjusted_p_value": 0.524,
           "change": -0.0007,
           "group": "gulls",
-          "p_value": 0.228,
+          "p_value": 0.2335,
           "passes": false,
           "shuffled_median": 0.0002,
           "species": 4
         },
         {
-          "adjusted_p_value": 0.622,
+          "adjusted_p_value": 0.6268,
           "change": 0.0001,
           "group": "raptors",
-          "p_value": 0.34,
+          "p_value": 0.351,
           "passes": false,
           "shuffled_median": 0.0007,
           "species": 10
         },
         {
-          "adjusted_p_value": 0.384,
+          "adjusted_p_value": 0.3656,
           "change": -0.0024,
           "group": "waterfowl",
-          "p_value": 0.026,
+          "p_value": 0.027,
           "passes": false,
           "shuffled_median": 0.0006,
           "species": 21
@@ -36,25 +36,25 @@
       "counts_with_value": 60,
       "group_totals": [
         {
-          "adjusted_p_value": 0.021,
+          "adjusted_p_value": 0.0208,
           "change": -0.691,
           "group": "gulls",
-          "p_value": 0.001,
+          "p_value": 0.0005,
           "passes": true,
-          "shuffled_median": -0.0057,
+          "shuffled_median": -0.0099,
           "species": 1
         },
         {
-          "adjusted_p_value": 0.995,
+          "adjusted_p_value": 0.9934,
           "change": 0.0043,
           "group": "raptors",
-          "p_value": 0.971,
+          "p_value": 0.9695,
           "passes": false,
           "shuffled_median": 0.0017,
           "species": 1
         },
         {
-          "adjusted_p_value": 0.028,
+          "adjusted_p_value": 0.0208,
           "change": -0.0889,
           "group": "waterfowl",
           "p_value": 0.002,
@@ -87,30 +87,30 @@
       ],
       "numbers": [
         {
-          "adjusted_p_value": 0.012,
-          "change": -0.4066,
+          "adjusted_p_value": 0.075,
+          "change": -0.1431,
           "group": "gulls",
-          "p_value": 0.001,
-          "passes": true,
-          "shuffled_median": 0.0354,
+          "p_value": 0.008,
+          "passes": false,
+          "shuffled_median": 0.0416,
           "species": 4
         },
         {
-          "adjusted_p_value": 0.327,
+          "adjusted_p_value": 0.373,
           "change": 0.0015,
           "group": "raptors",
-          "p_value": 0.17,
+          "p_value": 0.184,
           "passes": false,
-          "shuffled_median": 0.004,
+          "shuffled_median": 0.0039,
           "species": 11
         },
         {
-          "adjusted_p_value": 0.012,
+          "adjusted_p_value": 0.0125,
           "change": -0.035,
           "group": "waterfowl",
-          "p_value": 0.001,
+          "p_value": 0.0005,
           "passes": true,
-          "shuffled_median": 0.0137,
+          "shuffled_median": 0.0139,
           "species": 18
         }
       ]
@@ -118,28 +118,28 @@
     "upstream_gauges_iced_share": {
       "chances": [
         {
-          "adjusted_p_value": 0.694,
+          "adjusted_p_value": 0.6576,
           "change": 0.0021,
           "group": "gulls",
-          "p_value": 0.518,
+          "p_value": 0.4845,
           "passes": false,
-          "shuffled_median": 0.0021,
+          "shuffled_median": 0.0022,
           "species": 4
         },
         {
-          "adjusted_p_value": 0.546,
+          "adjusted_p_value": 0.524,
           "change": -0.0006,
           "group": "raptors",
-          "p_value": 0.092,
+          "p_value": 0.088,
           "passes": false,
-          "shuffled_median": 0.0014,
+          "shuffled_median": 0.0013,
           "species": 10
         },
         {
-          "adjusted_p_value": 0.549,
+          "adjusted_p_value": 0.524,
           "change": 0.0001,
           "group": "waterfowl",
-          "p_value": 0.139,
+          "p_value": 0.1505,
           "passes": false,
           "shuffled_median": 0.0012,
           "species": 21
@@ -149,12 +149,12 @@
       "counts_with_value": 35,
       "group_totals": [
         {
-          "adjusted_p_value": 0.119,
+          "adjusted_p_value": 0.1181,
           "change": -0.2824,
           "group": "gulls",
-          "p_value": 0.019,
+          "p_value": 0.0185,
           "passes": false,
-          "shuffled_median": 0.092,
+          "shuffled_median": 0.0941,
           "species": 1
         },
         {
@@ -167,12 +167,12 @@
           "species": 1
         },
         {
-          "adjusted_p_value": 0.239,
+          "adjusted_p_value": 0.2255,
           "change": -0.0068,
           "group": "waterfowl",
-          "p_value": 0.095,
+          "p_value": 0.0815,
           "passes": false,
-          "shuffled_median": 0.0155,
+          "shuffled_median": 0.0159,
           "species": 1
         }
       ],
@@ -200,28 +200,28 @@
       ],
       "numbers": [
         {
-          "adjusted_p_value": 0.056,
-          "change": -0.1863,
+          "adjusted_p_value": 0.2948,
+          "change": -0.0006,
           "group": "gulls",
-          "p_value": 0.006,
+          "p_value": 0.114,
           "passes": false,
-          "shuffled_median": 0.0589,
+          "shuffled_median": 0.0524,
           "species": 4
         },
         {
-          "adjusted_p_value": 0.233,
+          "adjusted_p_value": 0.2481,
           "change": 0.0007,
           "group": "raptors",
-          "p_value": 0.09,
+          "p_value": 0.086,
           "passes": false,
           "shuffled_median": 0.004,
           "species": 11
         },
         {
-          "adjusted_p_value": 0.091,
+          "adjusted_p_value": 0.1031,
           "change": -0.0025,
           "group": "waterfowl",
-          "p_value": 0.022,
+          "p_value": 0.0205,
           "passes": false,
           "shuffled_median": 0.0169,
           "species": 18
@@ -229,7 +229,12 @@
       ]
     }
   },
-  "shuffles": 999,
+  "shuffles": {
+    "chances": 1999,
+    "group_totals": 1999,
+    "numbers": 1999,
+    "species_tests": 999
+  },
   "species_tests": [
     {
       "adjusted_p_value": 1.0,
