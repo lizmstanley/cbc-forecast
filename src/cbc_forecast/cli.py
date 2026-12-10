@@ -60,6 +60,7 @@ from cbc_forecast.circle_setup.settings_file import settings_text
 from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.count_weather.load import load_circle_weather
 from cbc_forecast.count_weather.page import parse_weather_summary, weather_summary_url
+from cbc_forecast.database_service import COMPOSE_ARGUMENTS, DockerMissingError, run_compose
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.env_file import ENV_FILE, EnvFileError, with_env_file
 from cbc_forecast.fetch import CachedFetcher, Fetcher, PoliteDownloader, retrying
@@ -148,6 +149,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     # tifffile warns on every MRLC GeoTIFF that its no-data tag is "250.0", not an integer.
     logging.getLogger("tifffile").setLevel(logging.ERROR)
+    if args.command == "db":
+        return _database(args.action)
     if args.command == "init":
         _init(args.code, args.data, args.force)
         return 0
@@ -177,6 +180,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         _load_cbc(settings.results.circle_id, args.cache_dir)
     return 0
+
+
+def _database(action: str) -> int:
+    try:
+        return run_compose(action)
+    except DockerMissingError as err:
+        raise SystemExit(str(err)) from err
 
 
 def _circle_settings(path: Path) -> CircleSettings:
@@ -222,6 +232,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     circle_and_cache_options = argparse.ArgumentParser(
         add_help=False, parents=[circle_option, cache_option]
+    )
+    database = commands.add_parser("db", help="start or stop the local PostGIS database in Docker")
+    database.add_argument(
+        "action",
+        choices=COMPOSE_ARGUMENTS,
+        help="up starts it and waits until it is ready; down stops it and keeps its data",
     )
     init = commands.add_parser(
         "init",

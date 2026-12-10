@@ -37,19 +37,29 @@ The full method, with the numbers behind each choice and its known limits, is in
 
 ## Quickstart
 
-Requires Docker and [uv](https://docs.astral.sh/uv/), plus your own Audubon CBC download (see [Data sources](#data-sources)). Put the download in the `audubon/` folder, which git never saves. Run every command from the repository root.
+Requires Docker and [uv](https://docs.astral.sh/uv/), plus your own Audubon CBC download (see [Data sources](#data-sources)). No clone needed.
+
+Try it without installing:
+
+```sh
+uvx --from git+https://github.com/lizmstanley/cbc-forecast cbc-forecast --help
+```
+
+Work in one folder: commands read `circles/` and `.env` in the current directory and write `models/`, `forecasts/`, `output/`, `results/`, and `.cache/` there. Put your download in an `audubon/` folder there.
 
 1. Install, and start the database:
 
    ```sh
-   docker compose up -d --wait
-   uv sync
+   uv tool install git+https://github.com/lizmstanley/cbc-forecast
+   cbc-forecast db up
    ```
+
+   `db up` starts PostGIS in Docker from the compose file that ships with the package and waits until it is ready. `cbc-forecast db down` stops it and keeps its data. Without Docker, it says what to install.
 
 2. Write your circle's settings, with its code in Audubon's data (`MNBL` for Bloomington):
 
    ```sh
-   uv run cbc-forecast init MNBL --data audubon/20250205_FullSet_AllCountries_AllYears_CBC_Data_Request.zip
+   cbc-forecast init MNBL --data audubon/20250205_FullSet_AllCountries_AllYears_CBC_Data_Request.zip
    ```
 
    This writes `circles/mnbl.toml`. Read it over: each source says why it was picked, and you can change any of them (see [Circle settings](#circle-settings)).
@@ -58,20 +68,33 @@ Requires Docker and [uv](https://docs.astral.sh/uv/), plus your own Audubon CBC 
 
    ```sh
    for command in load-cbc load-airport-weather load-north-snow load-lake-ice load-rivers load-land-cover; do
-     uv run cbc-forecast $command --circle mnbl
+     cbc-forecast $command --circle mnbl
    done
    ```
 
-4. Fit the model, then forecast a count. `--out` keeps your fit out of `results/`, which holds the published Bloomington results. `fit-model` also writes the model file, `models/mnbl.json`, which holds only derived values; the forecast reads it, so after this step it needs no counts loaded (see [From the model file](#from-the-model-file)):
+4. Fit the model, then forecast a count. `--out` keeps your fit apart from other runs. `fit-model` also writes the model file, `models/mnbl.json`, which holds only derived values; the forecast reads it, so after this step it needs no counts loaded (see [From the model file](#from-the-model-file)):
 
    ```sh
-   uv run cbc-forecast fit-model --circle mnbl --out output/mnbl
-   uv run cbc-forecast forecast --circle mnbl --date 2026-12-19 --model models/mnbl.json
+   cbc-forecast fit-model --circle mnbl --out output/mnbl
+   cbc-forecast forecast --circle mnbl --date 2026-12-19 --model models/mnbl.json
    ```
 
-The eBird flags are optional: put `EBIRD_API_KEY=<your key>` in a `.env` file at the repository root (git never saves it). See [Recent eBird sightings](#forecast-a-count).
+The eBird flags are optional: put `EBIRD_API_KEY=<your key>` in a `.env` file in that folder. See [Recent eBird sightings](#forecast-a-count).
 
 PostGIS listens on `127.0.0.1:5433`, database and user `cbc_forecast`. Port 5433 leaves 5432 free for another local Postgres.
+
+### From a clone
+
+To change the code, clone the repository and work from its root, where `audubon/`, `.env`, `models/`, and `output/` are gitignored. `results/` holds the published Bloomington results. Prefix each command with `uv run`:
+
+```sh
+git clone https://github.com/lizmstanley/cbc-forecast
+cd cbc-forecast
+uv sync
+uv run cbc-forecast db up
+```
+
+The database's Compose project is `cbc-forecast`. If your database came from a clone in a folder of another name, set `COMPOSE_PROJECT_NAME` to that folder's name for `db up` and `db down`, or it starts an empty database.
 
 Checks:
 
@@ -84,7 +107,7 @@ uv run pytest
 
 ## Circle settings
 
-Each count circle has one settings file in [`circles/`](circles/), and every command reads it. [`circles/bloomington.toml`](circles/bloomington.toml) is the default; pass `--circle <name>` to any command to use `circles/<name>.toml` instead.
+Each count circle has one settings file in [`circles/`](circles/), and every command reads it. [`circles/bloomington.toml`](circles/bloomington.toml) is the default in a clone; pass `--circle <name>` to any command to use `circles/<name>.toml` instead.
 
 ```toml
 time_zone = "America/Chicago"   # count days and weather windows are local days here
@@ -133,12 +156,12 @@ gauges = [
 ]
 ```
 
-The bird counts come from `[audubon_download]`, with any `[[supplement]]` entries after it (see [From your own Audubon CBC data](#from-your-own-audubon-cbc-data)). A circle without a download sets `[results]` instead, to the MOU's published CBC results (`source = "mou"` and `circle_id`) or to Audubon report files; it takes no supplements. Every other field is required except the `[north_snow]`, `[lake_ice]`, and `[rivers]` tables: a circle without one skips `load-north-snow`, `load-lake-ice`, or `load-rivers`. A missing field, or one with the wrong type or shape, stops the command and names the file and field. Commands look for `circles/` in the current directory, so run them from the repository root.
+The bird counts come from `[audubon_download]`, with any `[[supplement]]` entries after it (see [From your own Audubon CBC data](#from-your-own-audubon-cbc-data)). A circle without a download sets `[results]` instead, to the MOU's published CBC results (`source = "mou"` and `circle_id`) or to Audubon report files; it takes no supplements. Every other field is required except the `[north_snow]`, `[lake_ice]`, and `[rivers]` tables: a circle without one skips `load-north-snow`, `load-lake-ice`, or `load-rivers`. A missing field, or one with the wrong type or shape, stops the command and names the file and field. Commands look for `circles/` in the current directory, so run them from your working folder.
 
 ### Add a circle
 
 ```sh
-uv run cbc-forecast init <code> --data <download>
+cbc-forecast init <code> --data <download>
 ```
 
 `init` writes `circles/<code in lowercase>.toml` from your Audubon download and public listings. It reads the circle's name and its latest count's center from the download's species report, on your computer. Only the center goes out, to the services below. Each source in the file comes with a comment saying how it was picked, and a source the area lacks is left out with a comment saying what was searched, so the loaders skip it.
@@ -158,7 +181,7 @@ To write the settings by hand instead, copy `circles/bloomington.toml` to `circl
 ## Load CBC results
 
 ```sh
-uv run cbc-forecast load-cbc
+cbc-forecast load-cbc
 ```
 
 For a circle set to `[results] source = "mou"`, this loads every count year from the MOU's published CBC results: the count date; each species with the number seen, the count week flag, and the MOU's status mark; and the number of participants.
@@ -190,7 +213,7 @@ A compiler of any circle can load its history from Audubon's CBC data. The comma
 
 1. Request your data on [Audubon's CBC data page](https://www.audubon.org/community-science/christmas-bird-count/explore-christmas-bird-count-data): the full download from a raw data request, or your circle's historical results from the online portal (the count report). Audubon's [terms of use](https://www.audubon.org/content/policy-regarding-use-christmas-bird-count-data) forbid automated access to the portal, so download by hand.
 2. Put the download (the zip as Audubon sends it, or its unzipped folder) or the report files in `audubon/` in this folder. `audubon/` is gitignored, so the data stays on your machine. Save a portal report as CSV (from Excel, save each sheet as its own CSV file).
-3. In the circle's settings, set `[audubon_download]` or `[results]` as above, with the path from the repository root, and run `load-cbc --circle <name>`. The database gives the circle an id the first time, and the other commands find it by the code, so run `load-cbc` first. Reloading the same circle keeps its id and replaces its rows, so a second load of the same data stores the same rows.
+3. In the circle's settings, set `[audubon_download]` or `[results]` as above, with the path from your working folder, and run `load-cbc --circle <name>`. The database gives the circle an id the first time, and the other commands find it by the code, so run `load-cbc` first. Reloading the same circle keeps its id and replaces its rows, so a second load of the same data stores the same rows.
 
 Loading works for any circle. `load-land-cover` and `forecast` need a circle in the contiguous US, the area Annual NLCD and the NWS forecast cover. `fit-model` stops and names any modeled species missing from [`species_groups.csv`](src/cbc_forecast/model/species_groups.csv), which lists Bloomington's species; add them and rerun.
 
@@ -270,7 +293,7 @@ Audubon's terms of use apply to the data and to anything you publish from them. 
 ## Load count-day weather
 
 ```sh
-uv run cbc-forecast load-weather
+cbc-forecast load-weather
 ```
 
 This loads the weather the counters recorded on each count day, from the weather summary in the MOU's published CBC results: low and high temperature (°F), low and high wind speed (mph) with direction, snow depth (inches), lake and stream ice, and cloud cover and precipitation for morning and afternoon. It takes the same `--circle` and `--cache-dir` options as `load-cbc` and fetches the same polite way. Run `load-cbc` first: each weather row belongs to a loaded count, and the command stops and says so when a count with weather has no results loaded. Reloading CBC results removes the circle's weather, so run `load-weather` again after `load-cbc`.
@@ -292,8 +315,8 @@ Table: `cbc_count_weather`, one row per count, keyed like `cbc_count` by `(circl
 ## Load airport weather
 
 ```sh
-uv run cbc-forecast load-airport-weather
-uv run cbc-forecast load-airport-weather --date 2026-12-19
+cbc-forecast load-airport-weather
+cbc-forecast load-airport-weather --date 2026-12-19
 ```
 
 The first form loads weather for every count date of the circle in `cbc_count`, so run `load-cbc` first. The second loads one date, such as an upcoming count. Each date's window is that day and the 14 days before it, as local days in the circle's time zone. The stations come from the circle's settings; Bloomington's are below.
@@ -315,8 +338,8 @@ Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
 ## Load snow depth up north
 
 ```sh
-uv run cbc-forecast load-north-snow
-uv run cbc-forecast load-north-snow --date 2026-12-19
+cbc-forecast load-north-snow
+cbc-forecast load-north-snow --date 2026-12-19
 ```
 
 Deep snow up north can push seed eaters and raptors south toward the count. This loads daily snow depth for the stations in the circle's `[north_snow]` settings, for every count date of the circle in `cbc_count` and the 14 days before it, or for one date such as an upcoming count. `fit-model` tests it as a model input (see [Fit the weather model](#fit-the-weather-model)). Bloomington's stations:
@@ -339,8 +362,8 @@ Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
 ## Load river gauges
 
 ```sh
-uv run cbc-forecast load-rivers
-uv run cbc-forecast load-rivers --date 2026-12-19
+cbc-forecast load-rivers
+cbc-forecast load-rivers --date 2026-12-19
 ```
 
 When lakes freeze, waterfowl and gulls crowd onto the rivers that stay open, and the Minnesota River runs through the Bloomington circle and meets the Mississippi inside it at Fort Snelling. This loads daily mean discharge and, where the gauge measured it, daily mean water temperature at each gauge in the circle's `[rivers]` table, for each of the circle's count dates and the 14 days before it, so run `load-cbc` first. `--date` loads one date instead, such as an upcoming count; USGS posts a day's mean the day after, so before a count the window fills up through yesterday.
@@ -364,8 +387,8 @@ River data: U.S. Geological Survey, [USGS Water Data](https://waterdata.usgs.gov
 ## Load land cover
 
 ```sh
-uv run cbc-forecast load-land-cover
-uv run cbc-forecast chart-land-cover
+cbc-forecast load-land-cover
+cbc-forecast chart-land-cover
 ```
 
 `load-land-cover` stores the count circle and each land cover class's share of it for every year [Annual NLCD](https://www.mrlc.gov/data) covers (1985 onward). Run `load-cbc` first; the circle's row comes from it.
@@ -383,7 +406,7 @@ Land cover data: Annual NLCD, U.S. Geological Survey and the Multi-Resolution La
 ## Load lake ice
 
 ```sh
-uv run cbc-forecast load-lake-ice
+cbc-forecast load-lake-ice
 ```
 
 This loads every ice-in and ice-out date the Minnesota DNR publishes for the lakes in the circle's settings, 9 Twin Cities lakes for Bloomington, so each count can say whether the lakes had actually frozen, instead of reading ice from temperature alone. Run it again any time: each run downloads all 18 records fresh, since DNR adds this winter's dates as they're reported, and replaces what's stored. `fit-model` tests the share of lakes frozen as a model input (see [Fit the weather model](#fit-the-weather-model)).
@@ -421,7 +444,7 @@ Lake ice data: Minnesota Department of Natural Resources, State Climatology Offi
 ## Fit the weather model
 
 ```sh
-uv run cbc-forecast fit-model
+cbc-forecast fit-model
 ```
 
 This fits, for each species, the chance it is found on count day and the number seen, and checks how well that predicts a year it never saw. It reads the database, so run `load-cbc`, `load-weather`, and `load-airport-weather` first, and `load-north-snow`, `load-lake-ice`, and `load-rivers` for the candidate measures below; a circle whose settings leave one out skips that measure. Results and figures go to [`results/`](results/) (`--out` to change it), and a rerun on the same data writes the same files. It also writes the model file the daily forecast reads, `models/<circle>.json` (`--model` to change it; see [From the model file](#from-the-model-file)). That needs the circle's center, so run `load-land-cover` first. Fitting, validating, and testing the measures takes about 15 minutes.
@@ -581,7 +604,7 @@ Bird data: the MOU's published CBC results, or for a circle loaded from Audubon 
 ## Forecast a count
 
 ```sh
-uv run cbc-forecast forecast --date 2026-12-19
+cbc-forecast forecast --date 2026-12-19
 ```
 
 This writes the CBC Forecast for that count date to `forecasts/2026-12-19.json` and `forecasts/2026-12-19.md`: how this year's weather compares with past counts, this winter's finch irruption outlook, how many counters to expect and what 10 more would add, what's worth noting, the likely species (70% or more), possible species (30% to 70%), long shots (5% to 30%), each with its typical number seen and an 80% range, and the expected species total with an 80% range and the 10-count average next to it. Species under 5% are left out of the markdown but kept in the JSON. Run `load-cbc`, `load-weather`, `load-airport-weather`, `load-north-snow`, `load-lake-ice`, `load-rivers`, and `load-land-cover` first; the circle's center comes from `load-land-cover`, and the command stops and says so when it's missing. Fitting and validating both model versions and testing the measures takes about 15 minutes. The command doesn't commit anything, so `forecasts/` goes into git only when you add it.
@@ -589,7 +612,7 @@ This writes the CBC Forecast for that count date to `forecasts/2026-12-19.json` 
 ### From the model file
 
 ```sh
-uv run cbc-forecast forecast --date 2026-12-19 --model models/bloomington.json
+cbc-forecast forecast --date 2026-12-19 --model models/bloomington.json
 ```
 
 Only the weather changes from day to day, so the daily forecast doesn't need the counts. Run `fit-model` once per new download or supplement, and it writes the model file: each model version's fitted values, each species' recent found rate and recent number, the calibrated ranges, the latest MOU marks, and summaries of the past counts. Those summaries are each past count's weather inputs by year, from public airport weather; each gauge's discharge on past count days; the counters' low, high, and average; how many past counts found each species; the record and the last count's species totals; and the freezing-third summaries the weather discussion prints. The file holds only these derived values, never a count's species list, numbers, or counters.
@@ -623,7 +646,7 @@ Forecasts more than a week out are much less reliable. When Open-Meteo was used,
 
 **The species total.** The expected total is the sum of the chosen chances. The 80% range comes from the same held-out years: the expected total plus the 10th and 90th percentiles of how far each held-out year's actual total landed from its prediction under the same selection rule. So it's as wide as the model's real misses, instead of the Poisson-binomial range that held up only 40% of the time. Note that the tests pick weather and the added measures on those same years, so the range is probably a little narrow. The 10-count average sits next to it, along with each one's mean error, because history predicts the total about as well as the model does.
 
-**Recent eBird sightings (optional).** Put your own [eBird API key](https://ebird.org/api/keygen) in a `.env` file at the repository root, as `EBIRD_API_KEY=<your key>`, and the forecast flags each species reported inside the circle in the last 7 days, next to its chance. The flag doesn't change the chance. It asks eBird for recent observations within 13 km of the center (the API takes whole km, and the circle's radius is 12.07 km), then keeps only the ones inside the circle's boundary. eBird returns the most recent report of each species, so a species whose latest report was just outside the circle isn't flagged even if it was seen inside earlier in the week. Names are matched to the model's species by common name; eBird names that match none (like `gull sp.`) are listed in the JSON. The key is sent in a request header only, never passed on to a redirect, and never logged or written to a file, and eBird responses aren't cached. `.env` is gitignored, and a variable already set in the environment wins over the file, so a scheduled run can pass the key as a secret instead. A failed eBird request (a bad key, or eBird down) stops the run so you notice; remove the key to forecast without the flags. Without a key there's no flag column and no eBird credit.
+**Recent eBird sightings (optional).** Put your own [eBird API key](https://ebird.org/api/keygen) in a `.env` file in your working folder, as `EBIRD_API_KEY=<your key>`, and the forecast flags each species reported inside the circle in the last 7 days, next to its chance. The flag doesn't change the chance. It asks eBird for recent observations within 13 km of the center (the API takes whole km, and the circle's radius is 12.07 km), then keeps only the ones inside the circle's boundary. eBird returns the most recent report of each species, so a species whose latest report was just outside the circle isn't flagged even if it was seen inside earlier in the week. Names are matched to the model's species by common name; eBird names that match none (like `gull sp.`) are listed in the JSON. The key is sent in a request header only, never passed on to a redirect, and never logged or written to a file, and eBird responses aren't cached. `.env` is gitignored, and a variable already set in the environment wins over the file, so a scheduled run can pass the key as a secret instead. A failed eBird request (a bad key, or eBird down) stops the run so you notice; remove the key to forecast without the flags. Without a key there's no flag column and no eBird credit.
 
 **This year's weather.** Each weather input gets one sentence ranking it against every past count with complete weather, such as "No snow on the ground, as in 17 of 59 past counts" or "Mean wind 16 mph: windier than 55 of 59 past counts, the windiest since 2004". Values are compared as the JSON rounds them. Snow depth of 0.5 in or less reads "No snow on the ground", with the depth in parentheses when it's above 0 ("a trace" under 0.05 in), and counts the past counts with 0.5 in or less. The "since" year is the latest past count at least as extreme, and shows only when 5 or more counts came after it. Each river gauge then gets one sentence comparing its latest daily discharge in the count's window, usually yesterday's, with its discharge on every past count day, such as "Minnesota River near Jordan, MN: 4,510 ft³/s on December 7, higher than on 50 of 59 past count days". It's a plain comparison. Discharge feeds the model only for species whose group passed its test (none on the current data), so the sentence claims no effect from it.
 

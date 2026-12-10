@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
-      db:
+      db: &postgis
         image: postgis/postgis@sha256:d15ce49573815bae77db4299ef43571efe5cb334eb9002a761492b6ce3f21269 # 18-3.7
         env:
           POSTGRES_DB: cbc_forecast
@@ -50,3 +50,27 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --locked
       - run: uv run pytest
+
+  installed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db: *postgis
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv build --wheel --out-dir "$RUNNER_TEMP/dist"
+      # Install and test outside the repository, so a file the wheel leaves out
+      # cannot be read from src/.
+      - name: Install the wheel into a fresh environment
+        run: |
+          uv venv --python 3.14 "$RUNNER_TEMP/venv"
+          uv pip install --python "$RUNNER_TEMP/venv" "$RUNNER_TEMP"/dist/*.whl pytest
+          mkdir "$RUNNER_TEMP/work"
+          cp -r tests circles docs "$RUNNER_TEMP/work/"
+      - working-directory: ${{ runner.temp }}/work
+        run: |
+          "$RUNNER_TEMP/venv/bin/cbc-forecast" --help
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider tests
