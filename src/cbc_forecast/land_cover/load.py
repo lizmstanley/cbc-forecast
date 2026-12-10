@@ -140,6 +140,32 @@ def fetch_class_shares(fetcher: Fetcher, circle: Circle) -> tuple[ClassShare, ..
     return tuple(shares)
 
 
+def store_center(conn: psycopg.Connection, circle_id: int, center: LatLon) -> None:
+    """Sets the circle's center and its boundary, the circle around it. A moved center drops
+    the class shares, which were counted inside the old boundary.
+
+    @raises CircleNotLoadedError: no cbc_circle row for `circle_id`.
+    """
+    point = {"circle_id": circle_id, "lat": center.lat, "lon": center.lon}
+    with conn.transaction():
+        conn.execute(
+            "DELETE FROM public.land_cover_share s USING public.cbc_circle c"
+            " WHERE s.circle_id = c.circle_id AND c.circle_id = %(circle_id)s"
+            " AND NOT ST_Equals(c.center, ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326))",
+            point,
+        )
+        updated = conn.execute(
+            "UPDATE public.cbc_circle c SET center = p.center,"
+            " boundary = ST_Transform("
+            "ST_Buffer(ST_Transform(p.center, 5070), %(radius_m)s, %(buffer_style)s), 4326)"
+            " FROM (SELECT ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326) AS center) p"
+            " WHERE c.circle_id = %(circle_id)s",
+            {**point, "radius_m": CIRCLE_RADIUS_M, "buffer_style": BUFFER_STYLE},
+        )
+        if updated.rowcount != 1:
+            raise CircleNotLoadedError(circle_id)
+
+
 def store_land_cover(
     conn: psycopg.Connection, circle_id: int, center: LatLon, shares: Sequence[ClassShare]
 ) -> None:
@@ -147,33 +173,26 @@ def store_land_cover(
 
     @raises CircleNotLoadedError: no cbc_circle row for `circle_id`.
     """
-    with conn.transaction(), conn.cursor() as cur:
-        cur.execute(
-            "UPDATE public.cbc_circle c SET center = p.center,"
-            " boundary = ST_Transform("
-            "ST_Buffer(ST_Transform(p.center, 5070), %(radius_m)s, %(buffer_style)s), 4326)"
-            " FROM (SELECT ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326) AS center) p"
-            " WHERE c.circle_id = %(circle_id)s",
-            {
-                "circle_id": circle_id,
-                "lat": center.lat,
-                "lon": center.lon,
-                "radius_m": CIRCLE_RADIUS_M,
-                "buffer_style": BUFFER_STYLE,
-            },
-        )
-        if cur.rowcount != 1:
-            raise CircleNotLoadedError(circle_id)
-        cur.execute("DELETE FROM public.land_cover_share WHERE circle_id = %s", (circle_id,))
-        cur.executemany(
-            "INSERT INTO public.land_cover_share"
-            " (circle_id, year, nlcd_class, class_name, pixel_count, share)"
-            " VALUES (%s, %s, %s, %s, %s, %s)",
-            [
-                (circle_id, s.year, s.land_cover.code, s.land_cover.name, s.pixel_count, s.share)
-                for s in shares
-            ],
-        )
+    with conn.transaction():
+        store_center(conn, circle_id, center)
+        conn.execute("DELETE FROM public.land_cover_share WHERE circle_id = %s", (circle_id,))
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO public.land_cover_share"
+                " (circle_id, year, nlcd_class, class_name, pixel_count, share)"
+                " VALUES (%s, %s, %s, %s, %s, %s)",
+                [
+                    (
+                        circle_id,
+                        s.year,
+                        s.land_cover.code,
+                        s.land_cover.name,
+                        s.pixel_count,
+                        s.share,
+                    )
+                    for s in shares
+                ],
+            )
 
 
 def stored_class_shares(conn: psycopg.Connection, circle_id: int) -> tuple[ClassShare, ...]:

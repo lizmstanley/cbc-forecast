@@ -11,6 +11,7 @@ from cbc_forecast.land_cover.load import (
     ClassShare,
     LatLon,
     projected_circle,
+    store_center,
     store_land_cover,
     stored_class_shares,
 )
@@ -62,6 +63,27 @@ def test_reload_stores_identical_shares_and_a_circle_of_the_right_size(
     assert area == pytest.approx(math.pi * CIRCLE_RADIUS_M**2, rel=2e-4)
     assert contains_center
     assert (lat, lon) == pytest.approx((CENTER.lat, CENTER.lon))
+
+
+def test_storing_the_same_center_keeps_the_class_shares_and_a_moved_one_drops_them(
+    conn: psycopg.Connection,
+) -> None:
+    store_land_cover(conn, CIRCLE_ID, CENTER, SHARES)
+    moved = LatLon(lat=45.0, lon=-93.0)
+
+    store_center(conn, CIRCLE_ID, CENTER)
+    assert stored_class_shares(conn, CIRCLE_ID) == SHARES
+    store_center(conn, CIRCLE_ID, moved)
+
+    assert stored_class_shares(conn, CIRCLE_ID) == ()
+    row = conn.execute(
+        "SELECT ST_Y(center), ST_X(center), ST_Contains(boundary, center)"
+        " FROM public.cbc_circle WHERE circle_id = %s",
+        (CIRCLE_ID,),
+    ).fetchone()
+    assert row == (pytest.approx(moved.lat), pytest.approx(moved.lon), True)
+    with pytest.raises(CircleNotLoadedError):
+        store_center(conn, CIRCLE_ID + 1, CENTER)
 
 
 def test_projected_circle_matches_the_stored_boundary(conn: psycopg.Connection) -> None:
