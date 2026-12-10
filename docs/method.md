@@ -40,11 +40,13 @@ Each circle's settings name its weather stations, river gauges, and lakes, and `
 
 ### Other measures
 
-Three more measures were loaded to test as inputs:
+Five more measures were loaded to test as inputs:
 
 - **Snow depth up north:** daily depth at Duluth, Grand Rapids, and International Falls from IEM, averaged over the stations with a reading.
 - **Lake ice:** ice-in and ice-out dates from the [Minnesota DNR](https://www.dnr.state.mn.us/ice_in/index.html) State Climatology Office for 9 Twin Cities lakes within 20 km of the circle center with at least 25 ice-in reports. A lake is frozen on a date when its latest report that winter on or before the date is an ice-in. The measure is the share of lakes frozen, leaving out a lake with no ice-in reported that winter.
 - **River discharge:** daily mean discharge from U.S. Geological Survey gauges on the Minnesota River near Jordan and the Mississippi River at St. Paul, as log10 of ft³/s. Water temperature was loaded too, but neither gauge has measured it since 1999, so it covers only 11 and 12 counts and isn't tested.
+- **Regional lake ice:** the share of lakes frozen, by the same DNR source and rule as the local lakes, over 16 lakes across central and northern Minnesota: every lake in DNR's ice-in list at or north of 45.5° N, from St. Cloud north, with an ice-in reported in at least 40 of the 59 winters from 1967 to 2025. The local lakes say how much nearby water froze. These say whether the region froze around the circle while its rivers stayed open.
+- **Upstream river ice:** the share of 6 USGS gauges upstream of the circle whose daily discharge for the day is marked as affected by ice: the Minnesota River near Jordan, at Mankato, and at Montevideo, the Mississippi River at Aitkin, the Crow River at Rockford, and the Rum River near St. Francis. USGS's daily values carry no ice code; they mark a winter value `ESTIMATED` when ice affects the gauge. These gauges mark such days from the 1991 winter on, and only once a value is approved. So a reading before a gauge's first marked day, or one still provisional, is left out, and the measure covers only counts from 1991.
 
 Each measure is taken from the day before the count, so it's known before count day.
 
@@ -134,6 +136,26 @@ Group totals (all individuals of a group's species) get the same model and tests
 Each measure's shuffles come from a seed set by its name, so a rerun on the same data gives the same answer.
 
 The first version of these tests shuffled across all years, with 200 shuffles and no correction. 4 of 32 pairs passed, where chance gives about 2. Shuffling within decades and correcting for 40 tests cut that to 1. Snow up north is where the difference showed: owls and waterfowl beat 97% of shuffles across all years, but 86% and 94% inside decades, so much of what it seemed to add was the long-term trend.
+
+### Regional freeze-up, stated before the tests
+
+Counters find more Bald Eagles, they say, when water across the region has frozen and the circle's rivers are some of the last open water. The two regional measures test that, and they're tested only for the groups that idea is about: raptors, waterfowl, and gulls. That's 6 tests added to each family above, corrected with the rest.
+
+Expected directions, written down before any of these tests was run:
+
+- **Raptors:** more birds found after a wider freeze-up, by either regional measure. Eagles that feed on fish and waterfowl gather where water stays open.
+- **Waterfowl:** more birds found after a wider freeze-up, by either measure. Ducks pushed off frozen lakes to the north gather on the open rivers.
+- **Gulls:** fewer birds found after a wider freeze-up, by either measure. After cold spells gull numbers fall (below), so gulls likely leave the region instead of gathering.
+
+The group tests score whether a measure makes held-out predictions better, not which way it moves the numbers, so the direction is checked from the fitted effect afterward.
+
+Two species get a single test each, with its direction stated here first. For each, a least-squares fit of log(number found + 1) on the count year, participants, and the measure, over the counts with all three. The statistic is the measure's coefficient. The p-value is one-sided in the stated direction: the share of 999 shuffles of the measure within the same 10-year blocks whose coefficient is at or beyond the real one, counting the real run. The three tests are adjusted together by Holm's method, and one passes when its effect goes the stated way and its adjusted p-value is 0.05 or less.
+
+- **Bald Eagle and regional lake ice:** after allowing for the long-term rise and turnout, more eagles are found on counts after a wider regional freeze-up.
+- **Common Goldeneye and regional lake ice:** after allowing for the trend and turnout, more goldeneyes are found on counts after a wider regional freeze-up.
+- **Common Goldeneye and freezing degree-days:** after allowing for the trend and turnout, more goldeneyes are found on counts after more freezing degree-days.
+
+Regional lake ice stands for "a wider freeze-up" in the species tests because it covers nearly every count, and the upstream river ice covers only counts from 1991.
 
 ## Results
 
