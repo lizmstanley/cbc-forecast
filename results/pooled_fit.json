@@ -2269,7 +2269,8 @@
         "mean_only": 0.8914,
         "usual_level_only": 0.885
       }
-    }
+    },
+    "wind_direction": null
   },
   "input_spread": {
     "fog": 0.2542,
@@ -5400,6 +5401,21 @@
     "US-WI"
   ],
   "source": "Bird data: the National Audubon Society's Christmas Bird Count (https://www.audubon.org, https://www.christmasbirdcount.org)",
+  "terms": [
+    "low_f",
+    "high_f",
+    "max_wind_mph",
+    "snow_depth_in",
+    "still_water_frozen",
+    "moving_water_frozen",
+    "snow_falling",
+    "rain_falling",
+    "fog",
+    "log_foot_hours",
+    "log_car_hours",
+    "log_feeder_hours",
+    "log_owling_hours"
+  ],
   "years_scored": [
     1967,
     2024

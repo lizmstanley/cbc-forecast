@@ -56,6 +56,7 @@ from cbc_forecast.pooled.iemre import (
     before_count,
     fetch_before_count,
 )
+from cbc_forecast.pooled.table import EFFORT_TERMS
 from cbc_forecast.rivers.load import past_discharges
 
 logger = logging.getLogger(__name__)
@@ -220,8 +221,10 @@ def run_model_forecast(
                 count_date,
             )
         )
+        weather_terms = tuple(t for t in model.pooled.terms if t not in EFFORT_TERMS)
         pooled = PooledInputs(
-            stand_ins,
+            weather_terms,
+            {term: value for term, value in stand_ins.items() if term in weather_terms},
             conditions_from(hourly),
             model.pooled.chances.strength,
             model.pooled.numbers.strength,

@@ -41,7 +41,8 @@ SELECT
     h.wind_speed_kt,
     h.wind_direction_deg,
     h.gust_kt,
-    h.present_weather
+    h.present_weather,
+    h.sky_cover
 FROM public.cbc_count AS c
 JOIN public.weather_hourly AS h
     ON h.station = ANY(%(stations)s::text[])
@@ -70,7 +71,7 @@ def load_detail_values(
             "time_zone": circle.time_zone.key,
         },
     )
-    for year, count_date, station, at, temperature, wind, direction, gust, codes in rows:
+    for year, count_date, station, at, temperature, wind, direction, gust, codes, _ in rows:
         reports[year, count_date][station].append(
             Report(at, temperature, _mph(wind), direction, _mph(gust), codes)
         )

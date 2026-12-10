@@ -181,7 +181,7 @@ from cbc_forecast.pooled.stand_in_checks import (
     with_ice,
 )
 from cbc_forecast.pooled.stand_ins import ICE_TERMS, offsets, recent_effort
-from cbc_forecast.pooled.table import region_table
+from cbc_forecast.pooled.table import ADDED_WEATHER, pooled_terms, region_table
 from cbc_forecast.pooled.validate import (
     chance_species,
     circle_rows,
@@ -273,6 +273,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.out,
             args.model,
             args.cache_dir,
+            args.add_weather,
         )
     elif isinstance(settings.results, AudubonResults) and settings.results.download is not None:
         _load_audubon_download(settings.results, settings.results.download, args.cache_dir)
@@ -545,6 +546,14 @@ def _parser() -> argparse.ArgumentParser:
         default=DEFAULT_IEMRE_CACHE_DIR,
         help="where the daily temperatures before each count are kept"
         f" (default {DEFAULT_IEMRE_CACHE_DIR})",
+    )
+    pooled_fit.add_argument(
+        "--add-weather",
+        action="append",
+        choices=sorted(ADDED_WEATHER),
+        default=[],
+        help="a weather input to add to the fit: cloud cover, wind direction as its north and"
+        " east parts, or the weakest wind; give it once per input",
     )
     compare_pooled = commands.add_parser(
         "compare-pooled",
@@ -1085,9 +1094,13 @@ def _pooled_fit(
     out: Path,
     model_path: Path | None,
     cache_dir: Path,
+    added: Sequence[str],
 ) -> None:
     """Writes the results, then, with `model_path`, the pooled fit into the model file when
-    it beats the version without weather fed forecast stand-ins."""
+    it beats the version without weather fed forecast stand-ins.
+
+    @param added: the `ADDED_WEATHER` inputs the fit adds.
+    """
     results = settings.results
     if not isinstance(results, AudubonResults):
         raise SystemExit("pooled-fit: the circle's settings name no Audubon download")
@@ -1123,11 +1136,15 @@ def _pooled_fit(
         )
     if own is None:
         raise SystemExit(f"pooled-fit: circle {results.code} is not in {', '.join(regions)}")
-    table = region_table(circles, sorted({s for count in own.counts for s in count.numbers}))
+    table = region_table(
+        circles, sorted({s for count in own.counts for s in count.numbers}), pooled_terms(added)
+    )
     scored = circle_rows(table, results.code)
     recorded = recorded_weather(table, results.code)
     hours = effort_hours(own)
-    stand_ins = held_out_stand_ins(recorded, past, hours, sorted(set(table.year[scored].tolist())))
+    stand_ins = held_out_stand_ins(
+        recorded, past, hours, sorted(set(table.year[scored].tolist())), table.terms
+    )
     logger.info("reading the daily temperatures before each count that recorded water ice")
     try:
         before = region_before_count(
@@ -1141,7 +1158,7 @@ def _pooled_fit(
         raise SystemExit(f"pooled-fit: {err}") from err
     own_before = {year: v for (code, year), v in before.items() if code == results.code}
     rows = {term: ice_rows(table, before, term) for term in ICE_TERMS}
-    own_weather = own_ice_weather(stand_ins, own_before)
+    own_weather = own_ice_weather(stand_ins, own_before, table.terms)
     ice = {
         term: check_ice(table, rows[term], results.code, term, own_weather, own_lakes)
         for term in ICE_TERMS
@@ -1156,7 +1173,7 @@ def _pooled_fit(
             check.estimates,
             "estimated" if check.is_estimable else "held at the mean",
         )
-    checks = check_stand_ins(recorded, past, ice)
+    checks = check_stand_ins(recorded, past, ice, table.terms)
     logger.info("holding out each count year from every circle and refitting; this takes minutes")
     groups = load_species_groups()
     result = pooled_validation(
@@ -1165,7 +1182,7 @@ def _pooled_fit(
         chance_species(table, scored),
         number_species(table, scored),
         groups,
-        with_ice(stand_ins, ice),
+        with_ice(stand_ins, ice, table.terms),
     )
     logger.info(
         "results in %s",

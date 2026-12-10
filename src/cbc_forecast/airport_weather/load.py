@@ -77,8 +77,8 @@ def store_windows(
             cur.executemany(
                 "INSERT INTO public.weather_hourly"
                 " (station, observed_at, temperature_f, wind_speed_kt, wind_direction_deg,"
-                " gust_kt, present_weather)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                " gust_kt, present_weather, sky_cover)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                 [
                     (
                         o.station,
@@ -88,6 +88,7 @@ def store_windows(
                         o.wind_direction_deg,
                         o.gust_kt,
                         o.present_weather,
+                        o.sky_cover,
                     )
                     for o in weather.hourly
                 ],

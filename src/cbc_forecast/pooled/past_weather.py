@@ -1,4 +1,5 @@
 from collections import defaultdict
+from dataclasses import replace
 from datetime import date
 
 import psycopg
@@ -8,7 +9,12 @@ from cbc_forecast.circle import CircleSettings
 from cbc_forecast.model.candidates import LAKES_FROZEN
 from cbc_forecast.model.data import load_counts
 from cbc_forecast.model.weather_detail import HOURLY_REPORTS
-from cbc_forecast.pooled.stand_ins import Hour, count_day_stand_ins, metar_conditions
+from cbc_forecast.pooled.stand_ins import (
+    Hour,
+    count_day_stand_ins,
+    metar_conditions,
+    metar_sky,
+)
 
 SNOW_DEPTHS = """
 SELECT c.count_year, w.snow_depth_in
@@ -41,12 +47,14 @@ def load_past_stand_ins(
     reports: defaultdict[tuple[int, date], dict[str, list[tuple[Hour, bool]]]] = defaultdict(
         lambda: {station: [] for station in stations}
     )
-    for year, count_date, station, at, temperature, wind, direction, _, codes in rows:
+    for year, count_date, station, at, temperature, wind, direction, _, codes, sky in rows:
         hour = Hour(
             at,
             temperature,
             None if wind is None else wind * KNOTS_TO_MPH,
             metar_conditions(codes),
+            metar_sky(sky),
+            direction,
         )
         reports[year, count_date][station].append((hour, direction is not None))
     depths: dict[int, float] = dict(
@@ -78,4 +86,4 @@ def load_lakes_frozen(
 def _with_known_conditions(reports: list[tuple[Hour, bool]]) -> list[Hour]:
     if any(has_direction for _, has_direction in reports):
         return [hour for hour, _ in reports]
-    return [Hour(h.start, h.temperature_f, h.wind_mph, None) for h, _ in reports]
+    return [replace(hour, conditions=None) for hour, _ in reports]

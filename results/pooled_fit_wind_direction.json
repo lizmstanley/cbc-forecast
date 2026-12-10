@@ -1,0 +1,5450 @@
+{
+  "chances": {
+    "borderline": {
+      "found_on_counts": [
+        5,
+        25
+      ],
+      "scores": {
+        "alone": 0.1592,
+        "history": 0.1689,
+        "pooled_1": 0.1841,
+        "pooled_10": 0.1592,
+        "pooled_100": 0.1566,
+        "pooled_3": 0.1686,
+        "pooled_30": 0.1567,
+        "pooled_300": 0.1568,
+        "pooled_nested": 0.1566,
+        "stand_ins_1": 0.1845,
+        "stand_ins_10": 0.1593,
+        "stand_ins_100": 0.1562,
+        "stand_ins_3": 0.169,
+        "stand_ins_30": 0.1566,
+        "stand_ins_300": 0.1563,
+        "without_weather": 0.1579
+      },
+      "species": 45
+    },
+    "clear_effects": [
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.2917,
+        "species": "American Black Duck",
+        "standard_error": 0.0623,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0318,
+        "effect": 0.1776,
+        "species": "American Black Duck",
+        "standard_error": 0.0595,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0126,
+        "effect": 0.2772,
+        "species": "American Coot",
+        "standard_error": 0.0827,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0198,
+        "effect": 0.273,
+        "species": "American Goshawk",
+        "standard_error": 0.0864,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0153,
+        "effect": 0.3833,
+        "species": "American Herring Gull",
+        "standard_error": 0.1172,
+        "term": "low_f"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": -0.5776,
+        "species": "American Herring Gull",
+        "standard_error": 0.1174,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0096,
+        "effect": -0.2872,
+        "species": "American Herring Gull",
+        "standard_error": 0.083,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0172,
+        "effect": 0.2712,
+        "species": "American Herring Gull",
+        "standard_error": 0.0841,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0227,
+        "effect": 0.2901,
+        "species": "American Herring Gull",
+        "standard_error": 0.0935,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0076,
+        "effect": 0.3532,
+        "species": "American Kestrel",
+        "standard_error": 0.1,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0227,
+        "effect": -0.1841,
+        "species": "American Kestrel",
+        "standard_error": 0.0593,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0009,
+        "effect": 0.3669,
+        "species": "American Kestrel",
+        "standard_error": 0.0875,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0033,
+        "effect": 0.2299,
+        "species": "American Kestrel",
+        "standard_error": 0.0604,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0312,
+        "effect": 0.3321,
+        "species": "American Wigeon",
+        "standard_error": 0.111,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": -0.2143,
+        "species": "Barred Owl",
+        "standard_error": 0.0452,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0007,
+        "effect": 0.2415,
+        "species": "Barred Owl",
+        "standard_error": 0.0561,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0116,
+        "effect": 0.2623,
+        "species": "Barred Owl",
+        "standard_error": 0.0775,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0011,
+        "effect": 0.1757,
+        "species": "Barred Owl",
+        "standard_error": 0.0424,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.415,
+        "species": "Barred Owl",
+        "standard_error": 0.0554,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0398,
+        "effect": -0.1384,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0478,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.5698,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.066,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0022,
+        "effect": 0.1875,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0477,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0207,
+        "effect": 0.3289,
+        "species": "Brown Thrasher",
+        "standard_error": 0.1047,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0031,
+        "effect": 0.3346,
+        "species": "Brown-headed Cowbird",
+        "standard_error": 0.0876,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0201,
+        "effect": -0.2231,
+        "species": "Bufflehead",
+        "standard_error": 0.0708,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0156,
+        "effect": -0.2612,
+        "species": "Bufflehead",
+        "standard_error": 0.0801,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0196,
+        "effect": 0.2046,
+        "species": "Bufflehead",
+        "standard_error": 0.0646,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0216,
+        "effect": 0.2669,
+        "species": "Canvasback",
+        "standard_error": 0.0854,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0136,
+        "effect": 0.3634,
+        "species": "Carolina Wren",
+        "standard_error": 0.1094,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.4531,
+        "species": "Cedar Waxwing",
+        "standard_error": 0.066,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.012,
+        "effect": 0.2584,
+        "species": "Cedar Waxwing",
+        "standard_error": 0.0766,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0022,
+        "effect": 0.1893,
+        "species": "Cedar Waxwing",
+        "standard_error": 0.0481,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0148,
+        "effect": -0.2175,
+        "species": "Common Goldeneye",
+        "standard_error": 0.0662,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2925,
+        "species": "Common Grackle",
+        "standard_error": 0.0579,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0368,
+        "effect": 0.2268,
+        "species": "Common Grackle",
+        "standard_error": 0.0774,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0064,
+        "effect": 0.189,
+        "species": "Common Grackle",
+        "standard_error": 0.0526,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0186,
+        "effect": 0.2272,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0714,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0419,
+        "effect": 0.2321,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0807,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0062,
+        "effect": 0.1891,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0524,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0045,
+        "effect": -0.2855,
+        "species": "Double-crested Cormorant",
+        "standard_error": 0.0771,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0312,
+        "effect": 0.2438,
+        "species": "Eastern Bluebird",
+        "standard_error": 0.0814,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0009,
+        "effect": 0.3395,
+        "species": "Eastern Bluebird",
+        "standard_error": 0.0811,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0024,
+        "effect": -0.1776,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0454,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.2972,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0649,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.007,
+        "effect": 0.1964,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0551,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.8969,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0871,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0389,
+        "effect": 0.2719,
+        "species": "Fox Sparrow",
+        "standard_error": 0.0935,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0055,
+        "effect": -0.2035,
+        "species": "Gadwall",
+        "standard_error": 0.0559,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.3658,
+        "species": "Gadwall",
+        "standard_error": 0.0759,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0027,
+        "effect": -0.2849,
+        "species": "Golden-crowned Kinglet",
+        "standard_error": 0.0739,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.3732,
+        "species": "Golden-crowned Kinglet",
+        "standard_error": 0.0659,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.2252,
+        "species": "Golden-crowned Kinglet",
+        "standard_error": 0.0489,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0108,
+        "effect": -0.1999,
+        "species": "Great Blue Heron",
+        "standard_error": 0.0586,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0006,
+        "effect": 0.3347,
+        "species": "Great Blue Heron",
+        "standard_error": 0.0774,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0098,
+        "effect": 0.2075,
+        "species": "Great Blue Heron",
+        "standard_error": 0.0602,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0009,
+        "effect": -0.1698,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0404,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.5197,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0644,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0491,
+        "effect": 0.2125,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0754,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.7621,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0678,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.034,
+        "effect": 0.3482,
+        "species": "Green-winged Teal",
+        "standard_error": 0.1177,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0093,
+        "effect": 0.3199,
+        "species": "Hooded Merganser",
+        "standard_error": 0.0921,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0007,
+        "effect": 0.3914,
+        "species": "Horned Lark",
+        "standard_error": 0.0915,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.4497,
+        "species": "Horned Lark",
+        "standard_error": 0.0948,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0071,
+        "effect": 0.3394,
+        "species": "House Finch",
+        "standard_error": 0.0954,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0012,
+        "effect": 0.3397,
+        "species": "House Finch",
+        "standard_error": 0.0825,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0006,
+        "effect": -0.2459,
+        "species": "Lesser Scaup",
+        "standard_error": 0.0567,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": -0.2042,
+        "species": "Lesser Scaup",
+        "standard_error": 0.0442,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0389,
+        "effect": 0.2641,
+        "species": "Long-eared Owl",
+        "standard_error": 0.0907,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0156,
+        "effect": -0.2117,
+        "species": "Merlin",
+        "standard_error": 0.065,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0397,
+        "effect": 0.1374,
+        "species": "Merlin",
+        "standard_error": 0.0474,
+        "term": "wind_from_north"
+      },
+      {
+        "adjusted_p_value": 0.0004,
+        "effect": 0.3688,
+        "species": "Merlin",
+        "standard_error": 0.083,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.3569,
+        "species": "Northern Flicker",
+        "standard_error": 0.0605,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0019,
+        "effect": 0.2787,
+        "species": "Northern Flicker",
+        "standard_error": 0.0699,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0186,
+        "effect": 0.1398,
+        "species": "Northern Flicker",
+        "standard_error": 0.0439,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.7068,
+        "species": "Northern Harrier",
+        "standard_error": 0.1243,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0179,
+        "effect": 0.2033,
+        "species": "Northern Harrier",
+        "standard_error": 0.0634,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0012,
+        "effect": 0.2891,
+        "species": "Northern Harrier",
+        "standard_error": 0.0705,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0246,
+        "effect": -0.2374,
+        "species": "Northern Pintail",
+        "standard_error": 0.0772,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0451,
+        "effect": -0.1807,
+        "species": "Northern Pintail",
+        "standard_error": 0.0634,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0098,
+        "effect": -0.3299,
+        "species": "Northern Shoveler",
+        "standard_error": 0.0957,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0003,
+        "effect": 0.416,
+        "species": "Northern Shoveler",
+        "standard_error": 0.0917,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.024,
+        "effect": -0.2346,
+        "species": "Peregrine Falcon",
+        "standard_error": 0.0761,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0038,
+        "effect": 0.248,
+        "species": "Pine Siskin",
+        "standard_error": 0.066,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.2816,
+        "species": "Pine Siskin",
+        "standard_error": 0.0568,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0049,
+        "effect": 0.2405,
+        "species": "Purple Finch",
+        "standard_error": 0.0654,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": 0.215,
+        "species": "Purple Finch",
+        "standard_error": 0.0506,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0129,
+        "effect": 0.2223,
+        "species": "Red-breasted Merganser",
+        "standard_error": 0.0665,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0156,
+        "effect": 0.2444,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0749,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.005,
+        "effect": 0.2785,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0759,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0035,
+        "effect": 0.2283,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0603,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0098,
+        "effect": 0.2618,
+        "species": "Red-shouldered Hawk",
+        "standard_error": 0.076,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.004,
+        "effect": 0.2638,
+        "species": "Red-winged Blackbird",
+        "standard_error": 0.0706,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0186,
+        "effect": 0.1941,
+        "species": "Red-winged Blackbird",
+        "standard_error": 0.061,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.004,
+        "effect": 0.2504,
+        "species": "Redpoll",
+        "standard_error": 0.0669,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0327,
+        "effect": 0.1632,
+        "species": "Redpoll",
+        "standard_error": 0.0549,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0136,
+        "effect": 0.3899,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.1175,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.7034,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.1237,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0026,
+        "effect": -0.3019,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.078,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0179,
+        "effect": -0.2151,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.0671,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0068,
+        "effect": 0.2745,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.0768,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0127,
+        "effect": -0.1953,
+        "species": "Ring-necked Duck",
+        "standard_error": 0.0583,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.5274,
+        "species": "Ring-necked Pheasant",
+        "standard_error": 0.0815,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0075,
+        "effect": -0.167,
+        "species": "Ring-necked Pheasant",
+        "standard_error": 0.0472,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0011,
+        "effect": 0.3344,
+        "species": "Rock Pigeon",
+        "standard_error": 0.0808,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0402,
+        "effect": -0.2032,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0703,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.002,
+        "effect": 0.1755,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0443,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": -0.2668,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0626,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.3878,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0553,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0136,
+        "effect": -0.1365,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0412,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0099,
+        "effect": 0.2423,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0704,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0112,
+        "effect": 0.1612,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0474,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0003,
+        "effect": -0.3287,
+        "species": "Snow Bunting",
+        "standard_error": 0.0726,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.3993,
+        "species": "Snow Bunting",
+        "standard_error": 0.0635,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.4536,
+        "species": "Snow Bunting",
+        "standard_error": 0.0685,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0026,
+        "effect": -0.4385,
+        "species": "Snow Goose",
+        "standard_error": 0.113,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0015,
+        "effect": -0.2097,
+        "species": "Snow Goose",
+        "standard_error": 0.0519,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0186,
+        "effect": 0.2798,
+        "species": "Snow Goose",
+        "standard_error": 0.0878,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.3701,
+        "species": "Song Sparrow",
+        "standard_error": 0.0757,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.2992,
+        "species": "Song Sparrow",
+        "standard_error": 0.0643,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0227,
+        "effect": 0.1517,
+        "species": "Song Sparrow",
+        "standard_error": 0.0488,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.4349,
+        "species": "Swamp Sparrow",
+        "standard_error": 0.0774,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0139,
+        "effect": 0.1964,
+        "species": "Swamp Sparrow",
+        "standard_error": 0.0594,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0257,
+        "effect": -0.1928,
+        "species": "Trumpeter Swan",
+        "standard_error": 0.063,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0157,
+        "effect": 0.271,
+        "species": "Trumpeter Swan",
+        "standard_error": 0.0834,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0009,
+        "effect": 0.264,
+        "species": "White-throated Sparrow",
+        "standard_error": 0.0629,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0015,
+        "effect": 0.283,
+        "species": "Wild Turkey",
+        "standard_error": 0.07,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0024,
+        "effect": 0.2614,
+        "species": "Wild Turkey",
+        "standard_error": 0.067,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0148,
+        "effect": 0.3696,
+        "species": "Wild Turkey",
+        "standard_error": 0.1126,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.012,
+        "effect": 0.2489,
+        "species": "Wilson's Snipe",
+        "standard_error": 0.0738,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0009,
+        "effect": 0.3339,
+        "species": "Winter Wren",
+        "standard_error": 0.0795,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0258,
+        "effect": 0.252,
+        "species": "Wood Duck",
+        "standard_error": 0.0825,
+        "term": "log_car_hours"
+      }
+    ],
+    "effects": {
+      "fog": {
+        "clear_negative": 1,
+        "clear_positive": 0,
+        "mean_effect": -0.0188,
+        "negative": 47,
+        "positive": 24,
+        "species": 71
+      },
+      "fog_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0166,
+        "negative": 15,
+        "positive": 10,
+        "species": 25
+      },
+      "high_f": {
+        "clear_negative": 1,
+        "clear_positive": 3,
+        "mean_effect": 0.0644,
+        "negative": 18,
+        "positive": 53,
+        "species": 71
+      },
+      "high_f_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0054,
+        "negative": 12,
+        "positive": 13,
+        "species": 25
+      },
+      "log_car_hours": {
+        "clear_negative": 0,
+        "clear_positive": 37,
+        "mean_effect": 0.2275,
+        "negative": 0,
+        "positive": 71,
+        "species": 71
+      },
+      "log_feeder_hours": {
+        "clear_negative": 1,
+        "clear_positive": 8,
+        "mean_effect": 0.0378,
+        "negative": 23,
+        "positive": 48,
+        "species": 71
+      },
+      "log_foot_hours": {
+        "clear_negative": 0,
+        "clear_positive": 27,
+        "mean_effect": 0.1999,
+        "negative": 5,
+        "positive": 66,
+        "species": 71
+      },
+      "log_owling_hours": {
+        "clear_negative": 0,
+        "clear_positive": 16,
+        "mean_effect": 0.1169,
+        "negative": 10,
+        "positive": 61,
+        "species": 71
+      },
+      "low_f": {
+        "clear_negative": 0,
+        "clear_positive": 1,
+        "mean_effect": 0.0065,
+        "negative": 38,
+        "positive": 33,
+        "species": 71
+      },
+      "low_f_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0406,
+        "negative": 16,
+        "positive": 9,
+        "species": 25
+      },
+      "max_wind_mph": {
+        "clear_negative": 3,
+        "clear_positive": 0,
+        "mean_effect": -0.018,
+        "negative": 40,
+        "positive": 31,
+        "species": 71
+      },
+      "max_wind_mph_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0151,
+        "negative": 12,
+        "positive": 13,
+        "species": 25
+      },
+      "moving_water_frozen": {
+        "clear_negative": 11,
+        "clear_positive": 0,
+        "mean_effect": -0.053,
+        "negative": 43,
+        "positive": 28,
+        "species": 71
+      },
+      "moving_water_frozen_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0573,
+        "negative": 6,
+        "positive": 19,
+        "species": 25
+      },
+      "rain_falling": {
+        "clear_negative": 2,
+        "clear_positive": 0,
+        "mean_effect": -0.0519,
+        "negative": 55,
+        "positive": 16,
+        "species": 71
+      },
+      "rain_falling_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0737,
+        "negative": 5,
+        "positive": 20,
+        "species": 25
+      },
+      "snow_depth_in": {
+        "clear_negative": 8,
+        "clear_positive": 2,
+        "mean_effect": -0.0603,
+        "negative": 48,
+        "positive": 23,
+        "species": 71
+      },
+      "snow_depth_in_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0066,
+        "negative": 14,
+        "positive": 11,
+        "species": 25
+      },
+      "snow_falling": {
+        "clear_negative": 2,
+        "clear_positive": 0,
+        "mean_effect": -0.019,
+        "negative": 40,
+        "positive": 31,
+        "species": 71
+      },
+      "snow_falling_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0094,
+        "negative": 12,
+        "positive": 13,
+        "species": 25
+      },
+      "still_water_frozen": {
+        "clear_negative": 5,
+        "clear_positive": 2,
+        "mean_effect": -0.024,
+        "negative": 38,
+        "positive": 33,
+        "species": 71
+      },
+      "still_water_frozen_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0158,
+        "negative": 8,
+        "positive": 17,
+        "species": 25
+      },
+      "wind_from_east": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0142,
+        "negative": 46,
+        "positive": 25,
+        "species": 71
+      },
+      "wind_from_east_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.1136,
+        "negative": 5,
+        "positive": 20,
+        "species": 25
+      },
+      "wind_from_north": {
+        "clear_negative": 0,
+        "clear_positive": 1,
+        "mean_effect": 0.0067,
+        "negative": 33,
+        "positive": 38,
+        "species": 71
+      },
+      "wind_from_north_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0039,
+        "negative": 11,
+        "positive": 14,
+        "species": 25
+      }
+    },
+    "groups": {
+      "finches and irruptives": {
+        "scores": {
+          "alone": 0.1704,
+          "history": 0.1699,
+          "pooled_1": 0.2101,
+          "pooled_10": 0.17,
+          "pooled_100": 0.1578,
+          "pooled_3": 0.1876,
+          "pooled_30": 0.1616,
+          "pooled_300": 0.1565,
+          "pooled_nested": 0.1578,
+          "stand_ins_1": 0.208,
+          "stand_ins_10": 0.1638,
+          "stand_ins_100": 0.1546,
+          "stand_ins_3": 0.182,
+          "stand_ins_30": 0.157,
+          "stand_ins_300": 0.1539,
+          "without_weather": 0.1574
+        },
+        "species": 6
+      },
+      "ground feeders": {
+        "scores": {
+          "alone": 0.1364,
+          "history": 0.1431,
+          "pooled_1": 0.1659,
+          "pooled_10": 0.1366,
+          "pooled_100": 0.1332,
+          "pooled_3": 0.1481,
+          "pooled_30": 0.1331,
+          "pooled_300": 0.1338,
+          "pooled_nested": 0.1335,
+          "stand_ins_1": 0.1577,
+          "stand_ins_10": 0.1311,
+          "stand_ins_100": 0.13,
+          "stand_ins_3": 0.1408,
+          "stand_ins_30": 0.1294,
+          "stand_ins_300": 0.1305,
+          "without_weather": 0.1335
+        },
+        "species": 12
+      },
+      "gulls": {
+        "scores": {
+          "alone": 0.1542,
+          "history": 0.1683,
+          "pooled_1": 0.1574,
+          "pooled_10": 0.1516,
+          "pooled_100": 0.1525,
+          "pooled_3": 0.1541,
+          "pooled_30": 0.1518,
+          "pooled_300": 0.1528,
+          "pooled_nested": 0.1525,
+          "stand_ins_1": 0.1578,
+          "stand_ins_10": 0.1518,
+          "stand_ins_100": 0.1487,
+          "stand_ins_3": 0.1549,
+          "stand_ins_30": 0.1497,
+          "stand_ins_300": 0.1484,
+          "without_weather": 0.1602
+        },
+        "species": 4
+      },
+      "other": {
+        "scores": {
+          "alone": 0.1516,
+          "history": 0.1578,
+          "pooled_1": 0.1754,
+          "pooled_10": 0.1516,
+          "pooled_100": 0.1475,
+          "pooled_3": 0.1603,
+          "pooled_30": 0.1486,
+          "pooled_300": 0.1472,
+          "pooled_nested": 0.1474,
+          "stand_ins_1": 0.1746,
+          "stand_ins_10": 0.1484,
+          "stand_ins_100": 0.1461,
+          "stand_ins_3": 0.1589,
+          "stand_ins_30": 0.1462,
+          "stand_ins_300": 0.1463,
+          "without_weather": 0.1479
+        },
+        "species": 11
+      },
+      "owls": {
+        "scores": {
+          "alone": 0.1541,
+          "history": 0.1522,
+          "pooled_1": 0.1807,
+          "pooled_10": 0.1532,
+          "pooled_100": 0.1476,
+          "pooled_3": 0.1645,
+          "pooled_30": 0.149,
+          "pooled_300": 0.1473,
+          "pooled_nested": 0.1477,
+          "stand_ins_1": 0.179,
+          "stand_ins_10": 0.1508,
+          "stand_ins_100": 0.1453,
+          "stand_ins_3": 0.1633,
+          "stand_ins_30": 0.1463,
+          "stand_ins_300": 0.1451,
+          "without_weather": 0.1482
+        },
+        "species": 5
+      },
+      "raptors": {
+        "scores": {
+          "alone": 0.1602,
+          "history": 0.1812,
+          "pooled_1": 0.1884,
+          "pooled_10": 0.1606,
+          "pooled_100": 0.1581,
+          "pooled_3": 0.1713,
+          "pooled_30": 0.1578,
+          "pooled_300": 0.1586,
+          "pooled_nested": 0.1582,
+          "stand_ins_1": 0.1932,
+          "stand_ins_10": 0.1666,
+          "stand_ins_100": 0.16,
+          "stand_ins_3": 0.1779,
+          "stand_ins_30": 0.1616,
+          "stand_ins_300": 0.1597,
+          "without_weather": 0.1597
+        },
+        "species": 10
+      },
+      "waterfowl": {
+        "scores": {
+          "alone": 0.1531,
+          "history": 0.1635,
+          "pooled_1": 0.178,
+          "pooled_10": 0.1536,
+          "pooled_100": 0.1507,
+          "pooled_3": 0.1628,
+          "pooled_30": 0.151,
+          "pooled_300": 0.1509,
+          "pooled_nested": 0.1508,
+          "stand_ins_1": 0.1932,
+          "stand_ins_10": 0.1589,
+          "stand_ins_100": 0.152,
+          "stand_ins_3": 0.1733,
+          "stand_ins_30": 0.1535,
+          "stand_ins_300": 0.1517,
+          "without_weather": 0.1521
+        },
+        "species": 21
+      },
+      "woodpeckers": {
+        "scores": {
+          "alone": 0.1401,
+          "history": 0.151,
+          "pooled_1": 0.1623,
+          "pooled_10": 0.1391,
+          "pooled_100": 0.1357,
+          "pooled_3": 0.1471,
+          "pooled_30": 0.1366,
+          "pooled_300": 0.1355,
+          "pooled_nested": 0.1356,
+          "stand_ins_1": 0.1407,
+          "stand_ins_10": 0.1316,
+          "stand_ins_100": 0.1331,
+          "stand_ins_3": 0.1335,
+          "stand_ins_30": 0.1323,
+          "stand_ins_300": 0.1334,
+          "without_weather": 0.1372
+        },
+        "species": 2
+      }
+    },
+    "nested_strengths": {
+      "100": 48,
+      "300": 2
+    },
+    "regional_fits": {
+      "circles_median": 129,
+      "circles_range": [
+        34,
+        187
+      ],
+      "counts_median": 4930
+    },
+    "scores": {
+      "alone": 0.1522,
+      "history": 0.1613,
+      "pooled_1": 0.1783,
+      "pooled_10": 0.1522,
+      "pooled_100": 0.1484,
+      "pooled_3": 0.1624,
+      "pooled_30": 0.149,
+      "pooled_300": 0.1484,
+      "pooled_nested": 0.1484,
+      "stand_ins_1": 0.1811,
+      "stand_ins_10": 0.1523,
+      "stand_ins_100": 0.1475,
+      "stand_ins_3": 0.1641,
+      "stand_ins_30": 0.1484,
+      "stand_ins_300": 0.1474,
+      "without_weather": 0.1496
+    },
+    "species": 71,
+    "year_scores": {
+      "alone": {
+        "1967": 0.1098,
+        "1968": 0.1545,
+        "1969": 0.1068,
+        "1970": 0.1321,
+        "1971": 0.1673,
+        "1979": 0.166,
+        "1980": 0.1234,
+        "1981": 0.0976,
+        "1982": 0.1231,
+        "1983": 0.1513,
+        "1984": 0.1492,
+        "1985": 0.104,
+        "1986": 0.092,
+        "1987": 0.1338,
+        "1988": 0.1038,
+        "1989": 0.1524,
+        "1990": 0.1394,
+        "1991": 0.1687,
+        "1992": 0.1097,
+        "1993": 0.12,
+        "1994": 0.1772,
+        "1995": 0.1412,
+        "1996": 0.1746,
+        "1997": 0.2082,
+        "1998": 0.2185,
+        "1999": 0.2233,
+        "2000": 0.1382,
+        "2001": 0.177,
+        "2002": 0.2201,
+        "2003": 0.1274,
+        "2004": 0.1254,
+        "2005": 0.1645,
+        "2006": 0.1133,
+        "2007": 0.1513,
+        "2008": 0.1867,
+        "2009": 0.1379,
+        "2010": 0.1984,
+        "2011": 0.1933,
+        "2012": 0.1687,
+        "2013": 0.1522,
+        "2014": 0.15,
+        "2015": 0.19,
+        "2017": 0.1553,
+        "2018": 0.1763,
+        "2019": 0.1343,
+        "2020": 0.1884,
+        "2021": 0.1761,
+        "2022": 0.1296,
+        "2023": 0.1396,
+        "2024": 0.1704
+      },
+      "history": {
+        "1967": 0.1831,
+        "1968": 0.1162,
+        "1969": 0.1549,
+        "1970": 0.1435,
+        "1971": 0.1594,
+        "1979": 0.1608,
+        "1980": 0.0994,
+        "1981": 0.1356,
+        "1982": 0.1479,
+        "1983": 0.1513,
+        "1984": 0.1368,
+        "1985": 0.0901,
+        "1986": 0.0913,
+        "1987": 0.1313,
+        "1988": 0.1115,
+        "1989": 0.1124,
+        "1990": 0.1213,
+        "1991": 0.142,
+        "1992": 0.1175,
+        "1993": 0.1339,
+        "1994": 0.2794,
+        "1995": 0.1863,
+        "1996": 0.1982,
+        "1997": 0.2862,
+        "1998": 0.2524,
+        "1999": 0.2289,
+        "2000": 0.1508,
+        "2001": 0.1914,
+        "2002": 0.2473,
+        "2003": 0.1301,
+        "2004": 0.1408,
+        "2005": 0.1715,
+        "2006": 0.1196,
+        "2007": 0.1789,
+        "2008": 0.2159,
+        "2009": 0.1396,
+        "2010": 0.1854,
+        "2011": 0.1887,
+        "2012": 0.201,
+        "2013": 0.1752,
+        "2014": 0.1528,
+        "2015": 0.173,
+        "2017": 0.161,
+        "2018": 0.158,
+        "2019": 0.1359,
+        "2020": 0.1804,
+        "2021": 0.1807,
+        "2022": 0.119,
+        "2023": 0.1324,
+        "2024": 0.1656
+      },
+      "pooled_1": {
+        "1967": 0.1305,
+        "1968": 0.2019,
+        "1969": 0.1448,
+        "1970": 0.1426,
+        "1971": 0.1894,
+        "1979": 0.2699,
+        "1980": 0.146,
+        "1981": 0.1128,
+        "1982": 0.1731,
+        "1983": 0.2207,
+        "1984": 0.1249,
+        "1985": 0.1195,
+        "1986": 0.0854,
+        "1987": 0.1431,
+        "1988": 0.1119,
+        "1989": 0.2008,
+        "1990": 0.1834,
+        "1991": 0.2616,
+        "1992": 0.1399,
+        "1993": 0.144,
+        "1994": 0.1739,
+        "1995": 0.1376,
+        "1996": 0.1822,
+        "1997": 0.2185,
+        "1998": 0.2325,
+        "1999": 0.2341,
+        "2000": 0.1487,
+        "2001": 0.1807,
+        "2002": 0.2582,
+        "2003": 0.1332,
+        "2004": 0.1361,
+        "2005": 0.1556,
+        "2006": 0.1097,
+        "2007": 0.1785,
+        "2008": 0.2129,
+        "2009": 0.1443,
+        "2010": 0.2691,
+        "2011": 0.2278,
+        "2012": 0.1807,
+        "2013": 0.2265,
+        "2014": 0.1801,
+        "2015": 0.23,
+        "2017": 0.1535,
+        "2018": 0.2414,
+        "2019": 0.1465,
+        "2020": 0.2291,
+        "2021": 0.1879,
+        "2022": 0.144,
+        "2023": 0.1803,
+        "2024": 0.2369
+      },
+      "pooled_10": {
+        "1967": 0.104,
+        "1968": 0.1499,
+        "1969": 0.1265,
+        "1970": 0.1332,
+        "1971": 0.1716,
+        "1979": 0.1699,
+        "1980": 0.1277,
+        "1981": 0.0971,
+        "1982": 0.1228,
+        "1983": 0.1494,
+        "1984": 0.1389,
+        "1985": 0.0967,
+        "1986": 0.0941,
+        "1987": 0.1305,
+        "1988": 0.0998,
+        "1989": 0.1596,
+        "1990": 0.1408,
+        "1991": 0.1656,
+        "1992": 0.1154,
+        "1993": 0.115,
+        "1994": 0.1772,
+        "1995": 0.1394,
+        "1996": 0.1775,
+        "1997": 0.1995,
+        "1998": 0.2122,
+        "1999": 0.2211,
+        "2000": 0.1355,
+        "2001": 0.1674,
+        "2002": 0.2098,
+        "2003": 0.1219,
+        "2004": 0.1279,
+        "2005": 0.1641,
+        "2006": 0.1115,
+        "2007": 0.1529,
+        "2008": 0.189,
+        "2009": 0.1394,
+        "2010": 0.202,
+        "2011": 0.2002,
+        "2012": 0.1684,
+        "2013": 0.154,
+        "2014": 0.1523,
+        "2015": 0.1908,
+        "2017": 0.1523,
+        "2018": 0.1844,
+        "2019": 0.1334,
+        "2020": 0.1934,
+        "2021": 0.1757,
+        "2022": 0.1275,
+        "2023": 0.1486,
+        "2024": 0.1736
+      },
+      "pooled_100": {
+        "1967": 0.1035,
+        "1968": 0.1359,
+        "1969": 0.1321,
+        "1970": 0.1405,
+        "1971": 0.1705,
+        "1979": 0.1453,
+        "1980": 0.1241,
+        "1981": 0.1002,
+        "1982": 0.1181,
+        "1983": 0.1398,
+        "1984": 0.1476,
+        "1985": 0.0897,
+        "1986": 0.0992,
+        "1987": 0.1286,
+        "1988": 0.1051,
+        "1989": 0.1419,
+        "1990": 0.1281,
+        "1991": 0.1446,
+        "1992": 0.113,
+        "1993": 0.1074,
+        "1994": 0.1851,
+        "1995": 0.1471,
+        "1996": 0.1806,
+        "1997": 0.2007,
+        "1998": 0.2121,
+        "1999": 0.224,
+        "2000": 0.1309,
+        "2001": 0.1743,
+        "2002": 0.1983,
+        "2003": 0.1162,
+        "2004": 0.1254,
+        "2005": 0.1699,
+        "2006": 0.1184,
+        "2007": 0.1521,
+        "2008": 0.183,
+        "2009": 0.1389,
+        "2010": 0.1891,
+        "2011": 0.1974,
+        "2012": 0.1591,
+        "2013": 0.1382,
+        "2014": 0.1489,
+        "2015": 0.1743,
+        "2017": 0.1544,
+        "2018": 0.1672,
+        "2019": 0.1311,
+        "2020": 0.1792,
+        "2021": 0.1826,
+        "2022": 0.124,
+        "2023": 0.1475,
+        "2024": 0.1526
+      },
+      "pooled_3": {
+        "1967": 0.1124,
+        "1968": 0.1731,
+        "1969": 0.1301,
+        "1970": 0.1354,
+        "1971": 0.1781,
+        "1979": 0.2157,
+        "1980": 0.1354,
+        "1981": 0.1007,
+        "1982": 0.1397,
+        "1983": 0.1761,
+        "1984": 0.1297,
+        "1985": 0.1067,
+        "1986": 0.0882,
+        "1987": 0.1351,
+        "1988": 0.0998,
+        "1989": 0.1774,
+        "1990": 0.1624,
+        "1991": 0.2107,
+        "1992": 0.1238,
+        "1993": 0.1271,
+        "1994": 0.1736,
+        "1995": 0.1358,
+        "1996": 0.178,
+        "1997": 0.2062,
+        "1998": 0.2188,
+        "1999": 0.2258,
+        "2000": 0.1415,
+        "2001": 0.1699,
+        "2002": 0.2304,
+        "2003": 0.126,
+        "2004": 0.1308,
+        "2005": 0.1584,
+        "2006": 0.1085,
+        "2007": 0.1615,
+        "2008": 0.1987,
+        "2009": 0.1404,
+        "2010": 0.2318,
+        "2011": 0.2098,
+        "2012": 0.1744,
+        "2013": 0.1869,
+        "2014": 0.1609,
+        "2015": 0.2096,
+        "2017": 0.1514,
+        "2018": 0.21,
+        "2019": 0.1383,
+        "2020": 0.21,
+        "2021": 0.176,
+        "2022": 0.1341,
+        "2023": 0.1602,
+        "2024": 0.2059
+      },
+      "pooled_30": {
+        "1967": 0.1027,
+        "1968": 0.1396,
+        "1969": 0.1288,
+        "1970": 0.1362,
+        "1971": 0.1704,
+        "1979": 0.1515,
+        "1980": 0.1248,
+        "1981": 0.0985,
+        "1982": 0.1187,
+        "1983": 0.1413,
+        "1984": 0.1445,
+        "1985": 0.0917,
+        "1986": 0.0978,
+        "1987": 0.1291,
+        "1988": 0.1029,
+        "1989": 0.1487,
+        "1990": 0.1306,
+        "1991": 0.1496,
+        "1992": 0.1133,
+        "1993": 0.1094,
+        "1994": 0.1816,
+        "1995": 0.1439,
+        "1996": 0.1792,
+        "1997": 0.1989,
+        "1998": 0.2114,
+        "1999": 0.2219,
+        "2000": 0.1322,
+        "2001": 0.1705,
+        "2002": 0.2011,
+        "2003": 0.119,
+        "2004": 0.1264,
+        "2005": 0.1681,
+        "2006": 0.1153,
+        "2007": 0.1513,
+        "2008": 0.1848,
+        "2009": 0.1391,
+        "2010": 0.1914,
+        "2011": 0.1978,
+        "2012": 0.1629,
+        "2013": 0.1418,
+        "2014": 0.1499,
+        "2015": 0.1799,
+        "2017": 0.1535,
+        "2018": 0.1723,
+        "2019": 0.1312,
+        "2020": 0.184,
+        "2021": 0.1795,
+        "2022": 0.1247,
+        "2023": 0.146,
+        "2024": 0.158
+      },
+      "pooled_300": {
+        "1967": 0.1042,
+        "1968": 0.1349,
+        "1969": 0.1338,
+        "1970": 0.1426,
+        "1971": 0.1707,
+        "1979": 0.1439,
+        "1980": 0.124,
+        "1981": 0.101,
+        "1982": 0.1181,
+        "1983": 0.1397,
+        "1984": 0.149,
+        "1985": 0.0892,
+        "1986": 0.0995,
+        "1987": 0.1285,
+        "1988": 0.106,
+        "1989": 0.1393,
+        "1990": 0.128,
+        "1991": 0.1433,
+        "1992": 0.1129,
+        "1993": 0.107,
+        "1994": 0.1868,
+        "1995": 0.1483,
+        "1996": 0.1813,
+        "1997": 0.202,
+        "1998": 0.2125,
+        "1999": 0.2251,
+        "2000": 0.1307,
+        "2001": 0.1763,
+        "2002": 0.1977,
+        "2003": 0.1148,
+        "2004": 0.125,
+        "2005": 0.1703,
+        "2006": 0.1199,
+        "2007": 0.1527,
+        "2008": 0.1824,
+        "2009": 0.1387,
+        "2010": 0.1889,
+        "2011": 0.1975,
+        "2012": 0.1578,
+        "2013": 0.1374,
+        "2014": 0.1485,
+        "2015": 0.1725,
+        "2017": 0.1548,
+        "2018": 0.1656,
+        "2019": 0.1315,
+        "2020": 0.1777,
+        "2021": 0.184,
+        "2022": 0.1242,
+        "2023": 0.149,
+        "2024": 0.1513
+      },
+      "pooled_nested": {
+        "1967": 0.1035,
+        "1968": 0.1359,
+        "1969": 0.1321,
+        "1970": 0.1426,
+        "1971": 0.1705,
+        "1979": 0.1453,
+        "1980": 0.1241,
+        "1981": 0.1002,
+        "1982": 0.1181,
+        "1983": 0.1398,
+        "1984": 0.1476,
+        "1985": 0.0897,
+        "1986": 0.0992,
+        "1987": 0.1286,
+        "1988": 0.1051,
+        "1989": 0.1419,
+        "1990": 0.1281,
+        "1991": 0.1446,
+        "1992": 0.113,
+        "1993": 0.1074,
+        "1994": 0.1851,
+        "1995": 0.1471,
+        "1996": 0.1806,
+        "1997": 0.2007,
+        "1998": 0.2121,
+        "1999": 0.224,
+        "2000": 0.1309,
+        "2001": 0.1763,
+        "2002": 0.1983,
+        "2003": 0.1162,
+        "2004": 0.1254,
+        "2005": 0.1699,
+        "2006": 0.1184,
+        "2007": 0.1521,
+        "2008": 0.183,
+        "2009": 0.1389,
+        "2010": 0.1891,
+        "2011": 0.1974,
+        "2012": 0.1591,
+        "2013": 0.1382,
+        "2014": 0.1489,
+        "2015": 0.1743,
+        "2017": 0.1544,
+        "2018": 0.1672,
+        "2019": 0.1311,
+        "2020": 0.1792,
+        "2021": 0.1826,
+        "2022": 0.124,
+        "2023": 0.1475,
+        "2024": 0.1526
+      },
+      "stand_ins_1": {
+        "1967": 0.1221,
+        "1968": 0.1685,
+        "1969": 0.1953,
+        "1970": 0.1197,
+        "1971": 0.1893,
+        "1979": 0.2939,
+        "1980": 0.2885,
+        "1981": 0.1237,
+        "1982": 0.2452,
+        "1983": 0.2234,
+        "1984": 0.1789,
+        "1985": 0.1165,
+        "1986": 0.1161,
+        "1987": 0.1178,
+        "1988": 0.104,
+        "1989": 0.1479,
+        "1990": 0.15,
+        "1991": 0.2293,
+        "1992": 0.1092,
+        "1993": 0.1772,
+        "1994": 0.173,
+        "1995": 0.1793,
+        "1996": 0.1939,
+        "1997": 0.1937,
+        "1998": 0.2323,
+        "1999": 0.2536,
+        "2000": 0.1515,
+        "2001": 0.2057,
+        "2002": 0.2296,
+        "2003": 0.1193,
+        "2004": 0.1411,
+        "2005": 0.1798,
+        "2006": 0.1339,
+        "2007": 0.204,
+        "2008": 0.2894,
+        "2009": 0.1412,
+        "2010": 0.2122,
+        "2011": 0.1933,
+        "2012": 0.1964,
+        "2013": 0.1719,
+        "2014": 0.1851,
+        "2015": 0.2155,
+        "2017": 0.1626,
+        "2018": 0.207,
+        "2019": 0.15,
+        "2020": 0.1879,
+        "2021": 0.1969,
+        "2022": 0.1553,
+        "2023": 0.146,
+        "2024": 0.2365
+      },
+      "stand_ins_10": {
+        "1967": 0.1042,
+        "1968": 0.1189,
+        "1969": 0.1442,
+        "1970": 0.1214,
+        "1971": 0.1665,
+        "1979": 0.1779,
+        "1980": 0.1512,
+        "1981": 0.1001,
+        "1982": 0.1291,
+        "1983": 0.1375,
+        "1984": 0.1741,
+        "1985": 0.1015,
+        "1986": 0.1047,
+        "1987": 0.1246,
+        "1988": 0.1037,
+        "1989": 0.1228,
+        "1990": 0.1261,
+        "1991": 0.1594,
+        "1992": 0.1053,
+        "1993": 0.1254,
+        "1994": 0.1848,
+        "1995": 0.1542,
+        "1996": 0.179,
+        "1997": 0.1941,
+        "1998": 0.2267,
+        "1999": 0.2341,
+        "2000": 0.1379,
+        "2001": 0.1931,
+        "2002": 0.2034,
+        "2003": 0.118,
+        "2004": 0.1286,
+        "2005": 0.1732,
+        "2006": 0.1176,
+        "2007": 0.161,
+        "2008": 0.2101,
+        "2009": 0.1323,
+        "2010": 0.1821,
+        "2011": 0.1831,
+        "2012": 0.1689,
+        "2013": 0.1507,
+        "2014": 0.1565,
+        "2015": 0.1767,
+        "2017": 0.1517,
+        "2018": 0.165,
+        "2019": 0.1358,
+        "2020": 0.1727,
+        "2021": 0.1899,
+        "2022": 0.1364,
+        "2023": 0.1273,
+        "2024": 0.1725
+      },
+      "stand_ins_100": {
+        "1967": 0.1023,
+        "1968": 0.104,
+        "1969": 0.1307,
+        "1970": 0.1294,
+        "1971": 0.1632,
+        "1979": 0.1453,
+        "1980": 0.12,
+        "1981": 0.0971,
+        "1982": 0.1145,
+        "1983": 0.1327,
+        "1984": 0.1704,
+        "1985": 0.0986,
+        "1986": 0.1015,
+        "1987": 0.1294,
+        "1988": 0.1081,
+        "1989": 0.1224,
+        "1990": 0.1214,
+        "1991": 0.1445,
+        "1992": 0.1065,
+        "1993": 0.1143,
+        "1994": 0.1931,
+        "1995": 0.1527,
+        "1996": 0.1792,
+        "1997": 0.2049,
+        "1998": 0.2251,
+        "1999": 0.2288,
+        "2000": 0.1303,
+        "2001": 0.1906,
+        "2002": 0.2011,
+        "2003": 0.118,
+        "2004": 0.1251,
+        "2005": 0.1748,
+        "2006": 0.117,
+        "2007": 0.1532,
+        "2008": 0.1929,
+        "2009": 0.1325,
+        "2010": 0.1752,
+        "2011": 0.1841,
+        "2012": 0.1628,
+        "2013": 0.1421,
+        "2014": 0.1493,
+        "2015": 0.1751,
+        "2017": 0.1509,
+        "2018": 0.1537,
+        "2019": 0.131,
+        "2020": 0.1706,
+        "2021": 0.1857,
+        "2022": 0.13,
+        "2023": 0.1357,
+        "2024": 0.1538
+      },
+      "stand_ins_3": {
+        "1967": 0.1096,
+        "1968": 0.1411,
+        "1969": 0.167,
+        "1970": 0.1179,
+        "1971": 0.1752,
+        "1979": 0.2356,
+        "1980": 0.2114,
+        "1981": 0.1078,
+        "1982": 0.1811,
+        "1983": 0.1742,
+        "1984": 0.1772,
+        "1985": 0.1066,
+        "1986": 0.1093,
+        "1987": 0.1195,
+        "1988": 0.1022,
+        "1989": 0.1325,
+        "1990": 0.1367,
+        "1991": 0.1914,
+        "1992": 0.1056,
+        "1993": 0.1508,
+        "1994": 0.1775,
+        "1995": 0.1621,
+        "1996": 0.184,
+        "1997": 0.1898,
+        "1998": 0.2293,
+        "1999": 0.2431,
+        "2000": 0.145,
+        "2001": 0.198,
+        "2002": 0.212,
+        "2003": 0.1188,
+        "2004": 0.1336,
+        "2005": 0.1733,
+        "2006": 0.1252,
+        "2007": 0.1765,
+        "2008": 0.2433,
+        "2009": 0.1354,
+        "2010": 0.1937,
+        "2011": 0.1854,
+        "2012": 0.1795,
+        "2013": 0.1609,
+        "2014": 0.1668,
+        "2015": 0.1891,
+        "2017": 0.1549,
+        "2018": 0.1819,
+        "2019": 0.1428,
+        "2020": 0.1774,
+        "2021": 0.1943,
+        "2022": 0.1449,
+        "2023": 0.1302,
+        "2024": 0.2034
+      },
+      "stand_ins_30": {
+        "1967": 0.1025,
+        "1968": 0.1085,
+        "1969": 0.1341,
+        "1970": 0.1259,
+        "1971": 0.1638,
+        "1979": 0.1535,
+        "1980": 0.1284,
+        "1981": 0.0979,
+        "1982": 0.1148,
+        "1983": 0.1308,
+        "1984": 0.1716,
+        "1985": 0.0995,
+        "1986": 0.1027,
+        "1987": 0.1279,
+        "1988": 0.1062,
+        "1989": 0.1216,
+        "1990": 0.1218,
+        "1991": 0.1481,
+        "1992": 0.106,
+        "1993": 0.1163,
+        "1994": 0.1901,
+        "1995": 0.1527,
+        "1996": 0.1787,
+        "1997": 0.2003,
+        "1998": 0.2255,
+        "1999": 0.2301,
+        "2000": 0.1329,
+        "2001": 0.191,
+        "2002": 0.2011,
+        "2003": 0.1178,
+        "2004": 0.1263,
+        "2005": 0.1744,
+        "2006": 0.116,
+        "2007": 0.1554,
+        "2008": 0.1974,
+        "2009": 0.1321,
+        "2010": 0.1771,
+        "2011": 0.1834,
+        "2012": 0.1649,
+        "2013": 0.145,
+        "2014": 0.1519,
+        "2015": 0.1745,
+        "2017": 0.1509,
+        "2018": 0.1571,
+        "2019": 0.1322,
+        "2020": 0.1712,
+        "2021": 0.1869,
+        "2022": 0.1319,
+        "2023": 0.1312,
+        "2024": 0.1587
+      },
+      "stand_ins_300": {
+        "1967": 0.1024,
+        "1968": 0.1025,
+        "1969": 0.1299,
+        "1970": 0.1309,
+        "1971": 0.1631,
+        "1979": 0.1433,
+        "1980": 0.1177,
+        "1981": 0.0968,
+        "1982": 0.1153,
+        "1983": 0.134,
+        "1984": 0.1701,
+        "1985": 0.0983,
+        "1986": 0.101,
+        "1987": 0.1299,
+        "1988": 0.1089,
+        "1989": 0.1229,
+        "1990": 0.122,
+        "1991": 0.1436,
+        "1992": 0.1067,
+        "1993": 0.1141,
+        "1994": 0.1942,
+        "1995": 0.1528,
+        "1996": 0.1795,
+        "1997": 0.2067,
+        "1998": 0.225,
+        "1999": 0.2286,
+        "2000": 0.1295,
+        "2001": 0.1907,
+        "2002": 0.2014,
+        "2003": 0.1183,
+        "2004": 0.1247,
+        "2005": 0.1749,
+        "2006": 0.1177,
+        "2007": 0.1525,
+        "2008": 0.1918,
+        "2009": 0.1327,
+        "2010": 0.1746,
+        "2011": 0.1844,
+        "2012": 0.1621,
+        "2013": 0.1412,
+        "2014": 0.1482,
+        "2015": 0.1756,
+        "2017": 0.151,
+        "2018": 0.1527,
+        "2019": 0.1309,
+        "2020": 0.1704,
+        "2021": 0.1854,
+        "2022": 0.1295,
+        "2023": 0.1379,
+        "2024": 0.1525
+      },
+      "without_weather": {
+        "1967": 0.1165,
+        "1968": 0.1277,
+        "1969": 0.1163,
+        "1970": 0.1468,
+        "1971": 0.1633,
+        "1979": 0.1399,
+        "1980": 0.1145,
+        "1981": 0.0999,
+        "1982": 0.1204,
+        "1983": 0.1499,
+        "1984": 0.1695,
+        "1985": 0.1008,
+        "1986": 0.0944,
+        "1987": 0.1314,
+        "1988": 0.1089,
+        "1989": 0.1249,
+        "1990": 0.1291,
+        "1991": 0.1475,
+        "1992": 0.1069,
+        "1993": 0.1166,
+        "1994": 0.1947,
+        "1995": 0.1514,
+        "1996": 0.1781,
+        "1997": 0.2205,
+        "1998": 0.2219,
+        "1999": 0.2332,
+        "2000": 0.1283,
+        "2001": 0.1985,
+        "2002": 0.2119,
+        "2003": 0.1201,
+        "2004": 0.1217,
+        "2005": 0.1723,
+        "2006": 0.13,
+        "2007": 0.1499,
+        "2008": 0.182,
+        "2009": 0.136,
+        "2010": 0.1773,
+        "2011": 0.1936,
+        "2012": 0.1624,
+        "2013": 0.1381,
+        "2014": 0.1413,
+        "2015": 0.1716,
+        "2017": 0.1561,
+        "2018": 0.153,
+        "2019": 0.1391,
+        "2020": 0.1684,
+        "2021": 0.185,
+        "2022": 0.1315,
+        "2023": 0.132,
+        "2024": 0.1537
+      }
+    }
+  },
+  "circle": "MNBL",
+  "circle_counts_scored": 50,
+  "credit": "CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.",
+  "false_discovery_rate": 0.05,
+  "forecast": {
+    "chances": {
+      "scores": {
+        "history": 0.1613,
+        "pooled": 0.1484,
+        "stand_ins": 0.1475,
+        "without_weather": 0.1496
+      },
+      "strength": 100.0
+    },
+    "conditions": {
+      "fog": {
+        "counts": 50,
+        "matched": 43,
+        "recorded_some": 2,
+        "stand_in_some": 9
+      },
+      "rain_falling": {
+        "counts": 31,
+        "matched": 30,
+        "recorded_some": 3,
+        "stand_in_some": 4
+      },
+      "snow_falling": {
+        "counts": 32,
+        "matched": 27,
+        "recorded_some": 12,
+        "stand_in_some": 11
+      }
+    },
+    "numbers": {
+      "scores": {
+        "history": 0.9283,
+        "pooled": 0.7185,
+        "stand_ins": 0.7321,
+        "without_weather": 0.7541
+      },
+      "strength": 300.0
+    },
+    "ships": true,
+    "stand_ins": {
+      "high_f": {
+        "counts": 50,
+        "is_offset": false,
+        "mean_absolute_error": 2.32,
+        "mean_difference": -0.236,
+        "offset_error": 2.4155
+      },
+      "low_f": {
+        "counts": 50,
+        "is_offset": true,
+        "mean_absolute_error": 2.756,
+        "mean_difference": -1.292,
+        "offset_error": 2.7017
+      },
+      "max_wind_mph": {
+        "counts": 50,
+        "is_offset": true,
+        "mean_absolute_error": 5.9701,
+        "mean_difference": -5.3354,
+        "offset_error": 4.5395
+      },
+      "snow_depth_in": {
+        "counts": 50,
+        "is_offset": false,
+        "mean_absolute_error": 2.165,
+        "mean_difference": 1.335,
+        "offset_error": 2.2984
+      }
+    },
+    "water_ice": {
+      "inputs": [
+        "freezing_degree_days_7",
+        "freezing_degree_days_14",
+        "freezing_degree_days_28",
+        "thaw_degree_days_7",
+        "low_f",
+        "high_f",
+        "snow_depth_in",
+        "usual_level"
+      ],
+      "moving_water_frozen": {
+        "counts": 49,
+        "estimates": {
+          "linear": 0.7044,
+          "linear+lakes_frozen_share": 0.6974,
+          "logistic": 0.6903,
+          "logistic+lakes_frozen_share": 0.6856
+        },
+        "form": "logistic+lakes_frozen_share",
+        "is_estimable": false,
+        "mean_only": 0.6607,
+        "usual_level_only": 0.6678
+      },
+      "source": "Temperature before the count: the Iowa Environmental Mesonet's daily reanalysis (IEMRE), Iowa State University (https://mesonet.agron.iastate.edu/iemre/)",
+      "still_water_frozen": {
+        "counts": 50,
+        "estimates": {
+          "linear": 0.7828,
+          "linear+lakes_frozen_share": 0.8048,
+          "logistic": 0.755,
+          "logistic+lakes_frozen_share": 0.7774
+        },
+        "form": "logistic",
+        "is_estimable": true,
+        "mean_only": 0.8914,
+        "usual_level_only": 0.885
+      }
+    },
+    "wind_direction": {
+      "counts": 47,
+      "matched": 15,
+      "recorded_calm": 17,
+      "stand_in_calm": 0,
+      "within_one": 22
+    }
+  },
+  "input_spread": {
+    "fog": 0.2542,
+    "high_f": 12.7708,
+    "log_car_hours": 0.6864,
+    "log_feeder_hours": 1.4014,
+    "log_foot_hours": 1.0519,
+    "log_owling_hours": 0.7516,
+    "low_f": 14.3559,
+    "max_wind_mph": 7.3907,
+    "moving_water_frozen": 0.9318,
+    "rain_falling": 0.3847,
+    "snow_depth_in": 6.3636,
+    "snow_falling": 0.5703,
+    "still_water_frozen": 0.9655,
+    "wind_from_east": 0.6042,
+    "wind_from_north": 0.657
+  },
+  "north_of": {},
+  "numbers": {
+    "clear_effects": [
+      {
+        "adjusted_p_value": 0.0292,
+        "effect": -0.0496,
+        "species": "American Black Duck",
+        "standard_error": 0.0178,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0074,
+        "effect": 0.0791,
+        "species": "American Black Duck",
+        "standard_error": 0.024,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0016,
+        "effect": -0.1208,
+        "species": "American Coot",
+        "standard_error": 0.0323,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0005,
+        "effect": -0.0783,
+        "species": "American Coot",
+        "standard_error": 0.0193,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0441,
+        "effect": -0.0502,
+        "species": "American Coot",
+        "standard_error": 0.0191,
+        "term": "wind_from_east"
+      },
+      {
+        "adjusted_p_value": 0.0018,
+        "effect": 0.1298,
+        "species": "American Coot",
+        "standard_error": 0.0349,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0332,
+        "effect": -0.0436,
+        "species": "American Crow",
+        "standard_error": 0.016,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0005,
+        "effect": -0.071,
+        "species": "American Crow",
+        "standard_error": 0.0174,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1159,
+        "species": "American Crow",
+        "standard_error": 0.024,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2444,
+        "species": "American Crow",
+        "standard_error": 0.0298,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0181,
+        "effect": 0.039,
+        "species": "American Crow",
+        "standard_error": 0.0131,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0091,
+        "effect": 0.0816,
+        "species": "American Goldfinch",
+        "standard_error": 0.0253,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0181,
+        "effect": -0.0381,
+        "species": "American Goldfinch",
+        "standard_error": 0.0128,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.1475,
+        "species": "American Goldfinch",
+        "standard_error": 0.0324,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2009,
+        "species": "American Goldfinch",
+        "standard_error": 0.0312,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.127,
+        "species": "American Goldfinch",
+        "standard_error": 0.0208,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0248,
+        "effect": 0.0276,
+        "species": "American Goshawk",
+        "standard_error": 0.0096,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.006,
+        "effect": 0.1707,
+        "species": "American Herring Gull",
+        "standard_error": 0.0507,
+        "term": "low_f"
+      },
+      {
+        "adjusted_p_value": 0.0005,
+        "effect": -0.1892,
+        "species": "American Herring Gull",
+        "standard_error": 0.0463,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0126,
+        "effect": -0.0982,
+        "species": "American Herring Gull",
+        "standard_error": 0.0316,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0071,
+        "effect": 0.1287,
+        "species": "American Herring Gull",
+        "standard_error": 0.0388,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0017,
+        "effect": 0.1108,
+        "species": "American Herring Gull",
+        "standard_error": 0.0297,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1134,
+        "species": "American Kestrel",
+        "standard_error": 0.0199,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0051,
+        "effect": -0.0398,
+        "species": "American Kestrel",
+        "standard_error": 0.0116,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0009,
+        "effect": -0.0691,
+        "species": "American Kestrel",
+        "standard_error": 0.0175,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0358,
+        "effect": -0.0347,
+        "species": "American Kestrel",
+        "standard_error": 0.0128,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0159,
+        "effect": -0.0391,
+        "species": "American Kestrel",
+        "standard_error": 0.0129,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0005,
+        "effect": 0.0725,
+        "species": "American Kestrel",
+        "standard_error": 0.0176,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1225,
+        "species": "American Kestrel",
+        "standard_error": 0.0209,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0923,
+        "species": "American Kestrel",
+        "standard_error": 0.013,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.026,
+        "effect": -0.0551,
+        "species": "American Robin",
+        "standard_error": 0.0194,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1962,
+        "species": "American Robin",
+        "standard_error": 0.0347,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.006,
+        "effect": 0.0989,
+        "species": "American Robin",
+        "standard_error": 0.0294,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0177,
+        "effect": 0.0652,
+        "species": "American Tree Sparrow",
+        "standard_error": 0.0218,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0154,
+        "effect": 0.099,
+        "species": "American Tree Sparrow",
+        "standard_error": 0.0326,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2528,
+        "species": "American Tree Sparrow",
+        "standard_error": 0.0347,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0019,
+        "effect": -0.0696,
+        "species": "American White Pelican",
+        "standard_error": 0.0188,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0032,
+        "effect": 0.0385,
+        "species": "Bald Eagle",
+        "standard_error": 0.0108,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.001,
+        "effect": -0.0647,
+        "species": "Bald Eagle",
+        "standard_error": 0.0166,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.003,
+        "effect": -0.0795,
+        "species": "Bald Eagle",
+        "standard_error": 0.0223,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0979,
+        "species": "Bald Eagle",
+        "standard_error": 0.0141,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0283,
+        "effect": -0.0459,
+        "species": "Bald Eagle",
+        "standard_error": 0.0164,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.083,
+        "species": "Bald Eagle",
+        "standard_error": 0.0148,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0016,
+        "effect": 0.0983,
+        "species": "Bald Eagle",
+        "standard_error": 0.0262,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0445,
+        "species": "Barred Owl",
+        "standard_error": 0.0075,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0774,
+        "species": "Barred Owl",
+        "standard_error": 0.01,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1071,
+        "species": "Barred Owl",
+        "standard_error": 0.0128,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0263,
+        "effect": 0.0453,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.016,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0005,
+        "effect": -0.0318,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0078,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0386,
+        "effect": -0.0225,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0084,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0183,
+        "effect": -0.0286,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0097,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0099,
+        "effect": -0.0173,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0054,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1173,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0121,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0631,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0107,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0015,
+        "effect": -0.0436,
+        "species": "Black-capped Chickadee",
+        "standard_error": 0.0116,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0375,
+        "effect": -0.0329,
+        "species": "Black-capped Chickadee",
+        "standard_error": 0.0123,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.214,
+        "species": "Black-capped Chickadee",
+        "standard_error": 0.0163,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1861,
+        "species": "Black-capped Chickadee",
+        "standard_error": 0.021,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0626,
+        "species": "Black-capped Chickadee",
+        "standard_error": 0.0101,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0727,
+        "species": "Black-capped Chickadee",
+        "standard_error": 0.01,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0951,
+        "species": "Blue Jay",
+        "standard_error": 0.0123,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1024,
+        "species": "Blue Jay",
+        "standard_error": 0.0191,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1532,
+        "species": "Blue Jay",
+        "standard_error": 0.0161,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1987,
+        "species": "Blue Jay",
+        "standard_error": 0.0278,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.0621,
+        "species": "Blue Jay",
+        "standard_error": 0.0141,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0005,
+        "effect": 0.0417,
+        "species": "Blue Jay",
+        "standard_error": 0.0103,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0115,
+        "effect": 0.0603,
+        "species": "Brown Creeper",
+        "standard_error": 0.0192,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0125,
+        "effect": -0.0504,
+        "species": "Brown Creeper",
+        "standard_error": 0.0162,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1685,
+        "species": "Brown Creeper",
+        "standard_error": 0.0188,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0092,
+        "effect": 0.0413,
+        "species": "Brown Creeper",
+        "standard_error": 0.0128,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0725,
+        "species": "Brown Creeper",
+        "standard_error": 0.0106,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0174,
+        "effect": -0.0527,
+        "species": "Bufflehead",
+        "standard_error": 0.0176,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0039,
+        "effect": -0.1049,
+        "species": "Bufflehead",
+        "standard_error": 0.03,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0004,
+        "effect": -0.0856,
+        "species": "Bufflehead",
+        "standard_error": 0.0206,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0432,
+        "effect": 0.0416,
+        "species": "Bufflehead",
+        "standard_error": 0.0158,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.4225,
+        "species": "Canada Goose",
+        "standard_error": 0.0589,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": -0.2092,
+        "species": "Canada Goose",
+        "standard_error": 0.047,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0005,
+        "effect": 0.2052,
+        "species": "Canada Goose",
+        "standard_error": 0.0504,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0062,
+        "effect": 0.1512,
+        "species": "Canada Goose",
+        "standard_error": 0.0451,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0244,
+        "effect": 0.1031,
+        "species": "Canada Goose",
+        "standard_error": 0.036,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0099,
+        "effect": -0.5562,
+        "species": "Canada Goose",
+        "standard_error": 0.1738,
+        "term": "snow_depth_in_x_open_water"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.3063,
+        "species": "Cedar Waxwing",
+        "standard_error": 0.0352,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0004,
+        "effect": 0.1633,
+        "species": "Cedar Waxwing",
+        "standard_error": 0.0394,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1513,
+        "species": "Cedar Waxwing",
+        "standard_error": 0.0325,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0171,
+        "effect": 0.0728,
+        "species": "Common Grackle",
+        "standard_error": 0.0243,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": -0.1171,
+        "species": "Common Merganser",
+        "standard_error": 0.0297,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.001,
+        "effect": 0.1031,
+        "species": "Common Merganser",
+        "standard_error": 0.0264,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0356,
+        "effect": 0.028,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0103,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0039,
+        "effect": 0.0497,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0142,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0101,
+        "effect": 0.0433,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0136,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0761,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0101,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0197,
+        "effect": -0.1193,
+        "species": "Dark-eyed Junco",
+        "standard_error": 0.0406,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0061,
+        "effect": 0.0791,
+        "species": "Dark-eyed Junco",
+        "standard_error": 0.0235,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2091,
+        "species": "Dark-eyed Junco",
+        "standard_error": 0.0287,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0495,
+        "effect": 0.0404,
+        "species": "Dark-eyed Junco",
+        "standard_error": 0.0157,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0286,
+        "effect": -0.0426,
+        "species": "Double-crested Cormorant",
+        "standard_error": 0.0152,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0098,
+        "effect": -0.0377,
+        "species": "Double-crested Cormorant",
+        "standard_error": 0.0118,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0481,
+        "species": "Downy Woodpecker",
+        "standard_error": 0.0085,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0004,
+        "effect": -0.0384,
+        "species": "Downy Woodpecker",
+        "standard_error": 0.0093,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1838,
+        "species": "Downy Woodpecker",
+        "standard_error": 0.0121,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1463,
+        "species": "Downy Woodpecker",
+        "standard_error": 0.0199,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0825,
+        "species": "Downy Woodpecker",
+        "standard_error": 0.0094,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.056,
+        "species": "Downy Woodpecker",
+        "standard_error": 0.0088,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0321,
+        "effect": 0.1047,
+        "species": "Eastern Bluebird",
+        "standard_error": 0.0381,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0007,
+        "effect": -0.039,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0098,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0168,
+        "effect": -0.0319,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0106,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0086,
+        "effect": 0.0451,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0139,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.017,
+        "effect": 0.0309,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0103,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2656,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0217,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1789,
+        "species": "European Starling",
+        "standard_error": 0.0304,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0275,
+        "effect": -0.044,
+        "species": "European Starling",
+        "standard_error": 0.0156,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1386,
+        "species": "European Starling",
+        "standard_error": 0.0282,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.293,
+        "species": "European Starling",
+        "standard_error": 0.0403,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0729,
+        "species": "European Starling",
+        "standard_error": 0.0157,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": -0.1053,
+        "species": "Gadwall",
+        "standard_error": 0.0246,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.1094,
+        "species": "Gadwall",
+        "standard_error": 0.0249,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.01,
+        "effect": -0.0636,
+        "species": "Golden-crowned Kinglet",
+        "standard_error": 0.0199,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1094,
+        "species": "Golden-crowned Kinglet",
+        "standard_error": 0.0168,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0736,
+        "species": "Golden-crowned Kinglet",
+        "standard_error": 0.0153,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0113,
+        "effect": -0.0306,
+        "species": "Great Blue Heron",
+        "standard_error": 0.0097,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0088,
+        "effect": 0.0384,
+        "species": "Great Blue Heron",
+        "standard_error": 0.0118,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0264,
+        "effect": 0.0339,
+        "species": "Great Blue Heron",
+        "standard_error": 0.012,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.015,
+        "effect": -0.0496,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0163,
+        "term": "low_f"
+      },
+      {
+        "adjusted_p_value": 0.0111,
+        "effect": 0.0549,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0174,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0779,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0078,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1641,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0117,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0048,
+        "effect": 0.0445,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0129,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2479,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0144,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0294,
+        "effect": -0.0487,
+        "species": "Green-winged Teal",
+        "standard_error": 0.0175,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0502,
+        "species": "Hairy Woodpecker",
+        "standard_error": 0.0096,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0358,
+        "effect": 0.0249,
+        "species": "Hairy Woodpecker",
+        "standard_error": 0.0092,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.194,
+        "species": "Hairy Woodpecker",
+        "standard_error": 0.0139,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1236,
+        "species": "Hairy Woodpecker",
+        "standard_error": 0.0167,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0904,
+        "species": "Hairy Woodpecker",
+        "standard_error": 0.0099,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.0355,
+        "species": "Hairy Woodpecker",
+        "standard_error": 0.0082,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0054,
+        "effect": -0.0606,
+        "species": "Hooded Merganser",
+        "standard_error": 0.0178,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0082,
+        "effect": 0.0599,
+        "species": "Hooded Merganser",
+        "standard_error": 0.0183,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0098,
+        "effect": 0.1446,
+        "species": "House Finch",
+        "standard_error": 0.0451,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0183,
+        "effect": -0.088,
+        "species": "House Finch",
+        "standard_error": 0.0297,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0005,
+        "effect": 0.1437,
+        "species": "House Finch",
+        "standard_error": 0.0352,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.203,
+        "species": "House Finch",
+        "standard_error": 0.0302,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0015,
+        "effect": 0.1211,
+        "species": "House Finch",
+        "standard_error": 0.0322,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0144,
+        "effect": 0.1,
+        "species": "House Finch",
+        "standard_error": 0.0326,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.024,
+        "effect": -0.0459,
+        "species": "House Sparrow",
+        "standard_error": 0.016,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0153,
+        "effect": 0.0965,
+        "species": "House Sparrow",
+        "standard_error": 0.0317,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.235,
+        "species": "House Sparrow",
+        "standard_error": 0.033,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0194,
+        "effect": 0.0458,
+        "species": "House Sparrow",
+        "standard_error": 0.0156,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.0774,
+        "species": "House Sparrow",
+        "standard_error": 0.0181,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0068,
+        "effect": -0.1021,
+        "species": "Lesser Scaup",
+        "standard_error": 0.0307,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.1009,
+        "species": "Lesser Scaup",
+        "standard_error": 0.0184,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0264,
+        "effect": 0.0842,
+        "species": "Lesser Scaup",
+        "standard_error": 0.0297,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0105,
+        "effect": 0.1673,
+        "species": "Mallard",
+        "standard_error": 0.0527,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": -0.1187,
+        "species": "Mallard",
+        "standard_error": 0.0301,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0283,
+        "effect": -0.0632,
+        "species": "Mallard",
+        "standard_error": 0.0226,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.205,
+        "species": "Mallard",
+        "standard_error": 0.0379,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1622,
+        "species": "Mallard",
+        "standard_error": 0.0302,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0264,
+        "effect": -0.0131,
+        "species": "Merlin",
+        "standard_error": 0.0046,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0283,
+        "effect": 0.0119,
+        "species": "Merlin",
+        "standard_error": 0.0042,
+        "term": "wind_from_north"
+      },
+      {
+        "adjusted_p_value": 0.0082,
+        "effect": 0.0224,
+        "species": "Merlin",
+        "standard_error": 0.0068,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0011,
+        "effect": -0.0836,
+        "species": "Mourning Dove",
+        "standard_error": 0.0216,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0183,
+        "effect": 0.0967,
+        "species": "Mourning Dove",
+        "standard_error": 0.0326,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0011,
+        "effect": 0.1112,
+        "species": "Mourning Dove",
+        "standard_error": 0.0287,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.1201,
+        "species": "Mourning Dove",
+        "standard_error": 0.027,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2116,
+        "species": "Mourning Dove",
+        "standard_error": 0.0269,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0009,
+        "effect": 0.0795,
+        "species": "Mourning Dove",
+        "standard_error": 0.0203,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0133,
+        "effect": 0.0519,
+        "species": "Northern Cardinal",
+        "standard_error": 0.0168,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.0606,
+        "species": "Northern Cardinal",
+        "standard_error": 0.0132,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0129,
+        "effect": 0.0393,
+        "species": "Northern Cardinal",
+        "standard_error": 0.0127,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1131,
+        "species": "Northern Cardinal",
+        "standard_error": 0.0173,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1487,
+        "species": "Northern Cardinal",
+        "standard_error": 0.0256,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0824,
+        "species": "Northern Cardinal",
+        "standard_error": 0.0124,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1259,
+        "species": "Northern Flicker",
+        "standard_error": 0.0147,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0028,
+        "effect": -0.0479,
+        "species": "Northern Shrike",
+        "standard_error": 0.0133,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0978,
+        "species": "Northern Shrike",
+        "standard_error": 0.0158,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1133,
+        "species": "Northern Shrike",
+        "standard_error": 0.0151,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0553,
+        "species": "Northern Shrike",
+        "standard_error": 0.0115,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0181,
+        "effect": 0.0508,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.0171,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0634,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.01,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0159,
+        "effect": -0.0339,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.0112,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0888,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.0153,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.0678,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.0152,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0473,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.0097,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0011,
+        "effect": 0.1925,
+        "species": "Pine Siskin",
+        "standard_error": 0.05,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.2106,
+        "species": "Pine Siskin",
+        "standard_error": 0.0493,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0321,
+        "effect": -0.1226,
+        "species": "Purple Finch",
+        "standard_error": 0.0446,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0294,
+        "effect": 0.0638,
+        "species": "Purple Finch",
+        "standard_error": 0.0229,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.022,
+        "effect": 0.125,
+        "species": "Purple Finch",
+        "standard_error": 0.0431,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0011,
+        "effect": 0.1031,
+        "species": "Purple Finch",
+        "standard_error": 0.0267,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0305,
+        "effect": 0.0286,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0103,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0059,
+        "effect": -0.0356,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0105,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1456,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0128,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0947,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0156,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0019,
+        "effect": 0.0458,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0124,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0059,
+        "effect": 0.0344,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0102,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.009,
+        "effect": -0.083,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0256,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1647,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0278,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0014,
+        "effect": 0.1143,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0301,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": 0.1,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0252,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0013,
+        "effect": 0.0766,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0201,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.015,
+        "effect": 0.022,
+        "species": "Red-shouldered Hawk",
+        "standard_error": 0.0072,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0012,
+        "effect": -0.0816,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0213,
+        "term": "low_f"
+      },
+      {
+        "adjusted_p_value": 0.0052,
+        "effect": 0.092,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0269,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0223,
+        "effect": -0.0349,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0121,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0012,
+        "effect": -0.0562,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0147,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0839,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0122,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0023,
+        "effect": -0.0417,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0114,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0916,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0149,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1621,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0193,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0638,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0129,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0424,
+        "effect": -0.0628,
+        "species": "Red-winged Blackbird",
+        "standard_error": 0.0238,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0275,
+        "effect": 0.1174,
+        "species": "Red-winged Blackbird",
+        "standard_error": 0.0417,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2474,
+        "species": "Redpoll",
+        "standard_error": 0.0525,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.2229,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.0465,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0005,
+        "effect": -0.242,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.0591,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.1955,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.0361,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.01,
+        "effect": 0.1233,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.0387,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0321,
+        "effect": -0.0528,
+        "species": "Ring-necked Pheasant",
+        "standard_error": 0.0192,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1876,
+        "species": "Ring-necked Pheasant",
+        "standard_error": 0.0348,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0446,
+        "effect": 0.0793,
+        "species": "Ring-necked Pheasant",
+        "standard_error": 0.0303,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1748,
+        "species": "Ring-necked Pheasant",
+        "standard_error": 0.0303,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2175,
+        "species": "Rock Pigeon",
+        "standard_error": 0.04,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1841,
+        "species": "Rock Pigeon",
+        "standard_error": 0.0334,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0159,
+        "effect": 0.0924,
+        "species": "Rock Pigeon",
+        "standard_error": 0.0305,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.0699,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0159,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0941,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0179,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1351,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0225,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0013,
+        "effect": -0.0314,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0082,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0061,
+        "effect": 0.0389,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0116,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0327,
+        "effect": 0.0329,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.012,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0432,
+        "effect": 0.0211,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.008,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0521,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0094,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0379,
+        "effect": -0.0597,
+        "species": "Snow Goose",
+        "standard_error": 0.0223,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0197,
+        "effect": 0.0749,
+        "species": "Snow Goose",
+        "standard_error": 0.0255,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0179,
+        "effect": -0.3155,
+        "species": "Snow Goose",
+        "standard_error": 0.1058,
+        "term": "moving_water_frozen_x_open_water"
+      },
+      {
+        "adjusted_p_value": 0.0092,
+        "effect": -0.0137,
+        "species": "Snowy Owl",
+        "standard_error": 0.0042,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0333,
+        "effect": 0.0174,
+        "species": "Snowy Owl",
+        "standard_error": 0.0064,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0016,
+        "effect": -0.0413,
+        "species": "Song Sparrow",
+        "standard_error": 0.011,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1074,
+        "species": "Song Sparrow",
+        "standard_error": 0.0191,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1253,
+        "species": "Song Sparrow",
+        "standard_error": 0.0206,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0056,
+        "effect": 0.0463,
+        "species": "Song Sparrow",
+        "standard_error": 0.0136,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0377,
+        "effect": -0.026,
+        "species": "Swamp Sparrow",
+        "standard_error": 0.0097,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0685,
+        "species": "Swamp Sparrow",
+        "standard_error": 0.012,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0181,
+        "effect": 0.0369,
+        "species": "Swamp Sparrow",
+        "standard_error": 0.0124,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0652,
+        "species": "Swamp Sparrow",
+        "standard_error": 0.0121,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0148,
+        "effect": -0.0452,
+        "species": "Trumpeter Swan",
+        "standard_error": 0.0148,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0211,
+        "effect": -0.0394,
+        "species": "Trumpeter Swan",
+        "standard_error": 0.0135,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0009,
+        "effect": -0.0528,
+        "species": "Trumpeter Swan",
+        "standard_error": 0.0135,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0568,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.0106,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": -0.0456,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.01,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0009,
+        "effect": -0.0376,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.0096,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.232,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.0132,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1424,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.0186,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0695,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.01,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0598,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.0097,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0321,
+        "effect": 0.04,
+        "species": "White-throated Sparrow",
+        "standard_error": 0.0145,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0381,
+        "effect": 0.0348,
+        "species": "White-throated Sparrow",
+        "standard_error": 0.013,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0013,
+        "effect": 0.11,
+        "species": "Wild Turkey",
+        "standard_error": 0.0289,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0019,
+        "effect": 0.1039,
+        "species": "Wild Turkey",
+        "standard_error": 0.0281,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1896,
+        "species": "Wild Turkey",
+        "standard_error": 0.0388,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0004,
+        "effect": 0.1062,
+        "species": "Wild Turkey",
+        "standard_error": 0.0257,
+        "term": "log_owling_hours"
+      }
+    ],
+    "effects": {
+      "fog": {
+        "clear_negative": 6,
+        "clear_positive": 0,
+        "mean_effect": -0.0111,
+        "negative": 51,
+        "positive": 21,
+        "species": 72
+      },
+      "fog_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0564,
+        "negative": 14,
+        "positive": 6,
+        "species": 20
+      },
+      "high_f": {
+        "clear_negative": 2,
+        "clear_positive": 9,
+        "mean_effect": 0.0228,
+        "negative": 20,
+        "positive": 52,
+        "species": 72
+      },
+      "high_f_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0715,
+        "negative": 7,
+        "positive": 13,
+        "species": 20
+      },
+      "log_car_hours": {
+        "clear_negative": 0,
+        "clear_positive": 42,
+        "mean_effect": 0.0916,
+        "negative": 3,
+        "positive": 69,
+        "species": 72
+      },
+      "log_feeder_hours": {
+        "clear_negative": 2,
+        "clear_positive": 19,
+        "mean_effect": 0.022,
+        "negative": 24,
+        "positive": 48,
+        "species": 72
+      },
+      "log_foot_hours": {
+        "clear_negative": 0,
+        "clear_positive": 48,
+        "mean_effect": 0.0922,
+        "negative": 1,
+        "positive": 71,
+        "species": 72
+      },
+      "log_owling_hours": {
+        "clear_negative": 0,
+        "clear_positive": 34,
+        "mean_effect": 0.0522,
+        "negative": 7,
+        "positive": 65,
+        "species": 72
+      },
+      "low_f": {
+        "clear_negative": 2,
+        "clear_positive": 1,
+        "mean_effect": 0.0011,
+        "negative": 40,
+        "positive": 32,
+        "species": 72
+      },
+      "low_f_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0377,
+        "negative": 16,
+        "positive": 4,
+        "species": 20
+      },
+      "max_wind_mph": {
+        "clear_negative": 18,
+        "clear_positive": 1,
+        "mean_effect": -0.0176,
+        "negative": 49,
+        "positive": 23,
+        "species": 72
+      },
+      "max_wind_mph_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0199,
+        "negative": 11,
+        "positive": 9,
+        "species": 20
+      },
+      "moving_water_frozen": {
+        "clear_negative": 11,
+        "clear_positive": 1,
+        "mean_effect": -0.0153,
+        "negative": 45,
+        "positive": 27,
+        "species": 72
+      },
+      "moving_water_frozen_x_open_water": {
+        "clear_negative": 1,
+        "clear_positive": 0,
+        "mean_effect": -0.0286,
+        "negative": 12,
+        "positive": 8,
+        "species": 20
+      },
+      "rain_falling": {
+        "clear_negative": 13,
+        "clear_positive": 0,
+        "mean_effect": -0.0226,
+        "negative": 60,
+        "positive": 12,
+        "species": 72
+      },
+      "rain_falling_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0297,
+        "negative": 8,
+        "positive": 12,
+        "species": 20
+      },
+      "snow_depth_in": {
+        "clear_negative": 13,
+        "clear_positive": 6,
+        "mean_effect": -0.0208,
+        "negative": 47,
+        "positive": 25,
+        "species": 72
+      },
+      "snow_depth_in_x_open_water": {
+        "clear_negative": 1,
+        "clear_positive": 0,
+        "mean_effect": -0.0282,
+        "negative": 10,
+        "positive": 10,
+        "species": 20
+      },
+      "snow_falling": {
+        "clear_negative": 8,
+        "clear_positive": 3,
+        "mean_effect": -0.0089,
+        "negative": 54,
+        "positive": 18,
+        "species": 72
+      },
+      "snow_falling_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0163,
+        "negative": 11,
+        "positive": 9,
+        "species": 20
+      },
+      "still_water_frozen": {
+        "clear_negative": 10,
+        "clear_positive": 7,
+        "mean_effect": -0.0096,
+        "negative": 31,
+        "positive": 41,
+        "species": 72
+      },
+      "still_water_frozen_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.035,
+        "negative": 9,
+        "positive": 11,
+        "species": 20
+      },
+      "wind_from_east": {
+        "clear_negative": 1,
+        "clear_positive": 0,
+        "mean_effect": -0.0002,
+        "negative": 39,
+        "positive": 33,
+        "species": 72
+      },
+      "wind_from_east_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.111,
+        "negative": 1,
+        "positive": 19,
+        "species": 20
+      },
+      "wind_from_north": {
+        "clear_negative": 0,
+        "clear_positive": 1,
+        "mean_effect": 0.0006,
+        "negative": 35,
+        "positive": 37,
+        "species": 72
+      },
+      "wind_from_north_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0316,
+        "negative": 8,
+        "positive": 12,
+        "species": 20
+      }
+    },
+    "groups": {
+      "finches and irruptives": {
+        "scores": {
+          "alone": 2.1127,
+          "history": 2.0919,
+          "pooled_1": 2.6232,
+          "pooled_10": 2.1162,
+          "pooled_100": 1.9026,
+          "pooled_3": 2.3722,
+          "pooled_30": 1.9617,
+          "pooled_300": 1.8979,
+          "pooled_nested": 1.9002,
+          "stand_ins_1": 2.9746,
+          "stand_ins_10": 2.1838,
+          "stand_ins_100": 1.8512,
+          "stand_ins_3": 2.603,
+          "stand_ins_30": 1.9384,
+          "stand_ins_300": 1.8472,
+          "without_weather": 1.9387
+        },
+        "species": 7
+      },
+      "ground feeders": {
+        "scores": {
+          "alone": 0.6288,
+          "history": 0.7934,
+          "pooled_1": 0.7611,
+          "pooled_10": 0.6329,
+          "pooled_100": 0.5655,
+          "pooled_3": 0.7007,
+          "pooled_30": 0.5876,
+          "pooled_300": 0.5609,
+          "pooled_nested": 0.5635,
+          "stand_ins_1": 0.9547,
+          "stand_ins_10": 0.6852,
+          "stand_ins_100": 0.5846,
+          "stand_ins_3": 0.8191,
+          "stand_ins_30": 0.6129,
+          "stand_ins_300": 0.58,
+          "without_weather": 0.5734
+        },
+        "species": 14
+      },
+      "gulls": {
+        "scores": {
+          "alone": 2.4149,
+          "history": 2.7225,
+          "pooled_1": 3.3391,
+          "pooled_10": 2.4395,
+          "pooled_100": 2.1163,
+          "pooled_3": 2.8987,
+          "pooled_30": 2.19,
+          "pooled_300": 2.1306,
+          "pooled_nested": 2.1431,
+          "stand_ins_1": 3.2283,
+          "stand_ins_10": 2.4638,
+          "stand_ins_100": 2.1571,
+          "stand_ins_3": 2.8777,
+          "stand_ins_30": 2.2231,
+          "stand_ins_300": 2.1767,
+          "without_weather": 2.4858
+        },
+        "species": 4
+      },
+      "other": {
+        "scores": {
+          "alone": 0.424,
+          "history": 0.4945,
+          "pooled_1": 0.528,
+          "pooled_10": 0.4265,
+          "pooled_100": 0.3827,
+          "pooled_3": 0.4777,
+          "pooled_30": 0.3963,
+          "pooled_300": 0.3796,
+          "pooled_nested": 0.3803,
+          "stand_ins_1": 0.6528,
+          "stand_ins_10": 0.4856,
+          "stand_ins_100": 0.3998,
+          "stand_ins_3": 0.5818,
+          "stand_ins_30": 0.4255,
+          "stand_ins_300": 0.3939,
+          "without_weather": 0.3806
+        },
+        "species": 12
+      },
+      "owls": {
+        "scores": {
+          "alone": 0.2624,
+          "history": 0.2592,
+          "pooled_1": 0.3118,
+          "pooled_10": 0.2594,
+          "pooled_100": 0.2345,
+          "pooled_3": 0.2866,
+          "pooled_30": 0.2425,
+          "pooled_300": 0.232,
+          "pooled_nested": 0.2319,
+          "stand_ins_1": 0.4219,
+          "stand_ins_10": 0.3134,
+          "stand_ins_100": 0.2432,
+          "stand_ins_3": 0.3776,
+          "stand_ins_30": 0.2655,
+          "stand_ins_300": 0.2386,
+          "without_weather": 0.2367
+        },
+        "species": 4
+      },
+      "raptors": {
+        "scores": {
+          "alone": 0.2705,
+          "history": 0.3123,
+          "pooled_1": 0.3204,
+          "pooled_10": 0.2737,
+          "pooled_100": 0.2539,
+          "pooled_3": 0.2964,
+          "pooled_30": 0.2602,
+          "pooled_300": 0.2527,
+          "pooled_nested": 0.2525,
+          "stand_ins_1": 0.4305,
+          "stand_ins_10": 0.3135,
+          "stand_ins_100": 0.2639,
+          "stand_ins_3": 0.3752,
+          "stand_ins_30": 0.2784,
+          "stand_ins_300": 0.2607,
+          "without_weather": 0.2503
+        },
+        "species": 10
+      },
+      "waterfowl": {
+        "scores": {
+          "alone": 0.9444,
+          "history": 1.1643,
+          "pooled_1": 1.1943,
+          "pooled_10": 0.9504,
+          "pooled_100": 0.8356,
+          "pooled_3": 1.079,
+          "pooled_30": 0.8706,
+          "pooled_300": 0.8295,
+          "pooled_nested": 0.8331,
+          "stand_ins_1": 1.4203,
+          "stand_ins_10": 1.0629,
+          "stand_ins_100": 0.8756,
+          "stand_ins_3": 1.25,
+          "stand_ins_30": 0.942,
+          "stand_ins_300": 0.8538,
+          "without_weather": 0.8697
+        },
+        "species": 16
+      },
+      "woodpeckers": {
+        "scores": {
+          "alone": 0.1699,
+          "history": 0.2939,
+          "pooled_1": 0.2097,
+          "pooled_10": 0.1673,
+          "pooled_100": 0.155,
+          "pooled_3": 0.1884,
+          "pooled_30": 0.1566,
+          "pooled_300": 0.1575,
+          "pooled_nested": 0.1575,
+          "stand_ins_1": 0.2844,
+          "stand_ins_10": 0.2316,
+          "stand_ins_100": 0.202,
+          "stand_ins_3": 0.2595,
+          "stand_ins_30": 0.2119,
+          "stand_ins_300": 0.2008,
+          "without_weather": 0.1638
+        },
+        "species": 5
+      }
+    },
+    "nested_strengths": {
+      "100": 1,
+      "300": 49
+    },
+    "regional_fits": {
+      "circles_median": 170.0,
+      "circles_range": [
+        34,
+        187
+      ],
+      "counts_median": 6193.5
+    },
+    "scores": {
+      "alone": 0.8063,
+      "history": 0.9283,
+      "pooled_1": 1.0183,
+      "pooled_10": 0.8107,
+      "pooled_100": 0.721,
+      "pooled_3": 0.9175,
+      "pooled_30": 0.7466,
+      "pooled_300": 0.7185,
+      "pooled_nested": 0.7208,
+      "stand_ins_1": 1.1816,
+      "stand_ins_10": 0.8766,
+      "stand_ins_100": 0.7389,
+      "stand_ins_3": 1.0381,
+      "stand_ins_30": 0.7795,
+      "stand_ins_300": 0.7321,
+      "without_weather": 0.7541
+    },
+    "species": 72,
+    "year_scores": {
+      "alone": {
+        "1967": 0.9185,
+        "1968": 1.7886,
+        "1969": 1.3447,
+        "1970": 0.6893,
+        "1971": 0.9398,
+        "1979": 0.9157,
+        "1980": 0.8199,
+        "1981": 0.5699,
+        "1982": 0.6539,
+        "1983": 1.0238,
+        "1984": 0.6403,
+        "1985": 0.5211,
+        "1986": 0.6833,
+        "1987": 1.2502,
+        "1988": 0.8096,
+        "1989": 0.8727,
+        "1990": 0.5318,
+        "1991": 1.0939,
+        "1992": 1.1471,
+        "1993": 0.7082,
+        "1994": 0.787,
+        "1995": 0.638,
+        "1996": 0.8158,
+        "1997": 0.6048,
+        "1998": 1.0363,
+        "1999": 1.0674,
+        "2000": 0.7016,
+        "2001": 1.0603,
+        "2002": 0.6448,
+        "2003": 0.759,
+        "2004": 0.4975,
+        "2005": 0.374,
+        "2006": 0.3977,
+        "2007": 0.5759,
+        "2008": 0.838,
+        "2009": 0.5251,
+        "2010": 0.7103,
+        "2011": 0.8394,
+        "2012": 0.9523,
+        "2013": 0.9643,
+        "2014": 0.7647,
+        "2015": 0.7965,
+        "2017": 0.7894,
+        "2018": 0.6924,
+        "2019": 0.9119,
+        "2020": 0.7159,
+        "2021": 0.7116,
+        "2022": 0.4698,
+        "2023": 0.9452,
+        "2024": 0.8066
+      },
+      "history": {
+        "1967": 2.5073,
+        "1968": 1.1382,
+        "1969": 1.6462,
+        "1970": 0.8896,
+        "1971": 1.5346,
+        "1979": 1.1222,
+        "1980": 0.6958,
+        "1981": 0.5002,
+        "1982": 0.8285,
+        "1983": 0.7764,
+        "1984": 0.6669,
+        "1985": 0.6766,
+        "1986": 0.604,
+        "1987": 0.9221,
+        "1988": 0.7871,
+        "1989": 0.8392,
+        "1990": 0.5441,
+        "1991": 0.9343,
+        "1992": 1.3204,
+        "1993": 1.3994,
+        "1994": 1.5144,
+        "1995": 0.7316,
+        "1996": 0.9245,
+        "1997": 1.0763,
+        "1998": 1.3183,
+        "1999": 1.4366,
+        "2000": 0.717,
+        "2001": 1.231,
+        "2002": 0.6789,
+        "2003": 0.8041,
+        "2004": 0.6035,
+        "2005": 0.6417,
+        "2006": 0.4962,
+        "2007": 0.6658,
+        "2008": 1.1863,
+        "2009": 0.5946,
+        "2010": 0.7546,
+        "2011": 0.8544,
+        "2012": 1.2481,
+        "2013": 1.4148,
+        "2014": 0.808,
+        "2015": 1.0096,
+        "2017": 0.8674,
+        "2018": 0.5395,
+        "2019": 0.8696,
+        "2020": 0.8272,
+        "2021": 0.6526,
+        "2022": 0.4736,
+        "2023": 0.7469,
+        "2024": 0.3929
+      },
+      "pooled_1": {
+        "1967": 1.1869,
+        "1968": 2.7288,
+        "1969": 3.2157,
+        "1970": 0.7874,
+        "1971": 1.1749,
+        "1979": 1.542,
+        "1980": 0.9121,
+        "1981": 0.661,
+        "1982": 0.8376,
+        "1983": 1.5791,
+        "1984": 0.8085,
+        "1985": 0.6787,
+        "1986": 0.701,
+        "1987": 1.4742,
+        "1988": 1.0625,
+        "1989": 0.9147,
+        "1990": 0.615,
+        "1991": 1.5814,
+        "1992": 1.5149,
+        "1993": 0.6351,
+        "1994": 0.8228,
+        "1995": 0.6896,
+        "1996": 0.8324,
+        "1997": 0.5931,
+        "1998": 1.1511,
+        "1999": 1.06,
+        "2000": 0.8808,
+        "2001": 1.0821,
+        "2002": 0.6968,
+        "2003": 0.7361,
+        "2004": 0.5212,
+        "2005": 0.4189,
+        "2006": 0.4285,
+        "2007": 0.6446,
+        "2008": 0.8938,
+        "2009": 0.7185,
+        "2010": 0.9947,
+        "2011": 1.0643,
+        "2012": 1.2042,
+        "2013": 1.1777,
+        "2014": 0.8284,
+        "2015": 0.8047,
+        "2017": 0.7968,
+        "2018": 0.9756,
+        "2019": 1.1197,
+        "2020": 0.8213,
+        "2021": 0.8834,
+        "2022": 0.5908,
+        "2023": 1.349,
+        "2024": 1.5236
+      },
+      "pooled_10": {
+        "1967": 0.9745,
+        "1968": 1.7588,
+        "1969": 1.5774,
+        "1970": 0.6814,
+        "1971": 0.9353,
+        "1979": 0.9298,
+        "1980": 0.7875,
+        "1981": 0.5483,
+        "1982": 0.657,
+        "1983": 1.0056,
+        "1984": 0.6295,
+        "1985": 0.5071,
+        "1986": 0.702,
+        "1987": 1.2361,
+        "1988": 0.7967,
+        "1989": 0.8712,
+        "1990": 0.5284,
+        "1991": 1.0914,
+        "1992": 1.153,
+        "1993": 0.6924,
+        "1994": 0.8042,
+        "1995": 0.6222,
+        "1996": 0.8216,
+        "1997": 0.592,
+        "1998": 1.0116,
+        "1999": 1.0626,
+        "2000": 0.6897,
+        "2001": 1.0226,
+        "2002": 0.6505,
+        "2003": 0.7332,
+        "2004": 0.4983,
+        "2005": 0.3783,
+        "2006": 0.3953,
+        "2007": 0.5715,
+        "2008": 0.8354,
+        "2009": 0.5444,
+        "2010": 0.7399,
+        "2011": 0.8898,
+        "2012": 0.9759,
+        "2013": 0.9812,
+        "2014": 0.7347,
+        "2015": 0.7977,
+        "2017": 0.7695,
+        "2018": 0.7225,
+        "2019": 0.919,
+        "2020": 0.7255,
+        "2021": 0.7179,
+        "2022": 0.461,
+        "2023": 0.9498,
+        "2024": 0.8514
+      },
+      "pooled_100": {
+        "1967": 0.9303,
+        "1968": 1.0764,
+        "1969": 1.0244,
+        "1970": 0.6711,
+        "1971": 0.8582,
+        "1979": 0.6193,
+        "1980": 0.6887,
+        "1981": 0.4515,
+        "1982": 0.6234,
+        "1983": 0.678,
+        "1984": 0.6392,
+        "1985": 0.4172,
+        "1986": 0.6981,
+        "1987": 1.0388,
+        "1988": 0.7635,
+        "1989": 0.8509,
+        "1990": 0.4456,
+        "1991": 0.8587,
+        "1992": 0.9266,
+        "1993": 0.8121,
+        "1994": 0.8416,
+        "1995": 0.6471,
+        "1996": 0.7922,
+        "1997": 0.6006,
+        "1998": 1.0317,
+        "1999": 1.1204,
+        "2000": 0.5398,
+        "2001": 1.0203,
+        "2002": 0.5844,
+        "2003": 0.7038,
+        "2004": 0.5029,
+        "2005": 0.3895,
+        "2006": 0.3815,
+        "2007": 0.5626,
+        "2008": 0.8095,
+        "2009": 0.5231,
+        "2010": 0.6937,
+        "2011": 0.8365,
+        "2012": 0.9451,
+        "2013": 0.8986,
+        "2014": 0.6631,
+        "2015": 0.7349,
+        "2017": 0.7536,
+        "2018": 0.6645,
+        "2019": 0.8728,
+        "2020": 0.6449,
+        "2021": 0.6623,
+        "2022": 0.4232,
+        "2023": 0.7533,
+        "2024": 0.3826
+      },
+      "pooled_3": {
+        "1967": 1.0879,
+        "1968": 2.2419,
+        "1969": 2.3505,
+        "1970": 0.737,
+        "1971": 1.0671,
+        "1979": 1.283,
+        "1980": 0.8693,
+        "1981": 0.6198,
+        "1982": 0.7541,
+        "1983": 1.2881,
+        "1984": 0.7251,
+        "1985": 0.601,
+        "1986": 0.6999,
+        "1987": 1.364,
+        "1988": 0.9174,
+        "1989": 0.8933,
+        "1990": 0.5832,
+        "1991": 1.3594,
+        "1992": 1.3651,
+        "1993": 0.6508,
+        "1994": 0.8078,
+        "1995": 0.6517,
+        "1996": 0.8268,
+        "1997": 0.5919,
+        "1998": 1.0709,
+        "1999": 1.0663,
+        "2000": 0.7932,
+        "2001": 1.0576,
+        "2002": 0.6804,
+        "2003": 0.7373,
+        "2004": 0.5099,
+        "2005": 0.3998,
+        "2006": 0.4112,
+        "2007": 0.5969,
+        "2008": 0.8709,
+        "2009": 0.5976,
+        "2010": 0.8492,
+        "2011": 0.9774,
+        "2012": 1.0907,
+        "2013": 1.0911,
+        "2014": 0.8005,
+        "2015": 0.8081,
+        "2017": 0.7804,
+        "2018": 0.8093,
+        "2019": 1.016,
+        "2020": 0.7658,
+        "2021": 0.8165,
+        "2022": 0.5279,
+        "2023": 1.1612,
+        "2024": 1.2525
+      },
+      "pooled_30": {
+        "1967": 0.9244,
+        "1968": 1.3587,
+        "1969": 1.2013,
+        "1970": 0.6562,
+        "1971": 0.8694,
+        "1979": 0.7078,
+        "1980": 0.719,
+        "1981": 0.4883,
+        "1982": 0.6177,
+        "1983": 0.8003,
+        "1984": 0.6056,
+        "1985": 0.4404,
+        "1986": 0.703,
+        "1987": 1.1245,
+        "1988": 0.761,
+        "1989": 0.8607,
+        "1990": 0.4774,
+        "1991": 0.9304,
+        "1992": 1.0048,
+        "1993": 0.7492,
+        "1994": 0.8136,
+        "1995": 0.6242,
+        "1996": 0.8094,
+        "1997": 0.5916,
+        "1998": 1.0018,
+        "1999": 1.0709,
+        "2000": 0.6068,
+        "2001": 1.0039,
+        "2002": 0.6142,
+        "2003": 0.7231,
+        "2004": 0.4952,
+        "2005": 0.3752,
+        "2006": 0.3855,
+        "2007": 0.5639,
+        "2008": 0.8108,
+        "2009": 0.5297,
+        "2010": 0.696,
+        "2011": 0.8439,
+        "2012": 0.9402,
+        "2013": 0.9107,
+        "2014": 0.6814,
+        "2015": 0.7687,
+        "2017": 0.7627,
+        "2018": 0.6832,
+        "2019": 0.8752,
+        "2020": 0.6885,
+        "2021": 0.664,
+        "2022": 0.4292,
+        "2023": 0.8245,
+        "2024": 0.5436
+      },
+      "pooled_300": {
+        "1967": 0.9491,
+        "1968": 0.9599,
+        "1969": 0.9757,
+        "1970": 0.6971,
+        "1971": 0.8657,
+        "1979": 0.6029,
+        "1980": 0.6826,
+        "1981": 0.4391,
+        "1982": 0.6378,
+        "1983": 0.6443,
+        "1984": 0.6706,
+        "1985": 0.4258,
+        "1986": 0.6902,
+        "1987": 1.0015,
+        "1988": 0.7742,
+        "1989": 0.8368,
+        "1990": 0.4399,
+        "1991": 0.8378,
+        "1992": 0.897,
+        "1993": 0.8539,
+        "1994": 0.8698,
+        "1995": 0.6658,
+        "1996": 0.7833,
+        "1997": 0.6145,
+        "1998": 1.0613,
+        "1999": 1.1686,
+        "2000": 0.5013,
+        "2001": 1.0503,
+        "2002": 0.5711,
+        "2003": 0.6845,
+        "2004": 0.5112,
+        "2005": 0.4017,
+        "2006": 0.3824,
+        "2007": 0.5609,
+        "2008": 0.8179,
+        "2009": 0.5212,
+        "2010": 0.7043,
+        "2011": 0.8437,
+        "2012": 0.9538,
+        "2013": 0.9132,
+        "2014": 0.6581,
+        "2015": 0.7161,
+        "2017": 0.7463,
+        "2018": 0.6614,
+        "2019": 0.8883,
+        "2020": 0.6192,
+        "2021": 0.6762,
+        "2022": 0.4289,
+        "2023": 0.7227,
+        "2024": 0.3432
+      },
+      "pooled_nested": {
+        "1967": 0.9491,
+        "1968": 1.0764,
+        "1969": 0.9757,
+        "1970": 0.6971,
+        "1971": 0.8657,
+        "1979": 0.6029,
+        "1980": 0.6826,
+        "1981": 0.4391,
+        "1982": 0.6378,
+        "1983": 0.6443,
+        "1984": 0.6706,
+        "1985": 0.4258,
+        "1986": 0.6902,
+        "1987": 1.0015,
+        "1988": 0.7742,
+        "1989": 0.8368,
+        "1990": 0.4399,
+        "1991": 0.8378,
+        "1992": 0.897,
+        "1993": 0.8539,
+        "1994": 0.8698,
+        "1995": 0.6658,
+        "1996": 0.7833,
+        "1997": 0.6145,
+        "1998": 1.0613,
+        "1999": 1.1686,
+        "2000": 0.5013,
+        "2001": 1.0503,
+        "2002": 0.5711,
+        "2003": 0.6845,
+        "2004": 0.5112,
+        "2005": 0.4017,
+        "2006": 0.3824,
+        "2007": 0.5609,
+        "2008": 0.8179,
+        "2009": 0.5212,
+        "2010": 0.7043,
+        "2011": 0.8437,
+        "2012": 0.9538,
+        "2013": 0.9132,
+        "2014": 0.6581,
+        "2015": 0.7161,
+        "2017": 0.7463,
+        "2018": 0.6614,
+        "2019": 0.8883,
+        "2020": 0.6192,
+        "2021": 0.6762,
+        "2022": 0.4289,
+        "2023": 0.7227,
+        "2024": 0.3432
+      },
+      "stand_ins_1": {
+        "1967": 6.8555,
+        "1968": 1.2919,
+        "1969": 2.8304,
+        "1970": 0.7745,
+        "1971": 1.3533,
+        "1979": 1.6482,
+        "1980": 2.3287,
+        "1981": 0.5322,
+        "1982": 2.7227,
+        "1983": 1.9016,
+        "1984": 0.8557,
+        "1985": 0.7497,
+        "1986": 0.8614,
+        "1987": 1.076,
+        "1988": 0.6429,
+        "1989": 1.2834,
+        "1990": 0.4507,
+        "1991": 1.5677,
+        "1992": 0.9434,
+        "1993": 1.8247,
+        "1994": 0.7928,
+        "1995": 0.6962,
+        "1996": 0.7559,
+        "1997": 0.7022,
+        "1998": 1.3098,
+        "1999": 1.5629,
+        "2000": 0.7834,
+        "2001": 1.7024,
+        "2002": 0.5834,
+        "2003": 0.7174,
+        "2004": 0.5617,
+        "2005": 0.6253,
+        "2006": 0.4571,
+        "2007": 0.8768,
+        "2008": 1.8768,
+        "2009": 0.5237,
+        "2010": 0.5777,
+        "2011": 0.8343,
+        "2012": 1.1072,
+        "2013": 0.9618,
+        "2014": 0.7213,
+        "2015": 0.8113,
+        "2017": 1.1954,
+        "2018": 0.7352,
+        "2019": 0.7702,
+        "2020": 0.6916,
+        "2021": 0.9975,
+        "2022": 0.4841,
+        "2023": 1.0577,
+        "2024": 1.1112
+      },
+      "stand_ins_10": {
+        "1967": 1.9366,
+        "1968": 0.9458,
+        "1969": 1.5632,
+        "1970": 0.6736,
+        "1971": 1.1315,
+        "1979": 0.9546,
+        "1980": 1.4303,
+        "1981": 0.4108,
+        "1982": 1.3011,
+        "1983": 1.2204,
+        "1984": 0.8589,
+        "1985": 0.5418,
+        "1986": 0.7311,
+        "1987": 1.0398,
+        "1988": 0.6695,
+        "1989": 0.9901,
+        "1990": 0.4377,
+        "1991": 1.0715,
+        "1992": 0.896,
+        "1993": 1.3388,
+        "1994": 0.8091,
+        "1995": 0.6639,
+        "1996": 0.75,
+        "1997": 0.6461,
+        "1998": 1.2513,
+        "1999": 1.468,
+        "2000": 0.6765,
+        "2001": 1.5425,
+        "2002": 0.5651,
+        "2003": 0.7109,
+        "2004": 0.5348,
+        "2005": 0.5029,
+        "2006": 0.4054,
+        "2007": 0.7673,
+        "2008": 1.248,
+        "2009": 0.4871,
+        "2010": 0.5685,
+        "2011": 0.7933,
+        "2012": 0.9305,
+        "2013": 0.8996,
+        "2014": 0.7242,
+        "2015": 0.6312,
+        "2017": 0.9537,
+        "2018": 0.6027,
+        "2019": 0.8392,
+        "2020": 0.6888,
+        "2021": 0.975,
+        "2022": 0.4908,
+        "2023": 0.8343,
+        "2024": 0.7257
+      },
+      "stand_ins_100": {
+        "1967": 1.1096,
+        "1968": 0.7108,
+        "1969": 0.953,
+        "1970": 0.6861,
+        "1971": 0.9911,
+        "1979": 0.6278,
+        "1980": 0.8567,
+        "1981": 0.3624,
+        "1982": 0.6571,
+        "1983": 0.745,
+        "1984": 0.8378,
+        "1985": 0.4928,
+        "1986": 0.6697,
+        "1987": 1.0094,
+        "1988": 0.7551,
+        "1989": 0.8276,
+        "1990": 0.4188,
+        "1991": 0.8777,
+        "1992": 0.847,
+        "1993": 1.0117,
+        "1994": 0.8897,
+        "1995": 0.6558,
+        "1996": 0.7367,
+        "1997": 0.6731,
+        "1998": 1.2028,
+        "1999": 1.2875,
+        "2000": 0.5392,
+        "2001": 1.3209,
+        "2002": 0.5732,
+        "2003": 0.6738,
+        "2004": 0.5045,
+        "2005": 0.4273,
+        "2006": 0.3736,
+        "2007": 0.6048,
+        "2008": 0.7824,
+        "2009": 0.4854,
+        "2010": 0.6202,
+        "2011": 0.7873,
+        "2012": 0.9445,
+        "2013": 0.8933,
+        "2014": 0.6896,
+        "2015": 0.6154,
+        "2017": 0.7855,
+        "2018": 0.5839,
+        "2019": 0.8584,
+        "2020": 0.639,
+        "2021": 0.7945,
+        "2022": 0.4795,
+        "2023": 0.6878,
+        "2024": 0.3877
+      },
+      "stand_ins_3": {
+        "1967": 4.1584,
+        "1968": 1.131,
+        "1969": 2.2029,
+        "1970": 0.7176,
+        "1971": 1.2536,
+        "1979": 1.3641,
+        "1980": 1.9574,
+        "1981": 0.477,
+        "1982": 2.1234,
+        "1983": 1.6316,
+        "1984": 0.8647,
+        "1985": 0.6469,
+        "1986": 0.7973,
+        "1987": 1.0603,
+        "1988": 0.6403,
+        "1989": 1.1654,
+        "1990": 0.4454,
+        "1991": 1.3437,
+        "1992": 0.9279,
+        "1993": 1.6236,
+        "1994": 0.7906,
+        "1995": 0.6804,
+        "1996": 0.7571,
+        "1997": 0.6738,
+        "1998": 1.2842,
+        "1999": 1.5363,
+        "2000": 0.743,
+        "2001": 1.6409,
+        "2002": 0.5658,
+        "2003": 0.7198,
+        "2004": 0.5543,
+        "2005": 0.5768,
+        "2006": 0.4351,
+        "2007": 0.834,
+        "2008": 1.6265,
+        "2009": 0.5042,
+        "2010": 0.5646,
+        "2011": 0.8128,
+        "2012": 1.0092,
+        "2013": 0.9317,
+        "2014": 0.733,
+        "2015": 0.7086,
+        "2017": 1.0966,
+        "2018": 0.6561,
+        "2019": 0.8046,
+        "2020": 0.6905,
+        "2021": 1.0066,
+        "2022": 0.4903,
+        "2023": 0.9694,
+        "2024": 0.9734
+      },
+      "stand_ins_30": {
+        "1967": 1.2325,
+        "1968": 0.7977,
+        "1969": 1.1585,
+        "1970": 0.6648,
+        "1971": 1.049,
+        "1979": 0.7059,
+        "1980": 1.0562,
+        "1981": 0.371,
+        "1982": 0.8146,
+        "1983": 0.903,
+        "1984": 0.8445,
+        "1985": 0.4914,
+        "1986": 0.6879,
+        "1987": 1.0219,
+        "1988": 0.7092,
+        "1989": 0.8613,
+        "1990": 0.4268,
+        "1991": 0.9258,
+        "1992": 0.8666,
+        "1993": 1.1213,
+        "1994": 0.8454,
+        "1995": 0.6539,
+        "1996": 0.7395,
+        "1997": 0.6437,
+        "1998": 1.2237,
+        "1999": 1.3731,
+        "2000": 0.6063,
+        "2001": 1.4309,
+        "2002": 0.5702,
+        "2003": 0.6897,
+        "2004": 0.5146,
+        "2005": 0.4497,
+        "2006": 0.3827,
+        "2007": 0.6773,
+        "2008": 0.9185,
+        "2009": 0.4805,
+        "2010": 0.5896,
+        "2011": 0.7843,
+        "2012": 0.9225,
+        "2013": 0.8866,
+        "2014": 0.7064,
+        "2015": 0.6076,
+        "2017": 0.8468,
+        "2018": 0.5852,
+        "2019": 0.8529,
+        "2020": 0.6666,
+        "2021": 0.8893,
+        "2022": 0.483,
+        "2023": 0.7373,
+        "2024": 0.5074
+      },
+      "stand_ins_300": {
+        "1967": 1.1093,
+        "1968": 0.6825,
+        "1969": 0.9013,
+        "1970": 0.7081,
+        "1971": 0.9655,
+        "1979": 0.6252,
+        "1980": 0.7915,
+        "1981": 0.3688,
+        "1982": 0.6507,
+        "1983": 0.7132,
+        "1984": 0.8386,
+        "1985": 0.5114,
+        "1986": 0.6606,
+        "1987": 1.0045,
+        "1988": 0.7867,
+        "1989": 0.8402,
+        "1990": 0.4207,
+        "1991": 0.8675,
+        "1992": 0.8377,
+        "1993": 0.9931,
+        "1994": 0.9162,
+        "1995": 0.6629,
+        "1996": 0.7385,
+        "1997": 0.7024,
+        "1998": 1.1928,
+        "1999": 1.2506,
+        "2000": 0.4992,
+        "2001": 1.2666,
+        "2002": 0.5729,
+        "2003": 0.6716,
+        "2004": 0.5036,
+        "2005": 0.4234,
+        "2006": 0.3753,
+        "2007": 0.577,
+        "2008": 0.7864,
+        "2009": 0.4926,
+        "2010": 0.639,
+        "2011": 0.7942,
+        "2012": 0.9608,
+        "2013": 0.9041,
+        "2014": 0.6737,
+        "2015": 0.6274,
+        "2017": 0.7617,
+        "2018": 0.5858,
+        "2019": 0.8655,
+        "2020": 0.6267,
+        "2021": 0.7474,
+        "2022": 0.4828,
+        "2023": 0.6708,
+        "2024": 0.3555
+      },
+      "without_weather": {
+        "1967": 0.9476,
+        "1968": 0.7938,
+        "1969": 0.8348,
+        "1970": 0.8301,
+        "1971": 0.9013,
+        "1979": 0.6687,
+        "1980": 0.695,
+        "1981": 0.3996,
+        "1982": 0.7091,
+        "1983": 0.7145,
+        "1984": 0.8257,
+        "1985": 0.5603,
+        "1986": 0.6323,
+        "1987": 1.0166,
+        "1988": 0.7975,
+        "1989": 0.8319,
+        "1990": 0.5074,
+        "1991": 0.866,
+        "1992": 0.864,
+        "1993": 1.0329,
+        "1994": 0.9616,
+        "1995": 0.7172,
+        "1996": 0.7626,
+        "1997": 0.8041,
+        "1998": 1.2006,
+        "1999": 1.3001,
+        "2000": 0.4768,
+        "2001": 1.3935,
+        "2002": 0.6093,
+        "2003": 0.6979,
+        "2004": 0.5172,
+        "2005": 0.4167,
+        "2006": 0.4345,
+        "2007": 0.579,
+        "2008": 0.9067,
+        "2009": 0.5146,
+        "2010": 0.6895,
+        "2011": 0.8802,
+        "2012": 0.9886,
+        "2013": 0.8708,
+        "2014": 0.599,
+        "2015": 0.6934,
+        "2017": 0.7541,
+        "2018": 0.6137,
+        "2019": 1.0585,
+        "2020": 0.6284,
+        "2021": 0.7205,
+        "2022": 0.5216,
+        "2023": 0.6278,
+        "2024": 0.3355
+      }
+    }
+  },
+  "region": {
+    "by_region": {
+      "US-IA": {
+        "circles": 38,
+        "counts": 1251
+      },
+      "US-MN": {
+        "circles": 62,
+        "counts": 2104
+      },
+      "US-WI": {
+        "circles": 87,
+        "counts": 3202
+      }
+    },
+    "circles": 187,
+    "counts": 6557,
+    "years": [
+      1950,
+      2024
+    ]
+  },
+  "regions": [
+    "US-IA",
+    "US-MN",
+    "US-WI"
+  ],
+  "source": "Bird data: the National Audubon Society's Christmas Bird Count (https://www.audubon.org, https://www.christmasbirdcount.org)",
+  "terms": [
+    "low_f",
+    "high_f",
+    "max_wind_mph",
+    "snow_depth_in",
+    "still_water_frozen",
+    "moving_water_frozen",
+    "snow_falling",
+    "rain_falling",
+    "fog",
+    "wind_from_north",
+    "wind_from_east",
+    "log_foot_hours",
+    "log_car_hours",
+    "log_feeder_hours",
+    "log_owling_hours"
+  ],
+  "years_scored": [
+    1967,
+    2024
+  ]
+}

@@ -17,15 +17,18 @@ from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.fit import ChanceVersion
 from cbc_forecast.model.permutation import MeasureTest
 from cbc_forecast.pooled.forecast_model import PooledModel
+from cbc_forecast.pooled.table import SHARED_TERMS
 
 # A new format makes `run` refit, since the stored fit inputs name it.
-FORMAT = 7
-# Format 6 is format 7 without the pooled model's water ice estimate, format 5 is format 6 with
-# every test family at 999 shuffles, and format 4 is format 5 without the pooled model, so the
-# daily forecast reads all four.
+FORMAT = 8
+# Format 7 is format 8 with the pooled model's terms always `SHARED_TERMS`, format 6 is format 7
+# without the pooled model's water ice estimate, format 5 is format 6 with every test family at
+# 999 shuffles, and format 4 is format 5 without the pooled model, so the daily forecast reads
+# all five.
+WITHOUT_TERMS_FORMAT = 7
 WITHOUT_ICE_FORMATS = (6, 5)
 EARLIER_FORMAT = 4
-READABLE_FORMATS = (FORMAT, *WITHOUT_ICE_FORMATS, EARLIER_FORMAT)
+READABLE_FORMATS = (FORMAT, WITHOUT_TERMS_FORMAT, *WITHOUT_ICE_FORMATS, EARLIER_FORMAT)
 
 
 class ModelYearError(ValueError):
@@ -201,11 +204,12 @@ def read_model_file(path: Path) -> ModelFile:
     if document["format"] == EARLIER_FORMAT and isinstance(model, dict):
         document["model"] = model | {"pooled": None}
     if (
-        document["format"] in WITHOUT_ICE_FORMATS
+        document["format"] in (WITHOUT_TERMS_FORMAT, *WITHOUT_ICE_FORMATS)
         and isinstance(model, dict)
         and isinstance(pooled := model.get("pooled"), dict)
     ):
-        document["model"] = model | {"pooled": pooled | {"ice": {}}}
+        # Formats before 7 have no ice estimate; a format 7 file's own replaces the empty one.
+        document["model"] = model | {"pooled": {"ice": {}} | pooled | {"terms": list(SHARED_TERMS)}}
     return ModelFile(
         cast(str, _decode(str, document["results"], path, "results")),
         cast(Circle, _decode(Circle, document["circle"], path, "circle")),

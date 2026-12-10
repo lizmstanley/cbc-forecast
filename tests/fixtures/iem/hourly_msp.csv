@@ -1,4 +1,4 @@
-station,valid,tmpf,sknt,drct,gust,wxcodes
-MSP,2024-11-30 06:53,17.00,13.00,330.00,24.00,-SN BR
-MSP,2024-11-30 07:53,M,14.00,M,M,M
-MSP,2024-12-15 05:53,-3.00,M,0.00,M,FZFG
+station,valid,tmpf,sknt,drct,gust,wxcodes,skyc1,skyc2,skyc3,skyc4
+MSP,2024-11-30 06:53,17.00,13.00,330.00,24.00,-SN BR,BKN,OVC,M,M
+MSP,2024-11-30 07:53,M,14.00,M,M,M,M,M,M,M
+MSP,2024-12-15 05:53,-3.00,M,0.00,M,FZFG,VV,M,M,M

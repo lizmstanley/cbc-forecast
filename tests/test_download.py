@@ -395,6 +395,9 @@ def test_a_region_loads_each_circle_in_it_with_numbers_effort_and_weather() -> N
         snow_falling="heavy",
         rain_falling="none",
         fog=False,
+        min_wind_mph=0,
+        wind_direction="nw",
+        cloud=("partly_clear", "cloudy"),
     )
     # No travel rows: hours unknown, not 0.
     assert (second.participants, second.foot_hours, second.car_hours) == (28, None, None)

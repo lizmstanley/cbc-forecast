@@ -201,7 +201,7 @@ def test_a_circles_usual_level_leaves_out_the_year_and_one_with_none_takes_the_m
         100,
         {"Mallard": 1},
         participants=10,
-        weather=CountDayWeather(0, 5, 5, Decimal(0), *[None] * 5),
+        weather=CountDayWeather(0, 5, 5, Decimal(0), None, None, None, None, None),
     )
     table = region_table(
         [RegionCircle("ZZ00", "US-MN", counts), RegionCircle("ZZ01", "US-MN", (unknown,))],
@@ -223,7 +223,7 @@ def test_only_estimable_terms_feed_their_held_out_estimates_into_the_stand_ins()
         ),
     }
 
-    fed = with_ice(stand_ins, ice)[2000]
+    fed = with_ice(stand_ins, ice, SHARED_TERMS)[2000]
 
     assert fed[SHARED_TERMS.index(STILL)] == 2.5
     assert math.isnan(fed[SHARED_TERMS.index("moving_water_frozen")])
@@ -234,7 +234,7 @@ def test_the_circles_ice_weather_takes_the_stand_ins_for_count_day() -> None:
     values = np.arange(len(SHARED_TERMS), dtype=np.float64)
     before = {2000: {t: float(i + 100) for i, t in enumerate(BEFORE_TERMS)}}
 
-    weather = own_ice_weather({2000: values, 2001: values}, before)
+    weather = own_ice_weather({2000: values, 2001: values}, before, SHARED_TERMS)
 
     assert set(weather) == {2000}
     low, high, depth = (SHARED_TERMS.index(t) for t in ("low_f", "high_f", "snow_depth_in"))
@@ -248,6 +248,7 @@ def test_the_pooled_model_estimates_ice_from_its_stand_ins_with_offsets() -> Non
     model = IceModel(IceForm.LINEAR, zeros, ones, (tuple(weights.values()),), (0.0,), ())
     family = PooledFamily(1.0, {}, {}, {})
     pooled = PooledModel(
+        terms=SHARED_TERMS,
         term_mean=(0.0,) * len(SHARED_TERMS),
         term_spread=(1.0,) * len(SHARED_TERMS),
         open_share=0.0,

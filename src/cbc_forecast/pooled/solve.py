@@ -8,6 +8,8 @@ type Array = NDArray[np.float64]
 
 MAX_STEPS = 100
 TOLERANCE = 1e-9
+MAX_HALVINGS = 30
+MAX_LOGISTIC_STEP = 5.0
 
 
 class Family(StrEnum):
@@ -95,22 +97,45 @@ def fit_one(
     """`fit` for one group whose only local input is a free intercept, solved directly: the
     coefficients, then the intercept.
 
+    A logistic step moves no coefficient more than `MAX_LOGISTIC_STEP`, and is halved while it
+    would raise the penalized loss: a full Newton step can overshoot a fit of few finds and
+    many inputs, or one that starts far from its counts, until every chance is 0 or 1.
+
     @throws NotConvergedError: as `fit`.
     """
     x = np.column_stack([features, np.ones(len(target))])
     penalty = np.r_[strength, 0.0]
     center = np.r_[prior, 0.0]
+
+    def logistic_loss(c: Array) -> float:
+        link = x @ c
+        misfit = np.sum(np.logaddexp(0.0, link) - target * link)
+        return float(misfit + 0.5 * np.sum(penalty * (c - center) ** 2))
+
     coefficients = center.copy()
     for _ in range(MAX_STEPS):
-        mean = mean_response(x @ coefficients, family)
-        weight = 1.0 if family is Family.GAUSSIAN else mean * (1 - mean)
+        link = x @ coefficients
+        weight = 1.0 if family is Family.GAUSSIAN else _logistic_weight(link)
         hessian = x.T @ (np.reshape(weight, (-1, 1)) * x) + np.diag(penalty)
-        gradient = x.T @ (mean - target) + penalty * (coefficients - center)
+        gradient = x.T @ (mean_response(link, family) - target) + penalty * (coefficients - center)
         step = np.linalg.solve(hessian, gradient)
+        if family is Family.LOGISTIC:
+            step = step * min(1.0, MAX_LOGISTIC_STEP / np.abs(step).max(initial=TOLERANCE))
+            before = logistic_loss(coefficients)
+            for _ in range(MAX_HALVINGS):
+                if logistic_loss(coefficients - step) <= before:
+                    break
+                step = step / 2
         coefficients = coefficients - step
         if np.abs(step).max() < TOLERANCE:
             return coefficients[:-1], float(coefficients[-1])
     raise NotConvergedError(MAX_STEPS)
+
+
+def _logistic_weight(link: Array) -> Array:
+    """chance * (1 - chance), from the link so a chance near 1 doesn't round it to 0."""
+    tail = np.exp(-np.abs(link))
+    return np.asarray(tail / (1 + tail) ** 2)
 
 
 def mean_response(link: Array, family: Family) -> Array:

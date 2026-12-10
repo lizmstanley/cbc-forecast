@@ -20,7 +20,7 @@ from cbc_forecast.pooled.ice import COUNT_DAY_TERMS, IceEstimate
 from cbc_forecast.pooled.iemre import BEFORE_TERMS
 from cbc_forecast.pooled.solve import Family
 from cbc_forecast.pooled.stand_ins import stand_in_vector
-from cbc_forecast.pooled.table import HISTORY_COUNTS, SHARED_TERMS, RegionTable
+from cbc_forecast.pooled.table import HISTORY_COUNTS, RegionTable
 from cbc_forecast.pooled.validate import (
     WITHOUT_WEATHER,
     FamilyResult,
@@ -66,7 +66,8 @@ class PooledFamily:
 class PooledModel:
     """The pooled fit's derived values a forecast needs.
 
-    @param term_mean: by `SHARED_TERMS`, the region's mean over its fitted counts.
+    @param terms: the shared terms the fit learned, as `pooled_terms` gives them.
+    @param term_mean: by `terms`, the region's mean over its fitted counts.
     @param term_spread: the same, standard deviations.
     @param open_share: the circle's open-water share less the mean over circles.
     @param offsets: by term, what is added to a forecast stand-in to put it on the counters'
@@ -77,6 +78,7 @@ class PooledModel:
         level and sits at the region's mean.
     """
 
+    terms: tuple[str, ...]
     term_mean: tuple[float, ...]
     term_spread: tuple[float, ...]
     open_share: float
@@ -100,10 +102,10 @@ class PooledModel:
         @param lakes_frozen: the share of the circle's tracked lakes frozen the day before;
             None when unknown or untracked.
         """
-        values = stand_in_vector(weather, self.offsets, self.effort)
+        values = stand_in_vector(weather, self.offsets, self.effort, self.terms)
         inputs = np.r_[
             [before[t] for t in BEFORE_TERMS],
-            [values[SHARED_TERMS.index(t)] for t in COUNT_DAY_TERMS],
+            [values[self.terms.index(t)] for t in COUNT_DAY_TERMS],
         ]
         return {term: e.level(inputs, lakes_frozen) for term, e in self.ice.items()}
 
@@ -114,11 +116,13 @@ class PooledModel:
 
         @param weather: the forecast stand-in for each weather term it has, by name.
         """
-        values = stand_in_vector(weather, self.offsets, self.effort)
+        values = stand_in_vector(weather, self.offsets, self.effort, self.terms)
         mean, spread = np.array(self.term_mean), np.array(self.term_spread)
 
         def predicted(species: PooledSpecies, family: Family) -> float:
-            row = transferred_row(values, mean, spread, self.open_share, species.is_water)
+            row = transferred_row(
+                values, mean, spread, self.open_share, species.is_water, self.terms
+            )
             local = (
                 np.array([math.log(participants), count_year, species.history])
                 - np.array(species.local_mean)
@@ -171,6 +175,7 @@ def build_pooled_model(
     circle = table.code_index(result.circle)
     own = np.flatnonzero(table.circle == circle)
     return PooledModel(
+        terms=table.terms,
         term_mean=tuple(float(v) for v in fold.mean),
         term_spread=tuple(float(v) for v in fold.spread),
         open_share=float(fold.open_share[own[0]]),
@@ -194,7 +199,7 @@ def _family(
     species = {}
     for name, terms, effects in zip(result.species, result.terms, result.effects, strict=True):
         s = table.species.index(name)
-        is_water = len(terms) > len(SHARED_TERMS)
+        is_water = len(terms) > len(table.terms)
         data = circle_data(table, fold, circle, s, result.family, is_water)
         fitted = ~np.isnan(past[:, s])
         scale = local_scale(data, past[:, s], fitted)

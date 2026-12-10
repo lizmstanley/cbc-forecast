@@ -19,7 +19,7 @@ from cbc_forecast.airport_weather.load import is_settled
 
 FIXTURES = Path(__file__).parent / "fixtures" / "iem"
 WINDOW = Window(date(2024, 12, 14), CENTRAL)
-HOURLY_HEADER = b"station,valid,tmpf,sknt,drct,gust,wxcodes\n"
+HOURLY_HEADER = b"station,valid,tmpf,sknt,drct,gust,wxcodes,skyc1,skyc2,skyc3,skyc4\n"
 
 
 def _fixture(name: str) -> bytes:
@@ -36,7 +36,17 @@ def test_hourly_url_asks_one_station_for_routine_reports_across_the_window() -> 
     query = parse_qs(urlsplit(hourly_url("FCM", WINDOW)).query)
 
     assert query["station"] == ["FCM"]
-    assert query["data"] == ["tmpf", "sknt", "drct", "gust", "wxcodes"]
+    assert query["data"] == [
+        "tmpf",
+        "sknt",
+        "drct",
+        "gust",
+        "wxcodes",
+        "skyc1",
+        "skyc2",
+        "skyc3",
+        "skyc4",
+    ]
     assert (query["sts"], query["ets"]) == (["2024-11-30T06:00Z"], ["2024-12-15T06:00Z"])
     assert query["report_type"] == ["3"]
 
@@ -55,13 +65,20 @@ def test_hourly_reports_read_as_utc_with_missing_values_null() -> None:
 
     assert observations == (
         HourlyObservation(
-            "MSP", datetime(2024, 11, 30, 6, 53, tzinfo=UTC), 17.0, 13.0, 330.0, 24.0, "-SN BR"
+            "MSP",
+            datetime(2024, 11, 30, 6, 53, tzinfo=UTC),
+            17.0,
+            13.0,
+            330.0,
+            24.0,
+            "-SN BR",
+            "BKN OVC",
         ),
         HourlyObservation(
             "MSP", datetime(2024, 11, 30, 7, 53, tzinfo=UTC), None, 14.0, None, None, None
         ),
         HourlyObservation(
-            "MSP", datetime(2024, 12, 15, 5, 53, tzinfo=UTC), -3.0, None, 0.0, None, "FZFG"
+            "MSP", datetime(2024, 12, 15, 5, 53, tzinfo=UTC), -3.0, None, 0.0, None, "FZFG", "VV"
         ),
     )
 
@@ -99,7 +116,15 @@ def test_daily_record_for_a_station_not_asked_for_is_a_format_error() -> None:
 
 
 def test_empty_download_has_no_reports() -> None:
-    assert parse_hourly(b"station,valid,tmpf,sknt,drct,gust,wxcodes\n", "url", "FCM", WINDOW) == ()
+    assert (
+        parse_hourly(
+            b"station,valid,tmpf,sknt,drct,gust,wxcodes,skyc1,skyc2,skyc3,skyc4\n",
+            "url",
+            "FCM",
+            WINDOW,
+        )
+        == ()
+    )
 
 
 @pytest.mark.parametrize(
@@ -110,12 +135,18 @@ def test_empty_download_has_no_reports() -> None:
             b"station,valid,tmpf,sknt\nMSP,2024-12-01 00:53,1,2\n", "columns", id="no detail"
         ),
         pytest.param(
-            HOURLY_HEADER + b"FCM,2024-12-01 00:53,1,2,M,M,M\n", "station 'FCM'", id="station"
+            HOURLY_HEADER + b"FCM,2024-12-01 00:53,1,2,M,M,M,M,M,M,M\n",
+            "station 'FCM'",
+            id="station",
         ),
         pytest.param(
-            HOURLY_HEADER + b"MSP,2024-12-15 06:00,1,2,M,M,M\n", "outside", id="after window"
+            HOURLY_HEADER + b"MSP,2024-12-15 06:00,1,2,M,M,M,M,M,M,M\n",
+            "outside",
+            id="after window",
         ),
-        pytest.param(HOURLY_HEADER + b"MSP,2024-12-01 00:53,cold,2,M,M,M\n", "'cold'", id="value"),
+        pytest.param(
+            HOURLY_HEADER + b"MSP,2024-12-01 00:53,cold,2,M,M,M,M,M,M,M\n", "'cold'", id="value"
+        ),
     ],
 )
 def test_unexpected_hourly_download_is_a_format_error(body: bytes, match: str) -> None:

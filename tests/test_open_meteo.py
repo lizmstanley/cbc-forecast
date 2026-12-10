@@ -17,7 +17,8 @@ from cbc_forecast.pooled.stand_ins import CLEAR, HEAVY, LIGHT, NONE, Conditions
 FIXTURE = Path(__file__).parent / "fixtures" / "open_meteo" / "forecast.json"
 URL = (
     "https://api.open-meteo.com/v1/forecast?latitude=44.8127&longitude=-93.2199"
-    "&hourly=temperature_2m%2Cwind_speed_10m%2Cprecipitation%2Csnowfall%2Cweather_code"
+    "&hourly=temperature_2m%2Cwind_speed_10m%2Cprecipitation%2Csnowfall%2Ccloud_cover"
+    "%2Cwind_direction_10m%2Cweather_code"
     "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch"
     "&timezone=GMT&forecast_days=16&past_days=1"
 )
@@ -116,3 +117,16 @@ def test_a_changed_response_stops_with_what_changed(change: Any, message: str) -
 
     with pytest.raises(OpenMeteoFormatError, match=message):
         parse_forecast(_body(document), URL)
+
+
+def test_cloud_cover_and_wind_direction_read_by_hour_and_a_missing_one_is_left_out() -> None:
+    document = _document()
+    hours = len(document["hourly"]["time"])
+    document["hourly"]["cloud_cover"] = [80] + [None] * (hours - 1)
+    document["hourly_units"]["cloud_cover"] = "%"
+
+    forecast = parse_forecast(_body(document), URL)
+
+    assert forecast.sky_cover == {FIRST: 80.0}
+    assert forecast.wind_direction_deg == {}
+    assert forecast.temperature_f[FIRST] == 8.0

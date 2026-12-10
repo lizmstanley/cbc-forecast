@@ -222,7 +222,10 @@ def test_the_latest_discharge_in_the_window_is_by_gauge_in_site_order() -> None:
     ]
 
 
-IEM_HOURLY = "station,valid,tmpf,sknt,drct,gust,wxcodes\nMSP,2026-12-14 18:00,20.00,5.00,M,M,M\n"
+IEM_HOURLY = (
+    "station,valid,tmpf,sknt,drct,gust,wxcodes,skyc1,skyc2,skyc3,skyc4\n"
+    "MSP,2026-12-14 18:00,20.00,5.00,M,M,M,M,M,M,M\n"
+)
 IEM_DAILY = (
     "station,station_name,day,doy,snowd,precip\n"
     "MNTMSP,Minneapolis-St Paul Area,2026/12/13,347,3.0,0.0\n"
@@ -265,7 +268,7 @@ def test_a_count_two_weeks_out_reads_snow_depth_from_before_its_window() -> None
         asked.append(url)
         header = "station,station_name,day,doy,snowd,precip\n"
         if "asos.py" in url:
-            return b"station,valid,tmpf,sknt,drct,gust,wxcodes\n"
+            return b"station,valid,tmpf,sknt,drct,gust,wxcodes,skyc1,skyc2,skyc3,skyc4\n"
         if "day1=14" in url:
             return (header + "MNTMSP,Minneapolis-St Paul Area,2026/12/14,348,M,0.0\n").encode()
         return (

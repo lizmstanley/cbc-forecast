@@ -9,10 +9,12 @@ from pathlib import Path
 import pytest
 
 from cbc_forecast.fetch import (
+    MAX_NAME_LENGTH,
     USER_AGENT,
     CachedFetcher,
     DownloadThrottledError,
     PoliteDownloader,
+    cache_file_name,
 )
 
 URL = "https://moumn.org/CBC/count_data.php?cid=157&cy=126"
@@ -215,3 +217,16 @@ def test_downloader_does_not_retry_other_http_errors(
 
     assert sleeps == []
     assert len(requests) == 1
+
+
+def test_a_long_url_gets_a_short_name_that_differs_by_its_end() -> None:
+    base = "https://example.org/asos.py?" + "&".join(f"data=field{i}" for i in range(40))
+    first, second = cache_file_name(base + "&sts=1945"), cache_file_name(base + "&sts=1946")
+
+    assert len(first) == MAX_NAME_LENGTH
+    assert first.startswith("example.org_asos.py_data=field0_")
+    assert first != second
+
+
+def test_a_short_url_keeps_its_readable_name() -> None:
+    assert cache_file_name("https://example.org/a?b=1") == "example.org_a_b=1"
