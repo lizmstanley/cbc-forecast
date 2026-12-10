@@ -1,4 +1,6 @@
 from collections.abc import Iterator
+from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 import psycopg
@@ -12,7 +14,7 @@ from cbc_forecast.cbc_results.supplement import fetch_mou_supplement, with_suppl
 from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.count_weather.load import load_circle_weather
 from cbc_forecast.db import database_url, migrate
-from cbc_forecast.forecast.data import load_circle
+from cbc_forecast.forecast.data import NoAudubonDateError, load_circle
 
 DOWNLOAD = Path(__file__).parent / "fixtures" / "audubon_download"
 STORED = {
@@ -99,3 +101,28 @@ def test_each_stored_count_keeps_its_source_and_the_forecast_reads_them(
     # The MOU lists 2025 twice; the row dated on the count date wins.
     assert weather[2] == (126, 12)
     assert load_circle(conn, circle_id).count_sources == (ResultsSource.AUDUBON, ResultsSource.MOU)
+
+
+def test_the_forecast_reads_the_audubon_date_and_refuses_a_circle_stored_without_it(
+    conn: psycopg.Connection,
+) -> None:
+    results = replace(
+        read_download(DOWNLOAD, "ZZEX", load_current_names()).results,
+        accessed_on=date(2026, 2, 5),
+    )
+    circle_id = store_circle(conn, results)
+    conn.execute(
+        "UPDATE public.cbc_circle"
+        " SET center = audubon_center, boundary = ST_Buffer(audubon_center, 0.1)"
+        " WHERE circle_id = %s",
+        (circle_id,),
+    )
+
+    assert load_circle(conn, circle_id).audubon_accessed_on == date(2026, 2, 5)
+
+    conn.execute(
+        "UPDATE public.cbc_circle SET audubon_accessed_on = NULL WHERE circle_id = %s",
+        (circle_id,),
+    )
+    with pytest.raises(NoAudubonDateError, match="run load-cbc again"):
+        load_circle(conn, circle_id)

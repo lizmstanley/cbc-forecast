@@ -60,6 +60,7 @@ FOUND = FoundHistory.of({c.year: c.found for c in PAST})
 FORECAST = Forecast(
     circle_name="Example Lake",
     count_sources=(ResultsSource.MOU,),
+    audubon_accessed_on=None,
     count_date=date(2026, 12, 19),
     generated_at=datetime(2026, 12, 17, 15, 30, tzinfo=UTC),
     lead_days=2,
@@ -557,6 +558,7 @@ def test_output_credits_audubon_instead_of_the_mou_for_an_audubon_circle() -> No
     audubon = replace(
         FORECAST,
         count_sources=(ResultsSource.AUDUBON,),
+        audubon_accessed_on=date(2026, 2, 5),
         mou_statuses={},
         worth_noting=note(SPECIES, None, FOUND, 2.0999, None, {}),
     )
@@ -568,14 +570,23 @@ def test_output_credits_audubon_instead_of_the_mou_for_an_audubon_circle() -> No
     assert "MOU" not in markdown
     assert {s["mou_status"] for s in document["species"]} == {None}
     assert document["worth_noting"]["mou_marks"] is None
-    assert attribution[0] == (
-        "Bird data: Audubon Christmas Bird Count results (https://www.christmasbirdcount.org)."
-        " CBC data assets are provided by the National Audubon Society and through the"
-        " generous efforts of Birds Canada and countless volunteers across the Western"
-        " Hemisphere."
-    )
-    assert f"{attribution[0]}  " in markdown
-    assert "National Weather Service" in markdown
+    assert attribution[:3] == [
+        "Bird data: the National Audubon Society's Christmas Bird Count"
+        " (https://www.audubon.org, https://www.christmasbirdcount.org)",
+        "CBC data assets are provided by the National Audubon Society and through the generous"
+        " efforts of Birds Canada and countless volunteers across the Western Hemisphere.",
+        "National Audubon Society (2026). The Christmas Bird Count Historical Results [Online]."
+        " Available https://www.christmasbirdcount.org [February 5, 2026]",
+    ]
+    assert all(f"{line}  " in markdown for line in attribution[:3])
+    assert attribution[3].startswith("Forecast: National Weather Service")
+
+
+def test_an_mou_circle_credits_the_mou_alone() -> None:
+    attribution = _document(FORECAST)["attribution"]
+
+    assert attribution[0] == "Bird data: the MOU's published CBC results (https://moumn.org/CBC/)"
+    assert not any("Audubon" in line for line in attribution)
 
 
 def test_with_an_outlook_markdown_summarizes_links_and_credits_it() -> None:
@@ -715,14 +726,19 @@ def test_a_supplemented_audubon_circle_credits_every_count_source() -> None:
     supplemented = replace(
         FORECAST,
         count_sources=(ResultsSource.AUDUBON, ResultsSource.MOU, ResultsSource.FILE),
+        audubon_accessed_on=date(2026, 2, 5),
         mou_statuses={},
     )
 
     attribution = _document(supplemented)["attribution"]
 
-    assert attribution[0].startswith("Bird data: Audubon Christmas Bird Count results")
-    assert attribution[1] == "Bird data: the MOU's published CBC results (https://moumn.org/CBC/)"
-    assert attribution[2].startswith("Forecast: National Weather Service")
+    assert attribution[0].startswith("Bird data: the National Audubon Society's")
+    assert attribution[2].startswith("National Audubon Society (2026).")
+    assert attribution[3] == (
+        "Supplement, for counts newer than the Audubon download: the MOU's published CBC"
+        " results (https://moumn.org/CBC/)"
+    )
+    assert attribution[4].startswith("Forecast: National Weather Service")
     assert supplemented.turnout.text(supplemented.count_sources).endswith(
         "come from the compiler's Audubon CBC data and the MOU's published CBC results and the"
         " compiler's own count files."

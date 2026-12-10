@@ -1,3 +1,6 @@
+import os
+import shutil
+import time
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -76,6 +79,15 @@ def test_raw_reports_sum_party_hours_over_each_transportation_row() -> None:
         ("Bald Eagle", None, "Bald Eagle", 5, False),
         ("Thayer's Gull", None, "Iceland Gull", None, True),
     ]
+
+
+def test_report_files_are_dated_by_the_newest_file(tmp_path: Path) -> None:
+    paths = [Path(shutil.copy(p, tmp_path)) for p in (SPECIES_REPORT, EFFORT_REPORT)]
+    for path, day in zip(paths, (9, 4), strict=True):
+        changed = time.mktime((2026, 2, day, 12, 0, 0, 0, 0, -1))
+        os.utime(path, (changed, changed))
+
+    assert read_audubon_files(paths, NAMES).accessed_on == date(2026, 2, 9)
 
 
 def test_species_report_alone_loads_without_participants() -> None:

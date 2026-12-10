@@ -20,18 +20,16 @@ from cbc_forecast.forecast.turnout import EXTRA_COUNTERS, Turnout
 from cbc_forecast.model.candidates import LAKES_FROZEN, Candidate, display
 from cbc_forecast.model.numbers import MIN_YEARS_COUNTED
 
-# The compiler's own count files need no credit line.
-BIRD_DATA_CREDITS: dict[ResultsSource, tuple[str, ...]] = {
-    ResultsSource.MOU: ("Bird data: the MOU's published CBC results (https://moumn.org/CBC/)",),
-    # Audubon's terms of use require this credit line wherever its CBC data is published.
-    ResultsSource.AUDUBON: (
-        "Bird data: Audubon Christmas Bird Count results"
-        " (https://www.christmasbirdcount.org). CBC data assets are provided by the National"
-        " Audubon Society and through the generous efforts of Birds Canada and countless"
-        " volunteers across the Western Hemisphere.",
-    ),
-    ResultsSource.FILE: (),
-}
+AUDUBON_SOURCE = (
+    "Bird data: the National Audubon Society's Christmas Bird Count"
+    " (https://www.audubon.org, https://www.christmasbirdcount.org)"
+)
+# Audubon's terms of use require this line, word for word, wherever its CBC data is published.
+AUDUBON_CREDIT = (
+    "CBC data assets are provided by the National Audubon Society and through the generous"
+    " efforts of Birds Canada and countless volunteers across the Western Hemisphere."
+)
+MOU_RESULTS = "the MOU's published CBC results (https://moumn.org/CBC/)"
 NWS_CREDIT = "Forecast: National Weather Service (https://www.weather.gov)"
 IEM_CREDIT = (
     "Observed weather courtesy of the Iowa Environmental Mesonet, Iowa State University"
@@ -94,10 +92,12 @@ class Forecast:
     eBird key was set; `outlook` is None when the season has no
     irruption outlook; `mou_statuses` is empty when the circle's results have no MOU marks.
     `count_sources` lists where the past counts came from, the circle's results source first.
+    `audubon_accessed_on` is the date of the Audubon data, None when the counts are the MOU's.
     """
 
     circle_name: str
     count_sources: Sequence[ResultsSource]
+    audubon_accessed_on: date | None
     count_date: date
     generated_at: datetime
     lead_days: int
@@ -133,8 +133,7 @@ class Forecast:
     @property
     def attribution(self) -> tuple[str, ...]:
         long_range = (OPEN_METEO_CREDIT,) if self.uses_long_range else ()
-        birds = tuple(line for s in self.count_sources for line in BIRD_DATA_CREDITS[s])
-        credits = (*birds, NWS_CREDIT, *long_range, IEM_CREDIT)
+        credits = (*self._bird_credits(), NWS_CREDIT, *long_range, IEM_CREDIT)
         river = (USGS_CREDIT,) if self.discussion.rivers else ()
         lakes = (
             (DNR_CREDIT,)
@@ -146,6 +145,30 @@ class Forecast:
         ebird = () if self.sightings is None else (EBIRD_CREDIT,)
         outlook = () if self.outlook is None else (OUTLOOK_CREDIT,)
         return (*credits, *river, *lakes, *ebird, *outlook)
+
+    def _bird_credits(self) -> tuple[str, ...]:
+        """Audubon's source, credit line, and citation, then the MOU as a supplement; or the
+        MOU alone for a circle loaded from its results. The compiler's own count files need no
+        credit."""
+        accessed_on = self.audubon_accessed_on
+        if accessed_on is None:
+            return (f"Bird data: {MOU_RESULTS}",)
+        mou = (
+            (f"Supplement, for counts newer than the Audubon download: {MOU_RESULTS}",)
+            if ResultsSource.MOU in self.count_sources
+            else ()
+        )
+        return (AUDUBON_SOURCE, AUDUBON_CREDIT, audubon_citation(accessed_on), *mou)
+
+
+def audubon_citation(accessed_on: date) -> str:
+    """The citation Audubon asks for with its CBC raw data, dated the day the data was
+    accessed."""
+    return (
+        f"National Audubon Society ({accessed_on.year}). The Christmas Bird Count Historical"
+        " Results [Online]. Available https://www.christmasbirdcount.org"
+        f" [{accessed_on:%B} {accessed_on.day}, {accessed_on.year}]"
+    )
 
 
 def to_json(forecast: Forecast) -> dict[str, object]:

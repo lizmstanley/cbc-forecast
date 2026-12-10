@@ -118,11 +118,24 @@ class NoMouStatusesError(LookupError):
         self.circle_id = circle_id
 
 
+class NoAudubonDateError(LookupError):
+    """An Audubon circle has no date for its files, as circles loaded before the date was
+    stored do."""
+
+    def __init__(self, circle_id: int) -> None:
+        super().__init__(
+            f"forecast: circle {circle_id} has no date for its Audubon data; run load-cbc again"
+        )
+        self.circle_id = circle_id
+
+
 @dataclass(frozen=True)
 class Circle:
     """@param boundary: the circle's polygon, as PostGIS hex EWKB.
     @param count_sources: where the circle's counts come from: its results source, then any
         supplement source, in `ResultsSource` order.
+    @param audubon_accessed_on: the date of the Audubon files the circle loaded from; None
+        exactly when its results source is the MOU.
     """
 
     name: str
@@ -131,20 +144,26 @@ class Circle:
     boundary: str
     results_source: ResultsSource
     count_sources: tuple[ResultsSource, ...]
+    audubon_accessed_on: date | None
 
 
 def load_circle(conn: psycopg.Connection, circle_id: int) -> Circle:
-    """@raises CenterNotLoadedError: the circle is missing or has no center."""
+    """@raises CenterNotLoadedError: the circle is missing or has no center.
+    @raises NoAudubonDateError: an Audubon circle was loaded without its files' date.
+    """
     row = conn.execute(
         "SELECT name, ST_Y(center), ST_X(center), ST_AsHexEWKB(boundary), source,"
-        " ARRAY(SELECT DISTINCT source FROM public.cbc_count WHERE circle_id = %(id)s)"
+        " ARRAY(SELECT DISTINCT source FROM public.cbc_count WHERE circle_id = %(id)s),"
+        " audubon_accessed_on"
         " FROM public.cbc_circle WHERE circle_id = %(id)s AND center IS NOT NULL",
         {"id": circle_id},
     ).fetchone()
     if row is None:
         raise CenterNotLoadedError(circle_id)
-    name, lat, lon, boundary, source, count_sources = row
+    name, lat, lon, boundary, source, count_sources, accessed_on = row
     results_source = ResultsSource(source)
+    if results_source is ResultsSource.AUDUBON and accessed_on is None:
+        raise NoAudubonDateError(circle_id)
     supplements = {ResultsSource(s) for s in count_sources} - {results_source}
     return Circle(
         name,
@@ -153,6 +172,7 @@ def load_circle(conn: psycopg.Connection, circle_id: int) -> Circle:
         boundary,
         results_source,
         (results_source, *(s for s in ResultsSource if s in supplements)),
+        accessed_on,
     )
 
 

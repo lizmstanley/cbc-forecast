@@ -245,6 +245,7 @@ def build_forecast(
     return Forecast(
         circle_name=circle.name,
         count_sources=circle.count_sources,
+        audubon_accessed_on=circle.audubon_accessed_on,
         count_date=count_date,
         generated_at=generated_at,
         lead_days=lead_days,

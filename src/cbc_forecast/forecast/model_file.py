@@ -1,6 +1,7 @@
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, is_dataclass
+from datetime import date
 from enum import Enum
 from pathlib import Path
 from types import NoneType, UnionType
@@ -16,7 +17,7 @@ from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.fit import ChanceVersion
 from cbc_forecast.model.permutation import MeasureTest
 
-FORMAT = 1
+FORMAT = 2
 
 
 class ModelYearError(ValueError):
@@ -179,6 +180,8 @@ def _encode(value: object) -> object:
         return {f.name: _encode(getattr(value, f.name)) for f in fields(value)}
     if isinstance(value, Enum):
         return value.value
+    if isinstance(value, date):
+        return value.isoformat()
     if isinstance(value, Mapping):
         return {_encode(key): _encode(item) for key, item in value.items()}
     if isinstance(value, frozenset):
@@ -247,6 +250,11 @@ def _decode_scalar(kind: Any, value: object, path: Path, at: str) -> object:
         return float(value)
     if kind is str and isinstance(value, str):
         return value
+    if kind is date and isinstance(value, str):
+        try:
+            return date.fromisoformat(value)
+        except ValueError as err:
+            raise ModelFileError(path, f"{at} is not a date") from err
     raise ModelFileError(path, f"{at} is not of type {getattr(kind, '__name__', kind)}")
 
 

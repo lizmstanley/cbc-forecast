@@ -5,6 +5,7 @@ import zipfile
 from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from enum import Enum
 from pathlib import Path, PurePosixPath
@@ -22,6 +23,7 @@ from cbc_forecast.cbc_results.audubon import (
     circle_results,
     column_key,
     effort_row,
+    modified_on,
     species_row,
 )
 from cbc_forecast.cbc_results.load import CircleResults, ResultsSource
@@ -150,7 +152,9 @@ def read_download(download: Path, code: str, current_names: Mapping[str, str]) -
     @raises AudubonResultsError: the circle has no rows, or its rows disagree on a count.
     """
     species_rows = _species_rows(download, code)
-    circle = _circle_download(download, code, current_names, species_rows, frozenset(Report))
+    circle = _circle_download(
+        download, code, current_names, species_rows, frozenset(Report), _accessed_on(download)
+    )
     latest = max(count.count_number for count in circle.results.counts)
     return replace(circle, results=replace(circle.results, center=_center(species_rows, latest)))
 
@@ -188,7 +192,7 @@ def read_report_files(path: Path, code: str, current_names: Mapping[str, str]) -
         for report in Report
         if any(PurePosixPath(name).name.endswith(report.value) for name in _entry_names(path))
     )
-    circle = _circle_download(path, code, current_names, _species_rows(path, code), present)
+    circle = _circle_download(path, code, current_names, _species_rows(path, code), present, None)
     counts = tuple(replace(c, source=ResultsSource.FILE) for c in circle.results.counts)
     return replace(circle, results=replace(circle.results, counts=counts))
 
@@ -208,13 +212,16 @@ def _circle_download(
     current_names: Mapping[str, str],
     species_rows: Sequence[SpeciesRow],
     reports: Set[Report],
+    accessed_on: date | None,
 ) -> CircleDownload:
-    """@param reports: the effort and weather reports to read; the rest are left unread."""
+    """@param reports: the effort and weather reports to read; the rest are left unread.
+    @param accessed_on: the download's date; None for the compiler's own report files.
+    """
     # A count whose species rows all lack a number found nothing, so it doesn't load.
     loaded = {r.count_number for r in species_rows if r.number is not None}
     efforts = _efforts(download, code, loaded, reports)
     return CircleDownload(
-        results=circle_results(species_rows, efforts, current_names),
+        results=circle_results(species_rows, efforts, current_names, accessed_on),
         weather=tuple(_weather(download, code, loaded)) if Report.WEATHER in reports else (),
     )
 
@@ -281,6 +288,23 @@ def _open_report(download: Path, report: Report) -> Iterator[tuple[Path, TextIO]
                 yield download / name, text
     except zipfile.BadZipFile as err:
         raise AudubonDownloadError(download, f"is a damaged zip file: {err}") from err
+
+
+def _accessed_on(download: Path) -> date:
+    """The newest report's date: when Audubon wrote it into the zip, or when a folder's copy
+    was last changed."""
+    if download.is_dir():
+        return max(modified_on(entry) for entry in download.iterdir() if _is_report(entry.name))
+    with zipfile.ZipFile(download) as archive:
+        entries = [entry for entry in archive.infolist() if _is_report(entry.filename)]
+    try:
+        return max(date(*entry.date_time[:3]) for entry in entries)
+    except ValueError as err:
+        raise AudubonDownloadError(download, "has a report with no valid date") from err
+
+
+def _is_report(name: str) -> bool:
+    return any(PurePosixPath(name).name.endswith(report.value) for report in Report)
 
 
 def _entry_names(download: Path) -> list[str]:
