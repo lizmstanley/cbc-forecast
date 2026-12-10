@@ -1,5 +1,9 @@
 import argparse
 import logging
+import os
+import time
+import zipfile
+from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -17,7 +21,7 @@ from cbc_forecast.circle import (
     circle_settings_path,
     load_circle_settings,
 )
-from cbc_forecast.cli import _expected_effort, _with_given_effort, main
+from cbc_forecast.cli import _accessed_on, _expected_effort, _with_given_effort, main
 from cbc_forecast.lake_ice.load import TrackedLake
 from cbc_forecast.land_cover.load import LatLon
 from cbc_forecast.rivers.usgs import Gauge
@@ -55,6 +59,7 @@ def test_bloomington_settings_name_its_sources() -> None:
         Path("audubon/20250205_FullSet_AllCountries_AllYears_CBC_Data_Request.zip"),
         (),
         (MouResults(157),),
+        date(2026, 12, 9),
     )
     assert settings.center == LatLon(lat=44.8127, lon=-93.2199)
     assert settings.time_zone == ZoneInfo("America/Chicago")
@@ -336,7 +341,7 @@ def test_an_audubon_circle_names_its_code_and_files(tmp_path: Path) -> None:
     settings = load_circle_settings(_settings_file(tmp_path, text))
 
     assert settings.results == AudubonResults(
-        "ZZEX", None, (Path("audubon/a.csv"), Path("audubon/b.csv")), ()
+        "ZZEX", None, (Path("audubon/a.csv"), Path("audubon/b.csv")), (), None
     )
 
 
@@ -359,13 +364,14 @@ def test_an_audubon_download_lists_its_supplements_in_order(tmp_path: Path) -> N
         Path("audubon/request.zip"),
         (),
         (ReportFiles(Path("audubon/newer")), MouResults(157)),
+        None,
     )
 
 
 def test_an_audubon_download_without_supplements_loads_alone(tmp_path: Path) -> None:
     settings = load_circle_settings(_settings_file(tmp_path, VALID.replace(MOU_RESULTS, DOWNLOAD)))
 
-    assert settings.results == AudubonResults("ZZEX", Path("audubon/request.zip"), (), ())
+    assert settings.results == AudubonResults("ZZEX", Path("audubon/request.zip"), (), (), None)
 
 
 @pytest.mark.parametrize(
@@ -461,6 +467,89 @@ def test_load_cbc_stops_when_the_audubon_files_are_for_another_circle(
         main(["load-cbc", "--circle", "example"])
 
     assert str(caught.value.code).endswith("for circle ZZEX, but the settings name ZZXX")
+
+
+AUDUBON_DOWNLOAD = Path(__file__).parent / "fixtures" / "audubon_download"
+
+
+def test_load_cbc_stops_for_a_folder_without_the_date_received(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "circles").mkdir()
+    text = VALID.replace(
+        MOU_RESULTS, f'[audubon_download]\naudubon_code = "ZZEX"\npath = "{AUDUBON_DOWNLOAD}"'
+    )
+    (tmp_path / "circles" / "example.toml").write_text(text, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none")
+
+    with pytest.raises(SystemExit, match="set accessed_on in \\[audubon_download\\]"):
+        main(["load-cbc", "--circle", "example"])
+
+
+def _saved_zip(tmp_path: Path) -> Path:
+    archive = tmp_path / "download.zip"
+    zipfile.ZipFile(archive, "w").close()
+    saved = time.mktime((2026, 12, 9, 12, 0, 0, 0, 0, -1))
+    os.utime(archive, (saved, saved))
+    return archive
+
+
+def test_a_zip_without_the_date_received_is_cited_on_its_file_date(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    archive = _saved_zip(tmp_path)
+
+    with caplog.at_level(logging.INFO):
+        accessed_on = _accessed_on(AudubonResults("ZZEX", archive, (), (), None), archive)
+
+    assert accessed_on == date(2026, 12, 9)
+    assert "the Audubon citation date is the zip's file date" in caplog.text
+
+
+def test_the_date_received_in_the_settings_wins_over_the_zip_file_date(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    archive = _saved_zip(tmp_path)
+    source = AudubonResults("ZZEX", archive, (), (), date(2026, 12, 1))
+
+    with caplog.at_level(logging.INFO):
+        accessed_on = _accessed_on(source, archive)
+
+    assert accessed_on == date(2026, 12, 1)
+    assert "the Audubon citation date is accessed_on in [audubon_download]" in caplog.text
+
+
+def test_a_folder_with_the_date_received_is_cited_on_that_date() -> None:
+    source = AudubonResults("ZZEX", AUDUBON_DOWNLOAD, (), (), date(2026, 12, 1))
+
+    assert _accessed_on(source, AUDUBON_DOWNLOAD) == date(2026, 12, 1)
+
+
+def test_an_audubon_download_reads_the_date_received(tmp_path: Path) -> None:
+    text = VALID.replace(MOU_RESULTS, f"{DOWNLOAD}\naccessed_on = 2026-12-09")
+
+    settings = load_circle_settings(_settings_file(tmp_path, text))
+
+    assert settings.results == AudubonResults(
+        "ZZEX", Path("audubon/request.zip"), (), (), date(2026, 12, 9)
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param('"2026-12-09"', id="text"),
+        pytest.param("2026-12-09T10:00:00", id="date and time"),
+    ],
+)
+def test_a_date_received_that_is_not_a_date_stops_with_its_field(
+    tmp_path: Path, value: str
+) -> None:
+    text = VALID.replace(MOU_RESULTS, f"{DOWNLOAD}\naccessed_on = {value}")
+
+    with pytest.raises(CircleSettingsError, match="audubon_download.accessed_on must be a date"):
+        load_circle_settings(_settings_file(tmp_path, text))
 
 
 def test_load_weather_stops_for_an_audubon_circle(

@@ -12,7 +12,7 @@ The base data is the user's own Audubon CBC raw data download, requested on [Aud
 
 Supplements only add counts newer than the download's last count; a count the download has always comes from the download. For Bloomington, the supplement is the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)). A circle can also add its compiler's own report files for a count Audubon hasn't published yet.
 
-Every forecast built from the download carries Audubon's credit line and its requested citation, "National Audubon Society (year). The Christmas Bird Count Historical Results [Online]. Available https://www.christmasbirdcount.org [date accessed]", with the date of the download's newest report as the date accessed. The MOU's credit follows, labeled as a supplement.
+Every forecast built from the download carries Audubon's credit line and its requested citation, "National Audubon Society (year). The Christmas Bird Count Historical Results [Online]. Available https://www.christmasbirdcount.org [date accessed]", with the day the compiler received the download as the date accessed. The MOU's credit follows, labeled as a supplement.
 
 The fit behind this document's numbers loaded Bloomington's history from the MOU's published CBC results alone, with the MOU's mark for each species and year (occasional, rare, or a first winter record for the county). The cleaning and participant steps below are those of that load, and they still apply to the MOU's counts added as a supplement.
 

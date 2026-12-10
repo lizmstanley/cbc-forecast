@@ -31,6 +31,7 @@ from cbc_forecast.cbc_results.download import (
     read_download,
     read_region,
     read_report_files,
+    received_on,
 )
 from cbc_forecast.cbc_results.load import (
     AudubonCircle,
@@ -600,7 +601,7 @@ def _load_audubon_download(source: AudubonResults, download: Path, cache_dir: Pa
     names = load_current_names()
     fetcher = CachedFetcher(cache_dir, PoliteDownloader())
     try:
-        alone = read_download(download, source.code, names)
+        alone = read_download(download, source.code, names, _accessed_on(source, download))
         supplements = [_read_supplement(s, source.code, names, fetcher) for s in source.supplements]
         circle = with_supplements(alone, supplements)
     except (
@@ -622,6 +623,37 @@ def _load_audubon_download(source: AudubonResults, download: Path, cache_dir: Pa
     _log_supplemented(circle.results)
     _warn_unused(supplements, alone, cache_dir)
     _log_unmapped(circle.results)
+
+
+def _citation_date(source: AudubonResults, download: Path) -> date | None:
+    """The day the compiler received the download: the settings' `accessed_on`, else a zip's
+    own file date; None for a folder without the setting.
+
+    @raises OSError: the download cannot be read.
+    """
+    return source.accessed_on if source.accessed_on is not None else received_on(download)
+
+
+def _accessed_on(source: AudubonResults, download: Path) -> date:
+    """`_citation_date`, logging where it came from.
+
+    @raises OSError: the download cannot be read.
+    """
+    accessed_on = _citation_date(source, download)
+    if accessed_on is None:
+        raise SystemExit(
+            f"load-cbc: {download} is a folder, whose reports keep the date Audubon wrote them;"
+            " set accessed_on in [audubon_download] to the day you received the download,"
+            " such as accessed_on = 2026-12-09"
+        )
+    if source.accessed_on is not None:
+        logger.info("the Audubon citation date is accessed_on in [audubon_download]")
+    else:
+        logger.info(
+            "the Audubon citation date is the zip's file date; if you received the download"
+            " another day, set accessed_on in [audubon_download]"
+        )
+    return accessed_on
 
 
 def _read_supplement(
@@ -672,8 +704,7 @@ def _log_loaded(results: CircleResults) -> None:
     )
     if results.accessed_on is not None:
         logger.info(
-            "Audubon data dated %s, the date the forecast's Audubon citation gives",
-            results.accessed_on,
+            "the forecast's Audubon citation gives the date accessed as %s", results.accessed_on
         )
 
 
@@ -1099,9 +1130,9 @@ def _init(code: str, download: Path, is_replacing: bool) -> None:
 
 
 def _run(args: argparse.Namespace) -> None:
-    """Fits only when the download, the settings, a report files supplement, or the model
-    format changed since the model file was written; the forecast refreshes the public data
-    its window needs either way."""
+    """Fits only when the download, the settings, a report files supplement, the citation date,
+    or the model format changed since the model file was written; the forecast refreshes the
+    public data its window needs either way."""
     started = time.monotonic()
     name = args.code.lower()
     settings_path = circle_settings_path(name)
@@ -1118,6 +1149,7 @@ def _run(args: argparse.Namespace) -> None:
             download,
             settings_path,
             [s.path for s in results.supplements if isinstance(s, ReportFiles)],
+            _citation_date(results, download),
         )
     except OSError as err:
         raise SystemExit(f"run: {err}") from err

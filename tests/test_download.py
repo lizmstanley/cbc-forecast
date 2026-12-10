@@ -16,6 +16,7 @@ from cbc_forecast.cbc_results.download import (
     read_download,
     read_region,
     read_report_files,
+    received_on,
 )
 from cbc_forecast.cbc_results.load import AudubonCircle, EffortDetail, SpeciesCount
 from cbc_forecast.cbc_results.names import load_current_names
@@ -23,6 +24,7 @@ from cbc_forecast.count_weather.page import Measurements
 from cbc_forecast.land_cover.load import LatLon
 
 DOWNLOAD = Path(__file__).parent / "fixtures" / "audubon_download"
+ACCESSED = date(2026, 12, 9)
 PREFIX = "20990101_Example_CBC_"
 NAMES = load_current_names()
 
@@ -49,7 +51,7 @@ def _replace(folder: Path, report: str, old: str, new: str) -> None:
 
 
 def test_folder_loads_only_the_circle_with_effort_weather_and_center() -> None:
-    circle = read_download(DOWNLOAD, "ZZEX", NAMES)
+    circle = read_download(DOWNLOAD, "ZZEX", NAMES, ACCESSED)
 
     results = circle.results
     assert results.circle == AudubonCircle("ZZEX")
@@ -88,7 +90,7 @@ def test_folder_loads_only_the_circle_with_effort_weather_and_center() -> None:
 
 
 def test_weather_maps_each_audubon_value_to_the_count_weather_columns() -> None:
-    weather = read_download(DOWNLOAD, "ZZEX", NAMES).weather
+    weather = read_download(DOWNLOAD, "ZZEX", NAMES, ACCESSED).weather
 
     assert [w.measurements for w in weather] == [
         Measurements(
@@ -126,47 +128,25 @@ def test_weather_maps_each_audubon_value_to_the_count_weather_columns() -> None:
     ]
 
 
-def test_a_zip_is_dated_by_its_newest_report_entry(tmp_path: Path) -> None:
-    archive = tmp_path / "download.zip"
-    with zipfile.ZipFile(archive, "w") as zipped:
-        for day, report in zip((6, 5, 4, 3), sorted(DOWNLOAD.iterdir()), strict=True):
-            zipped.writestr(
-                zipfile.ZipInfo(report.name, (2026, 2, day, 10, 0, 0)), report.read_bytes()
-            )
-        zipped.writestr(zipfile.ZipInfo("readme.txt", (2026, 3, 1, 0, 0, 0)), "not a report")
-
-    assert read_download(archive, "ZZEX", NAMES).results.accessed_on == date(2026, 2, 6)
-
-
-def test_a_folder_is_dated_by_its_newest_report_file(tmp_path: Path) -> None:
-    folder = _copy(tmp_path)
-    for day, report in zip((6, 5, 4, 3), sorted(folder.iterdir()), strict=True):
-        changed = time.mktime((2026, 2, day, 12, 0, 0, 0, 0, -1))
-        os.utime(report, (changed, changed))
-    later = time.mktime((2026, 3, 1, 12, 0, 0, 0, 0, -1))
-    (folder / "notes.txt").write_text("not a report", encoding="utf-8")
-    os.utime(folder / "notes.txt", (later, later))
-
-    assert read_download(folder, "ZZEX", NAMES).results.accessed_on == date(2026, 2, 6)
-
-
-def test_a_zip_report_with_no_date_names_the_download(tmp_path: Path) -> None:
+def test_a_zip_is_received_on_its_own_file_date_not_its_reports(tmp_path: Path) -> None:
     archive = tmp_path / "download.zip"
     with zipfile.ZipFile(archive, "w") as zipped:
         for report in sorted(DOWNLOAD.iterdir()):
             zipped.writestr(
-                zipfile.ZipInfo(report.name, (1980, 1, 1, 0, 0, 0)), report.read_bytes()
+                zipfile.ZipInfo(report.name, (2026, 2, 5, 12, 0, 0)), report.read_bytes()
             )
-    data = bytearray(archive.read_bytes())
-    # Zeroes the DOS date of every central directory entry, as some zip tools write.
-    start = data.find(b"PK\x01\x02")
-    while start != -1:
-        data[start + 14 : start + 16] = b"\x00\x00"
-        start = data.find(b"PK\x01\x02", start + 4)
-    archive.write_bytes(bytes(data))
+    saved = time.mktime((2026, 12, 9, 12, 0, 0, 0, 0, -1))
+    os.utime(archive, (saved, saved))
 
-    with pytest.raises(AudubonDownloadError, match="has a report with no valid date"):
-        read_download(archive, "ZZEX", NAMES)
+    assert received_on(archive) == date(2026, 12, 9)
+
+
+def test_a_folder_has_no_received_date(tmp_path: Path) -> None:
+    assert received_on(_copy(tmp_path)) is None
+
+
+def test_the_download_carries_the_date_it_was_received() -> None:
+    assert read_download(DOWNLOAD, "ZZEX", NAMES, ACCESSED).results.accessed_on == ACCESSED
 
 
 def test_report_files_carry_no_audubon_date(tmp_path: Path) -> None:
@@ -174,17 +154,17 @@ def test_report_files_carry_no_audubon_date(tmp_path: Path) -> None:
 
 
 def test_the_zip_loads_the_same_as_its_folder(tmp_path: Path) -> None:
-    from_zip = read_download(_zipped(tmp_path), "ZZEX", NAMES)
+    from_zip = read_download(_zipped(tmp_path), "ZZEX", NAMES, ACCESSED)
 
     assert len(from_zip.results.counts) == 2
-    assert from_zip == read_download(DOWNLOAD, "ZZEX", NAMES)
+    assert from_zip == read_download(DOWNLOAD, "ZZEX", NAMES, ACCESSED)
 
 
 def test_effort_and_weather_without_loaded_species_are_skipped_and_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        read_download(DOWNLOAD, "ZZEX", NAMES)
+        read_download(DOWNLOAD, "ZZEX", NAMES, ACCESSED)
 
     assert "skipped effort_summary rows for counts [127]" in caplog.text
     assert "skipped effort_types rows for counts [127]" in caplog.text
@@ -206,7 +186,7 @@ def test_bad_rows_for_counts_that_load_no_species_do_not_stop_the_load(
     _replace(folder, "Weather_Report", "North,1.0", "Breezy,1.0")  # count 126
 
     with caplog.at_level(logging.WARNING):
-        circle = read_download(folder, "ZZEX", NAMES)
+        circle = read_download(folder, "ZZEX", NAMES, ACCESSED)
 
     assert [c.count_number for c in circle.results.counts] == [124, 125]
     assert "skipped effort_summary rows for counts [126, 127]" in caplog.text
@@ -222,7 +202,7 @@ def test_summary_rows_that_differ_for_one_count_stop_the_load(tmp_path: Path) ->
     )
 
     with pytest.raises(AudubonResultsError, match="count 124 effort summary rows give different"):
-        read_download(folder, "ZZEX", NAMES)
+        read_download(folder, "ZZEX", NAMES, ACCESSED)
 
 
 def test_weather_rows_that_differ_for_one_count_stop_the_load(tmp_path: Path) -> None:
@@ -236,12 +216,12 @@ def test_weather_rows_that_differ_for_one_count_stop_the_load(tmp_path: Path) ->
     )
 
     with pytest.raises(AudubonResultsError, match="count 124 weather rows differ"):
-        read_download(folder, "ZZEX", NAMES)
+        read_download(folder, "ZZEX", NAMES, ACCESSED)
 
 
 def test_a_circle_not_in_the_download_says_so() -> None:
     with pytest.raises(AudubonResultsError, match="no species rows for circle ZZNO"):
-        read_download(DOWNLOAD, "ZZNO", NAMES)
+        read_download(DOWNLOAD, "ZZNO", NAMES, ACCESSED)
 
 
 def test_a_download_missing_a_report_names_it(tmp_path: Path) -> None:
@@ -249,7 +229,7 @@ def test_a_download_missing_a_report_names_it(tmp_path: Path) -> None:
     (folder / f"{PREFIX}Weather_Report.csv").unlink()
 
     with pytest.raises(AudubonDownloadError, match=r"\*_CBC_Weather_Report.csv, found \[\]"):
-        read_download(_zipped(tmp_path, folder), "ZZEX", NAMES)
+        read_download(_zipped(tmp_path, folder), "ZZEX", NAMES, ACCESSED)
 
 
 def test_a_path_that_is_neither_zip_nor_folder_says_so(tmp_path: Path) -> None:
@@ -257,7 +237,7 @@ def test_a_path_that_is_neither_zip_nor_folder_says_so(tmp_path: Path) -> None:
     text.write_text("abbrev\n", encoding="utf-8")
 
     with pytest.raises(AudubonDownloadError, match="is not a zip file or a folder"):
-        read_download(text, "ZZEX", NAMES)
+        read_download(text, "ZZEX", NAMES, ACCESSED)
 
 
 def test_a_weather_value_the_loader_does_not_know_names_the_column_and_row(
@@ -267,7 +247,7 @@ def test_a_weather_value_the_loader_does_not_know_names_the_column_and_row(
     _replace(folder, "Weather_Report", "Calm,", "Breezy,")
 
     with pytest.raises(AudubonFileError, match="row 3: WIND DIRECTION has a value") as caught:
-        read_download(folder, "ZZEX", NAMES)
+        read_download(folder, "ZZEX", NAMES, ACCESSED)
 
     assert caught.value.path == folder / f"{PREFIX}Weather_Report.csv"
 
@@ -277,11 +257,14 @@ def test_a_report_missing_a_column_names_it(tmp_path: Path) -> None:
     _replace(folder, "Effort_Many_Types_Report", "distance_unit,hours", "distance_unit,time")
 
     with pytest.raises(AudubonFileError, match=r"header lacks columns \['HOURS'\]"):
-        read_download(folder, "ZZEX", NAMES)
+        read_download(folder, "ZZEX", NAMES, ACCESSED)
 
 
 def _effort(folder: Path) -> list[tuple[int, EffortDetail]]:
-    return [(c.count_number, c.effort) for c in read_download(folder, "ZZEX", NAMES).results.counts]
+    return [
+        (c.count_number, c.effort)
+        for c in read_download(folder, "ZZEX", NAMES, ACCESSED).results.counts
+    ]
 
 
 def test_effort_detail_comes_from_both_effort_reports() -> None:

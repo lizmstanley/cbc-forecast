@@ -39,7 +39,9 @@ CIRCLE = replace(
 )
 AUDUBON_CIRCLE = replace(
     CIRCLE,
-    results=AudubonResults(code="ZZEX", download=Path("download.zip"), files=(), supplements=()),
+    results=AudubonResults(
+        code="ZZEX", download=Path("download.zip"), files=(), supplements=(), accessed_on=None
+    ),
 )
 
 # One regional lake, Far, and two upstream ice gauges, Mankato and Aitkin.

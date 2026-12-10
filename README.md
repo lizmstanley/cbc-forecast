@@ -80,7 +80,7 @@ cbc-forecast run MNBL --data audubon/20250205_FullSet_AllCountries_AllYears_CBC_
 4. Fits the model (`fit-model`), writing results to `output/mnbl/` and the model file to `models/mnbl.json`.
 5. Forecasts the count from the model file (`forecast --model models/mnbl.json --open`).
 
-The first run takes most of an hour. For Bloomington, writing the settings took 6 minutes, the airport weather 9, and the fit 15. The river records can add up to an hour when USGS slows its answers. Downloads are cached, so a run that stops partway picks up quickly. Next to the model file, `models/mnbl.inputs.json` keeps a SHA-256 hash of the download, the settings file, and each report files supplement. A later run whose hashes match skips steps 3 and 4 and only forecasts, which takes a few minutes, most of it downloading. A new download, an edited settings file, or a changed report files supplement loads and fits again. A new count on the MOU's site doesn't change a hash: to add it, delete `.cache/moumn/` and `models/mnbl.inputs.json`. The forecast refreshes the weather, river, snow, and lake ice records for its own window on every run.
+The first run takes most of an hour. For Bloomington, writing the settings took 6 minutes, the airport weather 9, and the fit 15. The river records can add up to an hour when USGS slows its answers. Downloads are cached, so a run that stops partway picks up quickly. Next to the model file, `models/mnbl.inputs.json` keeps a SHA-256 hash of the download, the settings file, and each report files supplement, and the date Audubon's citation gives. A later run whose hashes and date match skips steps 3 and 4 and only forecasts, which takes a few minutes, most of it downloading. A new download, an edited settings file, a changed report files supplement, or a new citation date loads and fits again. A new count on the MOU's site doesn't change a hash: to add it, delete `.cache/moumn/` and `models/mnbl.inputs.json`. The forecast refreshes the weather, river, snow, and lake ice records for its own window on every run.
 
 - `--participants 70` sets the expected counters, as for `forecast`.
 - `--no-open` writes the page without opening it.
@@ -163,6 +163,7 @@ lon = -93.2199
 [audubon_download]
 audubon_code = "MNBL"           # the circle's code in Audubon's data
 path = "audubon/20250205_FullSet_AllCountries_AllYears_CBC_Data_Request.zip"  # zip or folder
+accessed_on = 2026-12-09        # the day you received the download, for Audubon's citation
 
 # Supplements only add counts newer than the download's last count.
 [[supplement]]                  # supplement 1: the MOU's published CBC results
@@ -208,7 +209,7 @@ party_hours = 150
 feeder_hours = 20
 ```
 
-The bird counts come from `[audubon_download]`, with any `[[supplement]]` entries after it (see [From your own Audubon CBC data](#from-your-own-audubon-cbc-data)). A circle without a download sets `[results]` instead, to the MOU's published CBC results (`source = "mou"` and `circle_id`) or to Audubon report files; it takes no supplements. Every other field is required except the `[north_snow]`, `[lake_ice]`, `[rivers]`, and `[expected_effort]` tables, and the `regional_lakes` and `ice_gauges` lists in them: a circle without one of the first three skips `load-north-snow`, `load-lake-ice`, or `load-rivers`, and one without a list skips that measure. `[expected_effort]` takes any of `party_hours`, `foot_miles`, `car_miles`, `feeder_hours`, `owling_hours`, and `owling_miles`, each 0 or more, and `forecast` uses them in place of the recent mean (see [Forecast a count](#forecast-a-count)). A missing field, or one with the wrong type or shape, stops the command and names the file and field. Commands look for `circles/` in the current directory, so run them from your working folder.
+The bird counts come from `[audubon_download]`, with any `[[supplement]]` entries after it (see [From your own Audubon CBC data](#from-your-own-audubon-cbc-data)). A circle without a download sets `[results]` instead, to the MOU's published CBC results (`source = "mou"` and `circle_id`) or to Audubon report files; it takes no supplements. Every other field is required except `accessed_on` in `[audubon_download]`, the date Audubon's citation gives (see [Both](#both)), and the `[north_snow]`, `[lake_ice]`, `[rivers]`, and `[expected_effort]` tables, and the `regional_lakes` and `ice_gauges` lists in them: a circle without one of the first three skips `load-north-snow`, `load-lake-ice`, or `load-rivers`, and one without a list skips that measure. `[expected_effort]` takes any of `party_hours`, `foot_miles`, `car_miles`, `feeder_hours`, `owling_hours`, and `owling_miles`, each 0 or more, and `forecast` uses them in place of the recent mean (see [Forecast a count](#forecast-a-count)). A missing field, or one with the wrong type or shape, stops the command and names the file and field. Commands look for `circles/` in the current directory, so run them from your working folder.
 
 ### Add a circle
 
@@ -252,6 +253,7 @@ For a circle set to `[results] source = "mou"`, this loads every count year from
 [audubon_download]
 audubon_code = "MNBL"           # the circle's code in Audubon's data
 path = "audubon/CBC_Data_Request.zip"   # the zip as Audubon sends it, or its unzipped folder
+accessed_on = 2026-12-09        # the day you received the download; needed for a folder
 ```
 
 Or, for per-circle report files instead of a download, in place of `[audubon_download]`:
@@ -340,13 +342,13 @@ Audubon's terms of use apply to the data and to anything you publish from them. 
 
 > CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
 
-They also carry the citation Audubon asks for, with links to [audubon.org](https://www.audubon.org) and [christmasbirdcount.org](https://www.christmasbirdcount.org). Its date is the date of the download's newest report, which `load-cbc` logs: when Audubon wrote it into the zip, or when an unzipped folder's copy was last changed. For a download dated February 5, 2026:
+They also carry the citation Audubon asks for, with links to [audubon.org](https://www.audubon.org) and [christmasbirdcount.org](https://www.christmasbirdcount.org). Its date is the day you received the download, which `load-cbc` logs with where it came from. Set it as `accessed_on` in `[audubon_download]`, a date such as `2026-12-09`. Without it, a zip gives its own file date on disk, the day your browser saved it, which a copy that changes the file date also changes. An unzipped folder needs `accessed_on`, since its reports keep the date Audubon wrote them, so `load-cbc` stops and asks for it. A new date, from `accessed_on` or the zip, makes `run` load and fit again. For per-circle report files, the date is the newest file's date. For a download received December 9, 2026:
 
-> National Audubon Society (2026). The Christmas Bird Count Historical Results [Online]. Available https://www.christmasbirdcount.org [February 5, 2026]
+> National Audubon Society (2026). The Christmas Bird Count Historical Results [Online]. Available https://www.christmasbirdcount.org [December 9, 2026]
 
 ### Tables
 
-`cbc_circle` (with its results `source`, `mou` or `audubon`, the Audubon circle code, the center from an Audubon download, and `audubon_accessed_on`, the Audubon files' date the citation gives; a circle loaded without that date stops `fit-model` and `forecast` until you run `load-cbc` again), `cbc_count` (one row per count year, with `party_hours`, `foot_miles`, `car_miles`, `feeder_hours`, `owling_hours`, and `owling_miles` when the source gives them, and the count's `source`: `mou`, `audubon`, or `file` for your own reports), and `cbc_species_count` (one row per species reported, with `reported_name`, the mapped `species`, and `mou_status`; Audubon rows have no `mou_bird_id` or `mou_status`). Two reported forms can map to the same species in a year, so sum by `species` when counting individuals. Migrations in `src/cbc_forecast/migrations/` run in order at the start of each load. Set `DATABASE_URL` to load somewhere other than the local PostGIS.
+`cbc_circle` (with its results `source`, `mou` or `audubon`, the Audubon circle code, the center from an Audubon download, and `audubon_accessed_on`, the date accessed the citation gives; a circle loaded without that date stops `fit-model` and `forecast` until you run `load-cbc` again), `cbc_count` (one row per count year, with `party_hours`, `foot_miles`, `car_miles`, `feeder_hours`, `owling_hours`, and `owling_miles` when the source gives them, and the count's `source`: `mou`, `audubon`, or `file` for your own reports), and `cbc_species_count` (one row per species reported, with `reported_name`, the mapped `species`, and `mou_status`; Audubon rows have no `mou_bird_id` or `mou_status`). Two reported forms can map to the same species in a year, so sum by `species` when counting individuals. Migrations in `src/cbc_forecast/migrations/` run in order at the start of each load. Set `DATABASE_URL` to load somewhere other than the local PostGIS.
 
 ## Load count-day weather
 

@@ -56,7 +56,7 @@ def test_init_writes_settings_for_the_circle_in_the_download(
     # The latest count's center, not the first count's 45.0001,-93.0001.
     assert searched == [LatLon(45.0002, -93.0002)]
     assert settings.center == LatLon(45.0002, -93.0002)
-    assert settings.results == AudubonResults("ZZEX", DOWNLOAD, (), ())
+    assert settings.results == AudubonResults("ZZEX", DOWNLOAD, (), (), None)
     assert "--circle zzex" in caplog.text
 
 
