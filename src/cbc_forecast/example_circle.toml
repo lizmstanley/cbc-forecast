@@ -1,0 +1,92 @@
+# The example circle, Bloomington, Minnesota, for `cbc-forecast try`. It forecasts from
+# Bloomington's published model file, so it reads no Audubon data: the download path below is
+# never opened. The other sources match circles/bloomington.toml in the repository.
+
+time_zone = "America/Chicago"
+
+# The count date `try` forecasts when given no --date. Update it each year.
+[example]
+count_date = 2026-12-19
+
+[center]
+lat = 44.8127
+lon = -93.2199
+
+[audubon_download]
+audubon_code = "MNBL"
+path = "audubon/not-read-by-try.zip"
+
+[airport_weather]
+# Minneapolis-St. Paul (from 1931) first; Flying Cloud (from 1983, with gaps) fills a value
+# MSP lacks.
+hourly_stations = ["MSP", "FCM"]
+# The Minneapolis-St Paul Area threaded record, which joins the downtown and airport records.
+daily_station = "MNTMSP"
+daily_network = "MNCLIMATE"
+
+# Snow depth up north, a candidate model input. Duluth Area and International Falls Area
+# threaded records, and the Grand Rapids Forest Lab co-op station: each has snow depth on nearly
+# every count-season day since 1965. Brainerd's records miss it in most seasons since 1998.
+# Leave this table out for a circle with no stations up north; load-north-snow then skips it.
+[north_snow]
+daily_stations = ["MNTDLH", "MN3303", "MNTINL"]
+daily_network = "MNCLIMATE"
+
+# Lake ice-in and ice-out dates, a candidate model input: every lake in the Minnesota DNR's
+# ice-in list within 20 km of the center with at least 25 ice-in reports. Leave this table out
+# for a circle with no lake ice source; load-lake-ice then skips it.
+[lake_ice]
+source = "mn_dnr"
+lakes = [
+    { dnr_lake_id = "19002100", name = "Alimagnet" },
+    { dnr_lake_id = "19002700", name = "Crystal (Burnsville)" },
+    { dnr_lake_id = "27001900", name = "Nokomis" },
+    { dnr_lake_id = "27001600", name = "Harriet" },
+    { dnr_lake_id = "27001400", name = "Powderhorn" },
+    { dnr_lake_id = "27003100", name = "Bde Maka Ska" },
+    { dnr_lake_id = "27004000", name = "Lake of the Isles" },
+    { dnr_lake_id = "70002600", name = "Lower Prior" },
+    { dnr_lake_id = "27065500", name = "Loring" },
+]
+# How far freeze-up has spread across the region, a candidate model input: every lake in the
+# DNR's ice-in list at or north of 45.5° N, from St. Cloud north, with an ice-in in at least 40
+# of the 59 winters 1967-2025. Leave this list out to skip the measure.
+regional_lakes = [
+    { dnr_lake_id = "73010200", name = "Big Watab" },
+    { dnr_lake_id = "49002400", name = "Pierz" },
+    { dnr_lake_id = "49007900", name = "Alexander" },
+    { dnr_lake_id = "56032800", name = "Little McDonald" },
+    { dnr_lake_id = "18037800", name = "Lower Hay" },
+    { dnr_lake_id = "03035800", name = "Fox" },
+    { dnr_lake_id = "03038100", name = "Detroit" },
+    { dnr_lake_id = "03038300", name = "Long" },
+    { dnr_lake_id = "03038702", name = "Floyd (south bay)" },
+    { dnr_lake_id = "29025000", name = "Portage" },
+    { dnr_lake_id = "03008500", name = "Bad Medicine" },
+    { dnr_lake_id = "31055400", name = "Siseebakwet" },
+    { dnr_lake_id = "29007500", name = "Kabekona" },
+    { dnr_lake_id = "15001600", name = "Itasca" },
+    { dnr_lake_id = "04013000", name = "Bemidji" },
+    { dnr_lake_id = "04015900", name = "Turtle" },
+]
+
+# River flow and temperature, with discharge a candidate model input: the nearest USGS gauge
+# with a daily record still running on each river through the circle. Jordan is upstream of
+# the circle; St. Paul is downstream of the confluence, so it carries both rivers. Leave this
+# table out for a circle with no gauges; load-rivers then skips it.
+[rivers]
+gauges = [
+    { site_id = "USGS-05330000", river = "Minnesota River", name = "Minnesota River near Jordan, MN" },
+    { site_id = "USGS-05331000", river = "Mississippi River", name = "Mississippi River at St. Paul, MN" },
+]
+# Whether ice has reached the rivers feeding the circle, a candidate model input: USGS gauges
+# upstream on the Minnesota, the Mississippi, and their larger tributaries whose daily records
+# mark ice-affected days from the 1991 winter on. Leave this list out to skip the measure.
+ice_gauges = [
+    { site_id = "USGS-05330000", river = "Minnesota River", name = "Minnesota River near Jordan, MN" },
+    { site_id = "USGS-05325000", river = "Minnesota River", name = "Minnesota River at Mankato, MN" },
+    { site_id = "USGS-05311000", river = "Minnesota River", name = "Minnesota River at Montevideo, MN" },
+    { site_id = "USGS-05227500", river = "Mississippi River", name = "Mississippi River at Aitkin, MN" },
+    { site_id = "USGS-05280000", river = "Crow River", name = "Crow River at Rockford, MN" },
+    { site_id = "USGS-05286000", river = "Rum River", name = "Rum River near St. Francis, MN" },
+]

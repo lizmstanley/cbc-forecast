@@ -4,13 +4,15 @@ import math
 import urllib.request
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import psycopg
 import pytest
 from conftest import EXAMPLE_CIRCLE
 
+from cbc_forecast.airport_weather.iem import DailyObservation, HourlyObservation, Window
+from cbc_forecast.airport_weather.load import WindowWeather
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.effort import PARTY_HOURS
 from cbc_forecast.fetch import PoliteDownloader
@@ -19,6 +21,7 @@ from cbc_forecast.forecast.count_day import CountDayWeather, TooFarAheadError
 from cbc_forecast.forecast.data import CenterNotLoadedError, Circle, load_circle
 from cbc_forecast.forecast.discussion import PastTotal
 from cbc_forecast.forecast.ebird import keyed_downloader
+from cbc_forecast.forecast.fetched import FetchedReadings
 from cbc_forecast.forecast.files import write_forecast
 from cbc_forecast.forecast.model_file import (
     AddedCandidate,
@@ -28,6 +31,7 @@ from cbc_forecast.forecast.model_file import (
     write_model_file,
 )
 from cbc_forecast.forecast.open_meteo import forecast_url
+from cbc_forecast.forecast.readings import DatabaseReadings, Readings
 from cbc_forecast.forecast.report import Forecast, to_json
 from cbc_forecast.forecast.run import (
     Sources,
@@ -41,6 +45,7 @@ from cbc_forecast.model.fit import Model
 from cbc_forecast.model.report import load_species_groups
 from cbc_forecast.pooled.forecast_model import PooledFamily, PooledModel, PooledSpecies
 from cbc_forecast.pooled.table import SHARED_TERMS, WEATHER_TERMS
+from cbc_forecast.rivers.usgs import Reading
 
 CIRCLE_ID = 902
 JORDAN = "log10_discharge_cfs:USGS-05330000"
@@ -204,17 +209,18 @@ def _discharge_tracking_snowy_owl(conn: psycopg.Connection) -> None:
     )
 
 
-def _sources(
-    refreshed: list[date], environ: dict[str, str], rivers_refreshed: list[date] | None = None
-) -> Sources:
+def _sources(conn: psycopg.Connection, refreshed: list[date], environ: dict[str, str]) -> Sources:
+    """Reads the readings stored in the database, recording each window's count date."""
+
+    def readings(window: Window) -> Readings:
+        refreshed.append(window.target)
+        return DatabaseReadings(conn)
+
     return Sources(
         nws=PoliteDownloader(min_interval_s=0),
         open_meteo=PoliteDownloader(min_interval_s=0),
         ebird=keyed_downloader(environ),
-        refresh_airport_weather=refreshed.append,
-        refresh_rivers=(rivers_refreshed if rivers_refreshed is not None else []).append,
-        refresh_north_snow=lambda day: None,
-        refresh_lake_ice=lambda: None,
+        readings=readings,
     )
 
 
@@ -244,7 +250,6 @@ def test_forecast_combines_observed_and_forecast_weather_with_the_model(
     conn: psycopg.Connection, requests: list[urllib.request.Request]
 ) -> None:
     refreshed: list[date] = []
-    rivers_refreshed: list[date] = []
     _river_discharge(conn)
 
     forecast = run_forecast(
@@ -254,11 +259,11 @@ def test_forecast_combines_observed_and_forecast_weather_with_the_model(
         COUNT_DATE,
         NOW,
         None,
-        _sources(refreshed, {}, rivers_refreshed),
+        _sources(conn, refreshed, {}),
     )
 
     weather = forecast.weather
-    assert (refreshed, rivers_refreshed) == ([COUNT_DATE], [COUNT_DATE])
+    assert refreshed == [COUNT_DATE]
     assert [(r.discharge_cfs, r.past_counts, r.below) for r in forecast.discussion.rivers] == [
         (3000, 2, 1)
     ]
@@ -305,7 +310,7 @@ def test_turnout_predicts_the_chosen_chances_again_with_only_the_counters_change
     conn: psycopg.Connection, requests: list[urllib.request.Request]
 ) -> None:
     forecast = run_forecast(
-        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources([], {})
+        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources(conn, [], {})
     )
 
     # Snowy Owl is the only modeled species: Mallard keeps its found rate and Smew is rare.
@@ -337,16 +342,10 @@ def test_a_kept_candidate_feeds_its_species_with_its_latest_value(
     conn: psycopg.Connection, requests: list[urllib.request.Request]
 ) -> None:
     _discharge_tracking_snowy_owl(conn)
-    refreshed: list[object] = []
-    sources = replace(
-        _sources([], {}),
-        refresh_north_snow=refreshed.append,
-        refresh_lake_ice=lambda: refreshed.append("lake ice"),
+    forecast = run_forecast(
+        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources(conn, [], {})
     )
 
-    forecast = run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, sources)
-
-    assert refreshed == [COUNT_DATE, "lake ice"]
     owl = next(s for s in forecast.species if s.species == "Snowy Owl")
     assert owl.added_input == JORDAN
     assert [(a.candidate.name, a.species) for a in forecast.added_inputs] == [(JORDAN, 1)]
@@ -374,7 +373,7 @@ def test_a_kept_candidate_with_no_reading_leaves_its_species_on_their_version(
     conn.execute("DELETE FROM public.river_daily WHERE observed_on > '2026-01-01'")
 
     forecast = run_forecast(
-        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources([], {})
+        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources(conn, [], {})
     )
 
     owl = next(s for s in forecast.species if s.species == "Snowy Owl")
@@ -405,7 +404,7 @@ def test_the_record_counts_a_count_with_no_date_or_participants(
     )
 
     forecast = run_forecast(
-        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources([], {})
+        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources(conn, [], {})
     )
 
     record = forecast.worth_noting.record
@@ -415,7 +414,9 @@ def test_the_record_counts_a_count_with_no_date_or_participants(
 def test_participants_set_by_the_forecaster_replace_the_recent_mean(
     conn: psycopg.Connection, requests: list[urllib.request.Request]
 ) -> None:
-    forecast = run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, 75, _sources([], {}))
+    forecast = run_forecast(
+        conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, 75, _sources(conn, [], {})
+    )
 
     assert (forecast.turnout.counters, forecast.turnout.counters_set) == (75, True)
 
@@ -427,7 +428,7 @@ def test_ebird_flags_sightings_inside_the_circle_and_the_key_stays_out_of_output
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    sources = _sources([], {"EBIRD_API_KEY": KEY})
+    sources = _sources(conn, [], {"EBIRD_API_KEY": KEY})
 
     forecast = run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, sources)
     paths = write_forecast(tmp_path, forecast)
@@ -451,7 +452,7 @@ def test_a_count_past_the_nws_forecast_takes_open_meteo_for_the_days_beyond(
     count_date = date(2026, 12, 21)
 
     forecast = run_forecast(
-        conn, CIRCLE_ID, EXAMPLE_CIRCLE, count_date, NOW, None, _sources([], {})
+        conn, CIRCLE_ID, EXAMPLE_CIRCLE, count_date, NOW, None, _sources(conn, [], {})
     )
     document = json.loads(write_forecast(tmp_path, forecast)[0].read_text(encoding="utf-8"))
 
@@ -491,7 +492,9 @@ def test_a_count_today_uses_its_observed_hours_and_the_forecast_for_the_rest(
         "   interval '1 hour') AS t"
     )
 
-    forecast = run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, today, NOW, None, _sources([], {}))
+    forecast = run_forecast(
+        conn, CIRCLE_ID, EXAMPLE_CIRCLE, today, NOW, None, _sources(conn, [], {})
+    )
     document = json.loads(write_forecast(tmp_path, forecast)[0].read_text(encoding="utf-8"))
 
     weather = forecast.weather
@@ -517,14 +520,13 @@ def test_a_count_past_the_open_meteo_forecast_names_the_first_day_it_can_run(
     conn: psycopg.Connection, requests: list[urllib.request.Request]
 ) -> None:
     refreshed: list[date] = []
-    rivers_refreshed: list[date] = []
-    sources = _sources(refreshed, {}, rivers_refreshed)
+    sources = _sources(conn, refreshed, {})
 
     # The fixture's last hour is 23:00 UTC Dec 22, 31 hours short of the count day's end.
     with pytest.raises(TooFarAheadError, match="run on or after 2026-12-16"):
         run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, date(2026, 12, 23), NOW, None, sources)
 
-    assert (refreshed, rivers_refreshed) == ([], [])
+    assert refreshed == []
 
 
 def test_a_circle_without_a_center_stops_before_any_download(
@@ -532,7 +534,7 @@ def test_a_circle_without_a_center_stops_before_any_download(
 ) -> None:
     with pytest.raises(CenterNotLoadedError, match="load-land-cover"):
         run_forecast(
-            conn, NO_CENTER_CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources([], {})
+            conn, NO_CENTER_CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources(conn, [], {})
         )
 
     assert requests == []
@@ -551,12 +553,11 @@ def test_a_forecast_from_the_model_file_equals_the_forecast_from_the_database(
     conn: psycopg.Connection, requests: list[urllib.request.Request], tmp_path: Path
 ) -> None:
     _discharge_tracking_snowy_owl(conn)
-    sources = _sources([], {"EBIRD_API_KEY": KEY})
+    sources = _sources(conn, [], {"EBIRD_API_KEY": KEY})
     model_file = _model_file(conn, tmp_path / "model.json")
 
     from_database = run_forecast(conn, CIRCLE_ID, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, sources)
     from_file = run_model_forecast(
-        conn,
         model_file.circle,
         lambda _: model_file.model,
         EXAMPLE_CIRCLE,
@@ -573,6 +574,50 @@ def test_a_forecast_from_the_model_file_equals_the_forecast_from_the_database(
     assert [r.past_counts for r in from_file.discussion.rivers] == [2]
 
 
+def _fetched() -> FetchedReadings:
+    """The readings the database fixture and `_river_discharge` store for the count's window."""
+    window = Window(COUNT_DATE, EXAMPLE_CIRCLE.time_zone)
+    hours = int((NOW - window.starts_at) / timedelta(hours=1))
+    hourly = tuple(
+        HourlyObservation("MSP", window.starts_at + timedelta(hours=h), 20.0, 5.0, None, None, None)
+        for h in range(hours)
+    )
+    daily = (
+        DailyObservation("MNTMSP", date(2026, 12, 13), 3.0, 0.0),
+        DailyObservation("MNTMSP", date(2026, 12, 14), None, None),
+    )
+    discharge = Reading("USGS-05330000", date(2026, 12, 17), "discharge_cfs", 3000.0, False, ())
+    return FetchedReadings(WindowWeather(window, hourly, daily), (), (discharge,), ())
+
+
+def test_a_forecast_from_fetched_readings_equals_one_from_the_same_readings_stored(
+    conn: psycopg.Connection, requests: list[urllib.request.Request], tmp_path: Path
+) -> None:
+    _discharge_tracking_snowy_owl(conn)
+    model_file = _model_file(conn, tmp_path / "model.json")
+    stored = _sources(conn, [], {"EBIRD_API_KEY": KEY})
+    fetched = replace(stored, readings=lambda window: _fetched())
+
+    forecasts = [
+        run_model_forecast(
+            model_file.circle,
+            lambda _: model_file.model,
+            EXAMPLE_CIRCLE,
+            COUNT_DATE,
+            NOW,
+            None,
+            sources,
+        )
+        for sources in (stored, fetched)
+    ]
+
+    assert forecasts[1] == forecasts[0]
+    assert forecasts[1].added_inputs[0].value == pytest.approx(math.log10(3000))
+    assert forecasts[1].sightings is not None
+    # The Mallard was 13 km north of the center, outside the circle's boundary.
+    assert forecasts[1].sightings.species == frozenset({"Snowy Owl"})
+
+
 def test_a_forecast_from_the_model_file_needs_no_counts_in_the_database(
     conn: psycopg.Connection, requests: list[urllib.request.Request], tmp_path: Path
 ) -> None:
@@ -580,14 +625,13 @@ def test_a_forecast_from_the_model_file_needs_no_counts_in_the_database(
     conn.execute("DELETE FROM public.cbc_circle WHERE circle_id = %s", (CIRCLE_ID,))
 
     forecast = run_model_forecast(
-        conn,
         model_file.circle,
         lambda _: model_file.model,
         EXAMPLE_CIRCLE,
         COUNT_DATE,
         NOW,
         None,
-        _sources([], {}),
+        _sources(conn, [], {}),
     )
 
     assert forecast.circle_name == "Example Lake"
@@ -615,14 +659,13 @@ def test_expected_effort_replaces_the_recent_mean_the_model_keeps(
     model = replace(model_file.model, added=(hours,), recent_effort={PARTY_HOURS: 90.0})
 
     forecast = run_model_forecast(
-        conn,
         model_file.circle,
         lambda _: model,
         replace(EXAMPLE_CIRCLE, expected_effort=expected),
         COUNT_DATE,
         NOW,
         None,
-        _sources([], {}),
+        _sources(conn, [], {}),
     )
 
     assert [(a.candidate.name, a.value) for a in forecast.added_inputs] == [(PARTY_HOURS, used)]
@@ -649,7 +692,7 @@ def _pooled() -> PooledModel:
 
 def _model_forecast(conn: psycopg.Connection, circle: Circle, model: ForecastModel) -> Forecast:
     return run_model_forecast(
-        conn, circle, lambda _: model, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources([], {})
+        circle, lambda _: model, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources(conn, [], {})
     )
 
 

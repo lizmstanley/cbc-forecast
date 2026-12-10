@@ -29,27 +29,22 @@ from cbc_forecast.forecast.count_day import (
 from cbc_forecast.forecast.data import (
     Circle,
     NoParticipantsError,
-    inside_circle,
     last_count_year,
     load_circle,
     load_mou_statuses,
-    load_observed,
     recent_participants,
 )
 from cbc_forecast.forecast.ebird import fetch_recent
 from cbc_forecast.forecast.model_file import ForecastModel
 from cbc_forecast.forecast.nws import fetch_hourly_forecast, local_day
 from cbc_forecast.forecast.outlook import load_outlook
+from cbc_forecast.forecast.readings import Readings
 from cbc_forecast.forecast.report import Forecast, PooledInputs
-from cbc_forecast.model.candidates import (
-    circle_candidates,
-    load_forecast_values,
-    load_recent_effort,
-)
+from cbc_forecast.model.candidates import circle_candidates, load_recent_effort
 from cbc_forecast.model.data import load_counts, load_found_species
 from cbc_forecast.model.report import load_species_groups
 from cbc_forecast.model.weather_detail import WEATHER_DETAILS
-from cbc_forecast.rivers.load import latest_discharge, past_discharges
+from cbc_forecast.rivers.load import past_discharges
 
 logger = logging.getLogger(__name__)
 
@@ -60,22 +55,16 @@ class Sources:
 
     @param open_meteo: asked only when the NWS forecast ends before the count needs it.
     @param ebird: None when the forecaster has set no eBird key.
-    @param refresh_airport_weather: stores observed airport weather for the count's window.
-    @param refresh_rivers: stores river readings for the count's window.
-    @param refresh_north_snow: stores snow depth up north for the count's window.
-    @param refresh_lake_ice: stores the lakes' ice-in and ice-out dates.
-
-    The three refreshes should not raise when their readings can't be fetched: a species whose
-    added measure has no reading takes its chance without it.
+    @param readings: refreshes the public readings for the count's window and reads them:
+        observed airport weather, rivers, snow depth up north, and lake ice. Only the airport
+        weather should raise when it can't be fetched: a species whose added measure has no
+        reading takes its chance without it.
     """
 
     nws: Callable[[str], bytes]
     open_meteo: Callable[[str], bytes]
     ebird: Callable[[str], bytes] | None
-    refresh_airport_weather: Callable[[date], None]
-    refresh_rivers: Callable[[date], None]
-    refresh_north_snow: Callable[[date], None]
-    refresh_lake_ice: Callable[[], None]
+    readings: Callable[[Window], Readings]
 
 
 def run_forecast(
@@ -104,7 +93,7 @@ def run_forecast(
         )
         return fit_forecast_model(conn, circle_id, circle, settings, groups, year)
 
-    return run_model_forecast(conn, circle, fit, settings, count_date, now, participants, sources)
+    return run_model_forecast(circle, fit, settings, count_date, now, participants, sources)
 
 
 def fit_forecast_model(
@@ -146,7 +135,6 @@ def load_count_records(
 
 
 def run_model_forecast(
-    conn: psycopg.Connection,
     circle: Circle,
     fit: Callable[[int], ForecastModel],
     settings: CircleSettings,
@@ -156,7 +144,7 @@ def run_model_forecast(
     sources: Sources,
 ) -> Forecast:
     """A failed eBird request stops the run, so a bad key is noticed instead of quietly
-    leaving the flags out. The database needs only the public readings the refreshes store.
+    leaving the flags out.
 
     @param fit: the model for a count year; called once the weather is in hand.
     @param participants: None for the mean of the last 5 counts.
@@ -181,12 +169,9 @@ def run_model_forecast(
         # Open-Meteo runs past the NWS forecast, so a date it can't reach stops before the
         # refreshes.
         check_reaches(long_range, count_date, today, zone)
-    sources.refresh_airport_weather(count_date)
-    sources.refresh_rivers(count_date)
-    sources.refresh_north_snow(count_date)
-    sources.refresh_lake_ice()
     window = Window(count_date, zone)
-    observed = load_observed(conn, settings.airport, window, today)
+    readings = sources.readings(window)
+    observed = readings.observed(settings.airport, window, today)
     if falls_short(hourly, observed, count_date, zone):
         logger.info(
             "the NWS forecast misses hours %s needs; filling them from Open-Meteo's", count_date
@@ -201,7 +186,7 @@ def run_model_forecast(
     sightings = (
         None
         if sources.ebird is None
-        else inside_circle(conn, circle, fetch_recent(sources.ebird, circle.lat, circle.lon))
+        else readings.inside_circle(circle, fetch_recent(sources.ebird, circle.lat, circle.lon))
     )
     model = fit(year)
     model.check_covers(year)
@@ -227,8 +212,8 @@ def run_model_forecast(
         _participants(participants, model, circle, year),
         sightings,
         load_outlook(year),
-        latest_discharge(conn, settings.rivers or (), window, model.past_discharges),
-        load_forecast_values(conn, settings, window.first_day, count_date)
+        readings.latest_discharge(settings.rivers or (), window, model.past_discharges),
+        readings.forecast_values(settings, window.first_day, count_date)
         | {**model.recent_effort, **settings.expected_effort},
         pooled,
     )

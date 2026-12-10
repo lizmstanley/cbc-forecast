@@ -69,6 +69,13 @@ from cbc_forecast.database_service import COMPOSE_ARGUMENTS, DockerMissingError,
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.effort import EFFORT_MEASURES
 from cbc_forecast.env_file import ENV_FILE, EnvFileError, with_env_file
+from cbc_forecast.example import (
+    ExampleCountPastError,
+    count_date_to_try,
+    example_model,
+    example_settings,
+    user_cache_dir,
+)
 from cbc_forecast.fetch import CachedFetcher, Fetcher, PoliteDownloader, retrying
 from cbc_forecast.fit_inputs import fit_inputs, stored_fit_inputs, write_fit_inputs
 from cbc_forecast.forecast.build import fit_models, store_models
@@ -92,18 +99,24 @@ from cbc_forecast.forecast.data import (
 )
 from cbc_forecast.forecast.detail_report import write_weather_detail_results
 from cbc_forecast.forecast.ebird import KEY_VARIABLE, keyed_downloader
+from cbc_forecast.forecast.fetched import BoundaryFormatError, fetch_readings
 from cbc_forecast.forecast.files import write_forecast
 from cbc_forecast.forecast.freeze_report import write_regional_freeze
 from cbc_forecast.forecast.model_file import (
+    READABLE_FORMATS,
     ModelCircleError,
     ModelFile,
     ModelFileError,
+    ModelFormatError,
     ModelYearError,
     read_model_file,
     results_key,
     write_model_file,
 )
 from cbc_forecast.forecast.number_report import write_number_results
+from cbc_forecast.forecast.nws import local_day
+from cbc_forecast.forecast.readings import DatabaseReadings, Readings
+from cbc_forecast.forecast.report import Forecast
 from cbc_forecast.forecast.run import (
     Sources,
     load_count_records,
@@ -178,6 +191,22 @@ DEFAULT_MODEL_DIR = Path("models")
 IEM_REQUEST_INTERVAL_S = 2.0
 FORECAST_ATTEMPTS = 3
 FORECAST_RETRY_WAIT_S = 10.0
+TRY_COMMAND = "uvx --from git+https://github.com/lizmstanley/cbc-forecast cbc-forecast try"
+FORECAST_ERRORS = (
+    CenterNotLoadedError,
+    CountDatePastError,
+    ForecastGapError,
+    MissingHoursError,
+    ModelCircleError,
+    ModelFileError,
+    ModelYearError,
+    NoAudubonDateError,
+    NoCountsLoadedError,
+    NoMouStatusesError,
+    NoParticipantsError,
+    NoSnowDepthError,
+    TooFarAheadError,
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -193,6 +222,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "run":
         _run(args)
+        return 0
+    if args.command == "try":
+        _try(args)
         return 0
     settings = _circle_settings(args.circle)
     if args.command == "load-weather":
@@ -499,6 +531,32 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         default=DEFAULT_WEATHER_CACHE_DIR,
         help=f"where airport weather downloads are kept (default {DEFAULT_WEATHER_CACHE_DIR})",
+    )
+    try_example = commands.add_parser(
+        "try",
+        help="forecast the example circle, Bloomington, MN, from its published model file and"
+        " today's public weather: no Audubon data, database, or Docker needed",
+    )
+    try_example.add_argument(
+        "--date",
+        type=date.fromisoformat,
+        help="the count date, YYYY-MM-DD, within about the next two weeks (default: Bloomington's"
+        " next count)",
+    )
+    try_example.add_argument(
+        "--participants",
+        type=_positive_int,
+        help="expected participants (default: the mean of the last 5 counts)",
+    )
+    try_example.add_argument(
+        "--model",
+        type=Path,
+        help="forecast from this copy of Bloomington's model file instead of downloading it",
+    )
+    try_example.add_argument(
+        "--no-open",
+        action="store_true",
+        help="write the HTML page without opening it in the default browser",
     )
     return parser
 
@@ -1189,20 +1247,6 @@ def _with_given_effort(
 
 def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
     settings = _with_given_effort(settings, args.effort)
-    sources = Sources(
-        # Forecasts change with each update, so each run downloads them fresh.
-        nws=retrying(PoliteDownloader(), attempts=FORECAST_ATTEMPTS, wait_s=FORECAST_RETRY_WAIT_S),
-        open_meteo=retrying(
-            PoliteDownloader(), attempts=FORECAST_ATTEMPTS, wait_s=FORECAST_RETRY_WAIT_S
-        ),
-        ebird=keyed_downloader(_environment()),
-        refresh_airport_weather=lambda day: _load_airport_weather(settings, day, args.cache_dir),
-        refresh_rivers=lambda day: _refresh_rivers(settings, day),
-        refresh_north_snow=lambda day: _refresh_north_snow(settings, day),
-        refresh_lake_ice=lambda: _refresh_lake_ice(settings),
-    )
-    if sources.ebird is None:
-        logger.info("no %s in the environment or %s, so no eBird sightings", KEY_VARIABLE, ENV_FILE)
     try:
         model_file = None if args.model is None else read_model_file(args.model)
         if model_file is not None:
@@ -1211,6 +1255,7 @@ def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
             model_file.model.check_covers(count_year(args.date))
         with psycopg.connect(database_url()) as conn:
             migrate(conn)
+            sources = _sources(lambda window: _refreshed(conn, settings, window, args.cache_dir))
             if model_file is None:
                 forecast = run_forecast(
                     conn,
@@ -1223,7 +1268,6 @@ def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
                 )
             else:
                 forecast = run_model_forecast(
-                    conn,
                     model_file.circle,
                     lambda _: model_file.model,
                     settings,
@@ -1232,25 +1276,98 @@ def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
                     args.participants,
                     sources,
                 )
-    except (
-        CenterNotLoadedError,
-        CountDatePastError,
-        ForecastGapError,
-        MissingHoursError,
-        ModelCircleError,
-        ModelFileError,
-        ModelYearError,
-        NoAudubonDateError,
-        NoCountsLoadedError,
-        NoMouStatusesError,
-        NoParticipantsError,
-        NoSnowDepthError,
-        TooFarAheadError,
-    ) as err:
+    except FORECAST_ERRORS as err:
         raise SystemExit(str(err)) from err
-    json_path, markdown_path, html_path = write_forecast(args.out, forecast)
+    _write(forecast, args.out, args.open)
+
+
+def _refreshed(
+    conn: psycopg.Connection, settings: CircleSettings, window: Window, cache_dir: Path
+) -> Readings:
+    _load_airport_weather(settings, window.target, cache_dir)
+    _refresh_rivers(settings, window.target)
+    _refresh_north_snow(settings, window.target)
+    _refresh_lake_ice(settings)
+    return DatabaseReadings(conn)
+
+
+def _try(args: argparse.Namespace) -> None:
+    """Downloads what the forecast reads instead of storing it, so it needs no database."""
+    settings = example_settings()
+    now = datetime.now(UTC)
+    cache_dir = user_cache_dir(os.environ)
+    try:
+        count_date = count_date_to_try(args.date, local_day(now, settings.time_zone))
+        model_path = args.model or example_model(PoliteDownloader(), cache_dir, now)
+        model_file = read_model_file(model_path)
+        model_file.check_circle(model_path, settings.results)
+        model_file.model.check_covers(count_year(count_date))
+    except ModelFormatError as err:
+        raise SystemExit(
+            f"try: {err.path} is model format {err.found}, and this cbc-forecast reads formats"
+            f" {', '.join(map(str, READABLE_FORMATS))}; update it and run again:"
+            f" uvx --refresh {TRY_COMMAND.removeprefix('uvx ')}"
+        ) from err
+    except (ExampleCountPastError, *FORECAST_ERRORS) as err:
+        raise SystemExit(str(err)) from err
+    except (OSError, http.client.HTTPException) as err:
+        raise SystemExit(f"try: Bloomington's model file did not download: {err}") from err
     logger.info(
-        "expected species total %.1f (80%% range %d to %d); wrote %s, %s, and %s",
+        "forecasting the example circle, Bloomington, MN, for %s from %s; no database needed",
+        count_date,
+        model_path,
+    )
+    sources = _sources(
+        lambda window: fetch_readings(
+            PoliteDownloader(min_interval_s=IEM_REQUEST_INTERVAL_S),
+            PoliteDownloader(),
+            PoliteDownloader(),
+            settings,
+            window,
+            local_day(now, settings.time_zone),
+        )
+    )
+    try:
+        forecast = run_model_forecast(
+            model_file.circle,
+            lambda _: model_file.model,
+            settings,
+            count_date,
+            now,
+            args.participants,
+            sources,
+        )
+    except (*FORECAST_ERRORS, BoundaryFormatError, IemFormatError) as err:
+        raise SystemExit(str(err)) from err
+    except (OSError, http.client.HTTPException) as err:
+        raise SystemExit(f"try: a download failed: {err}") from err
+    _write(forecast, cache_dir / "forecasts", not args.no_open, is_example=True)
+
+
+def _sources(readings: Callable[[Window], Readings]) -> Sources:
+    ebird = keyed_downloader(_environment())
+    if ebird is None:
+        logger.info(
+            'no %s in the environment or %s, so the "seen this week" flags are off',
+            KEY_VARIABLE,
+            ENV_FILE,
+        )
+    return Sources(
+        # Forecasts change with each update, so each run downloads them fresh.
+        nws=retrying(PoliteDownloader(), attempts=FORECAST_ATTEMPTS, wait_s=FORECAST_RETRY_WAIT_S),
+        open_meteo=retrying(
+            PoliteDownloader(), attempts=FORECAST_ATTEMPTS, wait_s=FORECAST_RETRY_WAIT_S
+        ),
+        ebird=ebird,
+        readings=readings,
+    )
+
+
+def _write(forecast: Forecast, out: Path, is_opening: bool, *, is_example: bool = False) -> None:
+    json_path, markdown_path, html_path = write_forecast(out, forecast, is_example=is_example)
+    logger.info(
+        "%sexpected species total %.1f (80%% range %d to %d); wrote %s, %s, and %s",
+        "example circle Bloomington, MN: " if is_example else "",
         forecast.expected_total,
         forecast.total_low,
         forecast.total_high,
@@ -1258,5 +1375,5 @@ def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
         markdown_path,
         html_path,
     )
-    if args.open and not webbrowser.open(html_path.resolve().as_uri()):
+    if is_opening and not webbrowser.open(html_path.resolve().as_uri()):
         logger.warning("no browser to open %s; open the file by hand", html_path)
