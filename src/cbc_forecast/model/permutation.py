@@ -263,9 +263,10 @@ def adjusted_p_values(p_values: Sequence[float], family: int) -> Array:
     return adjusted
 
 
-def year_blocks(years: Sequence[int]) -> tuple[NDArray[np.intp], ...]:
-    """The positions of `years` in each run of `BLOCK_YEARS` count years from the first."""
-    block = (np.asarray(years) - min(years)) // BLOCK_YEARS
+def year_blocks(years: Sequence[int], origin: int | None = None) -> tuple[NDArray[np.intp], ...]:
+    """The positions of `years` in each run of `BLOCK_YEARS` count years from `origin`, by
+    default the first of `years`."""
+    block = (np.asarray(years) - (min(years) if origin is None else origin)) // BLOCK_YEARS
     return tuple(np.flatnonzero(block == b) for b in np.unique(block))
 
 

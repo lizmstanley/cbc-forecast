@@ -23,7 +23,12 @@ from cbc_forecast.forecast.report import (
 )
 from cbc_forecast.forecast.species import Band, SpeciesForecast
 from cbc_forecast.forecast.turnout import Turnout
-from cbc_forecast.model.candidates import LAKES_FROZEN, Candidate
+from cbc_forecast.model.candidates import (
+    GAUGES_ICED,
+    LAKES_FROZEN,
+    REGIONAL_LAKES_FROZEN,
+    Candidate,
+)
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.rivers.load import LatestDischarge
 
@@ -335,6 +340,25 @@ def test_lake_ice_is_credited_only_when_its_value_was_used() -> None:
 
     assert "| Discharge, Minnesota River | 3,162 ft³/s |" in to_markdown(without_lakes)
     assert not any("Lake ice" in line for line in without_lakes.attribution)
+
+
+def test_regional_freeze_up_credits_its_sources_when_used() -> None:
+    regional = replace(
+        FORECAST,
+        species=tuple(replace(s, added_input=None, number=None) for s in SPECIES),
+        added_inputs=(
+            AddedInput(
+                Candidate(REGIONAL_LAKES_FROZEN, "share of regional lakes frozen"), 0.5, 1, 0
+            ),
+            AddedInput(Candidate(GAUGES_ICED, "share of upstream gauges iced"), 1.0, 1, 0),
+        ),
+    )
+
+    attribution = regional.attribution
+
+    assert "| Share of regional lakes frozen | 50% |" in to_markdown(regional)
+    assert any(line.startswith("Lake ice data:") for line in attribution)
+    assert any(line.startswith("River data:") for line in attribution)
 
 
 def test_json_says_which_inputs_were_forecast() -> None:

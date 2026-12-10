@@ -89,6 +89,7 @@ from cbc_forecast.forecast.data import (
 )
 from cbc_forecast.forecast.ebird import KEY_VARIABLE, keyed_downloader
 from cbc_forecast.forecast.files import write_forecast
+from cbc_forecast.forecast.freeze_report import write_regional_freeze
 from cbc_forecast.forecast.model_file import (
     ModelCircleError,
     ModelFile,
@@ -127,6 +128,7 @@ from cbc_forecast.model.data import (
     load_freeze_by_lake_ice,
 )
 from cbc_forecast.model.report import load_species_groups, write_results
+from cbc_forecast.model.species_tests import species_tests
 from cbc_forecast.north_snow import load as north_snow
 from cbc_forecast.rivers.load import fetch_window as fetch_river_window
 from cbc_forecast.rivers.load import store_windows as store_river_windows
@@ -296,7 +298,8 @@ def _parser() -> argparse.ArgumentParser:
     load_lake_ice = commands.add_parser(
         "load-lake-ice",
         parents=[circle_option],
-        help="load the Minnesota DNR's ice-in and ice-out dates for lakes near the circle",
+        help="load the Minnesota DNR's ice-in and ice-out dates for lakes near the circle"
+        " and across its region",
     )
     load_lake_ice.add_argument(
         "--cache-dir",
@@ -625,7 +628,11 @@ def _load_lake_ice(settings: CircleSettings, cache_dir: Path) -> None:
     # DNR adds each winter's dates to the same URLs as they come in, so every run downloads
     # them fresh; the saved copy is for inspecting a download that fails to parse.
     fetcher = CachedFetcher(cache_dir, PoliteDownloader(), is_refreshed=True)
-    lakes = [fetch_lake_ice(fetcher.get_bytes, lake) for lake in settings.lake_ice.lakes]
+    tracked = {
+        lake.dnr_lake_id: lake
+        for lake in (*settings.lake_ice.lakes, *settings.lake_ice.regional_lakes)
+    }
+    lakes = [fetch_lake_ice(fetcher.get_bytes, lake) for lake in tracked.values()]
     with psycopg.connect(database_url()) as conn:
         migrate(conn)
         store_lake_ice(conn, lakes)
@@ -641,8 +648,9 @@ def _load_lake_ice(settings: CircleSettings, cache_dir: Path) -> None:
 
 
 def _load_rivers(settings: CircleSettings, target: date | None, cache_dir: Path) -> None:
-    gauges = settings.rivers
-    if gauges is None:
+    by_site = {gauge.site_id: gauge for gauge in (*(settings.rivers or ()), *settings.ice_gauges)}
+    gauges = tuple(by_site.values())
+    if not gauges:
         logger.info("no river gauges in the circle's settings, so nothing to load")
         return
     # Only approved readings are saved, so provisional ones are downloaded fresh each run
@@ -763,6 +771,7 @@ def _fit_model(settings: CircleSettings, out: Path, model_path: Path) -> None:
     )
     write_candidate_results(out, models, counts, groups)
     write_number_results(out, models.numbers, counts, groups)
+    write_regional_freeze(out, models, counts, groups, species_tests(counts))
     write_model_file(
         model_path,
         ModelFile(

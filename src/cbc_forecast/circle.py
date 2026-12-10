@@ -107,10 +107,14 @@ class NorthSnowStations:
 
 @dataclass(frozen=True)
 class LakeIceSettings:
-    """@param source: where ice-in and ice-out dates come from; `mn_dnr` is the Minnesota DNR."""
+    """@param source: where ice-in and ice-out dates come from; `mn_dnr` is the Minnesota DNR.
+    @param lakes: lakes in or near the circle.
+    @param regional_lakes: lakes across the wider region, for how far freeze-up has spread.
+    """
 
     source: str
     lakes: tuple[TrackedLake, ...]
+    regional_lakes: tuple[TrackedLake, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -121,6 +125,8 @@ class CircleSettings:
     @param north_snow: None when the circle has no snow depth stations up north.
     @param lake_ice: None when the circle has no lake ice source.
     @param rivers: USGS stream gauges in or near the circle; None when the circle has none.
+    @param ice_gauges: USGS stream gauges upstream of the circle, for whether ice has reached
+        the rivers feeding it.
     @param expected_effort: this year's expected effort by measure, from `[expected_effort]`;
         a measure left out takes its recent mean.
     """
@@ -133,6 +139,7 @@ class CircleSettings:
     lake_ice: LakeIceSettings | None
     rivers: tuple[Gauge, ...] | None
     expected_effort: Mapping[str, float]
+    ice_gauges: tuple[Gauge, ...] = ()
 
 
 def circle_settings_path(name: str, circles_dir: Path = CIRCLES_DIR) -> Path:
@@ -153,6 +160,7 @@ def load_circle_settings(path: Path) -> CircleSettings:
     except tomllib.TOMLDecodeError as err:
         raise CircleSettingsError(path, f"not valid TOML: {err}") from err
     fields = _Fields(path, document)
+    rivers = fields.section("rivers") if "rivers" in document else None
     return CircleSettings(
         results=_bird_data(fields),
         center=_center(fields.section("center")),
@@ -160,11 +168,14 @@ def load_circle_settings(path: Path) -> CircleSettings:
         airport=_airport(fields.section("airport_weather")),
         north_snow=_north_snow(fields.section("north_snow")) if "north_snow" in document else None,
         lake_ice=_lake_ice(fields.section("lake_ice")) if "lake_ice" in document else None,
-        rivers=_rivers(fields.section("rivers")) if "rivers" in document else None,
+        rivers=_gauges(rivers, "gauges") if rivers is not None else None,
         expected_effort=(
             _expected_effort(fields.section("expected_effort"))
             if "expected_effort" in document
             else {}
+        ),
+        ice_gauges=(
+            _gauges(rivers, "ice_gauges") if rivers is not None and rivers.has("ice_gauges") else ()
         ),
     )
 
@@ -323,14 +334,22 @@ def _north_snow(fields: _Fields) -> NorthSnowStations:
 
 
 def _lake_ice(fields: _Fields) -> LakeIceSettings:
+    return LakeIceSettings(
+        source=fields.choice("source", LAKE_ICE_SOURCES),
+        lakes=_lakes(fields, "lakes"),
+        regional_lakes=_lakes(fields, "regional_lakes") if fields.has("regional_lakes") else (),
+    )
+
+
+def _lakes(fields: _Fields, key: str) -> tuple[TrackedLake, ...]:
     lakes = tuple(
         TrackedLake(lake.text("dnr_lake_id", LAKE_ID), lake.text("name"))
-        for lake in fields.tables("lakes")
+        for lake in fields.tables(key)
     )
     ids = [lake.dnr_lake_id for lake in lakes]
     if len(set(ids)) != len(ids):
-        raise fields.error("lakes", f"lists a lake twice: {ids}")
-    return LakeIceSettings(source=fields.choice("source", LAKE_ICE_SOURCES), lakes=lakes)
+        raise fields.error(key, f"lists a lake twice: {ids}")
+    return lakes
 
 
 def _expected_effort(fields: _Fields) -> dict[str, float]:
@@ -344,16 +363,16 @@ def _expected_effort(fields: _Fields) -> dict[str, float]:
     return values
 
 
-def _rivers(fields: _Fields) -> tuple[Gauge, ...]:
+def _gauges(fields: _Fields, key: str) -> tuple[Gauge, ...]:
     gauges = tuple(
         Gauge(
             gauge.text("site_id", SITE_ID),
             gauge.text("river", NON_EMPTY),
             gauge.text("name", NON_EMPTY),
         )
-        for gauge in fields.tables("gauges")
+        for gauge in fields.tables(key)
     )
     ids = [gauge.site_id for gauge in gauges]
     if len(set(ids)) != len(ids):
-        raise fields.error("gauges", f"lists a gauge twice: {ids}")
+        raise fields.error(key, f"lists a gauge twice: {ids}")
     return gauges

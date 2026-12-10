@@ -66,6 +66,27 @@ lakes = [
     { dnr_lake_id = "70002600", name = "Lower Prior" },
     { dnr_lake_id = "27065500", name = "Loring" },
 ]
+# How far freeze-up has spread across the region, a candidate model input: every lake in the
+# DNR's ice-in list at or north of 45.5° N, from St. Cloud north, with an ice-in in at least 40
+# of the 59 winters 1967-2025. Leave this list out to skip the measure.
+regional_lakes = [
+    { dnr_lake_id = "73010200", name = "Big Watab" },
+    { dnr_lake_id = "49002400", name = "Pierz" },
+    { dnr_lake_id = "49007900", name = "Alexander" },
+    { dnr_lake_id = "56032800", name = "Little McDonald" },
+    { dnr_lake_id = "18037800", name = "Lower Hay" },
+    { dnr_lake_id = "03035800", name = "Fox" },
+    { dnr_lake_id = "03038100", name = "Detroit" },
+    { dnr_lake_id = "03038300", name = "Long" },
+    { dnr_lake_id = "03038702", name = "Floyd (south bay)" },
+    { dnr_lake_id = "29025000", name = "Portage" },
+    { dnr_lake_id = "03008500", name = "Bad Medicine" },
+    { dnr_lake_id = "31055400", name = "Siseebakwet" },
+    { dnr_lake_id = "29007500", name = "Kabekona" },
+    { dnr_lake_id = "15001600", name = "Itasca" },
+    { dnr_lake_id = "04013000", name = "Bemidji" },
+    { dnr_lake_id = "04015900", name = "Turtle" },
+]
 
 # River flow and temperature, with discharge a candidate model input: the nearest USGS gauge
 # with a daily record still running on each river through the circle. Jordan is upstream of
@@ -75,4 +96,15 @@ lakes = [
 gauges = [
     { site_id = "USGS-05330000", river = "Minnesota River", name = "Minnesota River near Jordan, MN" },
     { site_id = "USGS-05331000", river = "Mississippi River", name = "Mississippi River at St. Paul, MN" },
+]
+# Whether ice has reached the rivers feeding the circle, a candidate model input: USGS gauges
+# upstream on the Minnesota, the Mississippi, and their larger tributaries whose daily records
+# mark ice-affected days from the 1991 winter on. Leave this list out to skip the measure.
+ice_gauges = [
+    { site_id = "USGS-05330000", river = "Minnesota River", name = "Minnesota River near Jordan, MN" },
+    { site_id = "USGS-05325000", river = "Minnesota River", name = "Minnesota River at Mankato, MN" },
+    { site_id = "USGS-05311000", river = "Minnesota River", name = "Minnesota River at Montevideo, MN" },
+    { site_id = "USGS-05227500", river = "Mississippi River", name = "Mississippi River at Aitkin, MN" },
+    { site_id = "USGS-05280000", river = "Crow River", name = "Crow River at Rockford, MN" },
+    { site_id = "USGS-05286000", river = "Rum River", name = "Rum River near St. Francis, MN" },
 ]

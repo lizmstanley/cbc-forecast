@@ -150,6 +150,55 @@ def test_lake_ice_lakes_load_when_the_table_is_present(tmp_path: Path) -> None:
     assert settings.lake_ice == LakeIceSettings("mn_dnr", (TrackedLake("19002100", "Alimagnet"),))
 
 
+def test_regional_lakes_and_ice_gauges_load_beside_the_local_ones(tmp_path: Path) -> None:
+    text = VALID + (
+        '[lake_ice]\nsource = "mn_dnr"\n'
+        'lakes = [{ dnr_lake_id = "19002100", name = "Alimagnet" }]\n'
+        'regional_lakes = [{ dnr_lake_id = "04013000", name = "Bemidji" }]\n'
+        "[rivers]\n"
+        'gauges = [{ site_id = "USGS-05330000", river = "Minnesota River", name = "Jordan" }]\n'
+        'ice_gauges = [{ site_id = "USGS-05325000", river = "Minnesota", name = "Mankato" }]\n'
+    )
+
+    settings = load_circle_settings(_settings_file(tmp_path, text))
+
+    assert settings.lake_ice == LakeIceSettings(
+        "mn_dnr", (TrackedLake("19002100", "Alimagnet"),), (TrackedLake("04013000", "Bemidji"),)
+    )
+    assert settings.rivers == (Gauge("USGS-05330000", "Minnesota River", "Jordan"),)
+    assert settings.ice_gauges == (Gauge("USGS-05325000", "Minnesota", "Mankato"),)
+
+
+def test_bloomington_lists_regional_lakes_and_ice_gauges() -> None:
+    settings = load_circle_settings(circle_settings_path("bloomington", CIRCLES))
+
+    assert settings.lake_ice is not None
+    assert len(settings.lake_ice.regional_lakes) == 16
+    assert len(settings.ice_gauges) == 6
+
+
+@pytest.mark.parametrize(
+    ("text", "detail"),
+    [
+        (
+            '[lake_ice]\nsource = "mn_dnr"\nlakes = [{ dnr_lake_id = "19002100", name = "A" }]\n'
+            'regional_lakes = [{ dnr_lake_id = "04013000", name = "B" },'
+            ' { dnr_lake_id = "04013000", name = "C" }]\n',
+            "lake_ice.regional_lakes lists a lake twice",
+        ),
+        (
+            '[rivers]\ngauges = [{ site_id = "USGS-05330000", river = "R", name = "J" }]\n'
+            'ice_gauges = [{ site_id = "05325000", river = "R", name = "M" }]\n',
+            r"rivers.ice_gauges 1 site_id",
+        ),
+    ],
+    ids=["repeated regional lake", "ice gauge without agency prefix"],
+)
+def test_an_invalid_regional_entry_names_the_field(tmp_path: Path, text: str, detail: str) -> None:
+    with pytest.raises(CircleSettingsError, match=detail):
+        load_circle_settings(_settings_file(tmp_path, VALID + text))
+
+
 @pytest.mark.parametrize(
     ("lakes", "detail"),
     [

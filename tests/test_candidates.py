@@ -7,9 +7,11 @@ import pytest
 
 from cbc_forecast.forecast.build import fit_models
 from cbc_forecast.forecast.candidate_report import write_candidate_results
-from cbc_forecast.model.candidates import Candidate
+from cbc_forecast.forecast.freeze_report import write_regional_freeze
+from cbc_forecast.model.candidates import OPEN_WATER_GROUPS, REGIONAL_LAKES_FROZEN, Candidate
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.fit import Model, NoCandidateValuesError
+from cbc_forecast.model.species_tests import species_tests
 from cbc_forecast.model.validate import add_candidate, has_enough_values, leave_one_year_out
 
 YEARS = 60
@@ -133,6 +135,45 @@ def test_a_measure_that_predicts_a_group_is_added_to_it_and_reported(tmp_path: P
         ([OPEN_WATER, "dabblers", "1"], "False"),
         ([OPEN_WATER, "waterfowl", "1"], "True"),
     ]
+
+
+def test_regional_freeze_up_is_tested_for_its_groups_and_reported(tmp_path: Path) -> None:
+    counts = [
+        replace(c, candidates={REGIONAL_LAKES_FROZEN: c.candidates[OPEN_WATER]} if i >= 10 else {})
+        for i, c in enumerate(_counts())
+    ]
+    groups = {"Common Goldeneye": "waterfowl", "Gadwall": "dabblers", "Mallard": "dabblers"}
+
+    regional = Candidate(REGIONAL_LAKES_FROZEN, "regional lakes", OPEN_WATER_GROUPS)
+    models = fit_models(counts, [regional], groups)
+    write_regional_freeze(tmp_path, models, counts, groups, species_tests(counts))
+
+    text = (tmp_path / "regional_freeze.json").read_text(encoding="utf-8")
+    summary = json.loads(text)
+    measure = summary["measures"][REGIONAL_LAKES_FROZEN]
+    assert (measure["counts"], measure["counts_with_value"]) == (YEARS, YEARS - 10)
+    # Dabblers are outside the open-water groups, so only waterfowl is tested.
+    assert [t["group"] for t in measure["chances"]] == ["waterfowl"]
+    assert [t["group"] for t in measure["numbers"]] == ["waterfowl"]
+    assert [t["group"] for t in measure["group_totals"]] == ["waterfowl"]
+    assert summary["tests_corrected_together"] == {"chances": 3, "numbers": 3, "group_totals": 5}
+    (goldeneye,) = measure["number_effects"]
+    assert (goldeneye["group"], goldeneye["species"], goldeneye["positive"]) == ("waterfowl", 1, 1)
+    assert goldeneye["mean_coefficient"] > 0.5
+    assert [(t["species"], t["measure"]) for t in summary["species_tests"]] == [
+        ("Bald Eagle", REGIONAL_LAKES_FROZEN),
+        ("Common Goldeneye", REGIONAL_LAKES_FROZEN),
+        ("Common Goldeneye", "freezing_degree_days"),
+    ]
+    # Summaries only: nothing per count.
+    assert set(summary) == {
+        "block_years",
+        "false_discovery_rate",
+        "measures",
+        "shuffles",
+        "species_tests",
+        "tests_corrected_together",
+    }
 
 
 def test_a_species_rare_without_the_held_out_year_takes_its_found_rate() -> None:
