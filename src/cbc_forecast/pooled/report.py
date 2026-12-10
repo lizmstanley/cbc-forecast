@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from cbc_forecast.cbc_results.download import Cutoff
 from cbc_forecast.forecast.report import AUDUBON_CREDIT, AUDUBON_SOURCE
 from cbc_forecast.pooled.fit import MIN_CIRCLE_COUNTS, make_fold
 from cbc_forecast.pooled.forecast_model import scores, ships
@@ -34,13 +35,14 @@ def write_pooled_results(
     result: PooledResult,
     table: RegionTable,
     regions: Sequence[str],
+    cutoffs: Mapping[str, Cutoff],
     groups: Mapping[str, str],
     checks: StandInChecks,
 ) -> Path:
     """Writes summary scores, effect sizes, and stand-in errors only: no count's own values."""
     out.mkdir(parents=True, exist_ok=True)
     path = out / RESULTS_FILE
-    summary = pooled_summary(result, table, regions, groups, checks)
+    summary = pooled_summary(result, table, regions, cutoffs, groups, checks)
     path.write_text(
         json.dumps(summary, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
     )
@@ -51,6 +53,7 @@ def pooled_summary(
     result: PooledResult,
     table: RegionTable,
     regions: Sequence[str],
+    cutoffs: Mapping[str, Cutoff],
     groups: Mapping[str, str],
     checks: StandInChecks,
 ) -> dict[str, Any]:
@@ -59,6 +62,10 @@ def pooled_summary(
         "credit": AUDUBON_CREDIT,
         "circle": result.circle,
         "regions": sorted(regions),
+        "north_of": {
+            region: {"latitude": c.north_of, "circles_left_out": len(c.left_out)}
+            for region, c in sorted(cutoffs.items())
+        },
         "region": _region(table),
         "circle_counts_scored": len(result.chances.years),
         "years_scored": [min(result.chances.years), max(result.chances.years)]
@@ -139,6 +146,12 @@ def _family(result: FamilyResult, groups: Mapping[str, str]) -> dict[str, Any]:
     effects = regional_effects(result)
     return {
         **_scores(result, None),
+        "year_scores": {
+            v: {str(year): round(score, DIGITS) for year, score in result.year_scores(v).items()}
+            for v in ("history", *result.versions)
+        }
+        if result.species
+        else None,
         "groups": {
             group: _scores(result, np.array([_group(groups, s) == group for s in species]))
             for group in sorted({_group(groups, s) for s in species})

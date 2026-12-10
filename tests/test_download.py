@@ -13,6 +13,7 @@ from cbc_forecast.cbc_results.audubon import AudubonFileError, AudubonResultsErr
 from cbc_forecast.cbc_results.download import (
     AudubonDownloadError,
     CountDayWeather,
+    Cutoff,
     read_download,
     read_region,
     read_report_files,
@@ -365,7 +366,7 @@ def test_a_count_whose_only_travel_row_names_no_way_of_travel_has_unknown_miles(
 
 
 def test_a_region_loads_each_circle_in_it_with_numbers_effort_and_weather() -> None:
-    (circle,) = read_region(DOWNLOAD, {"US-MN"}, NAMES)
+    (circle,) = read_region(DOWNLOAD, {"US-MN"}, NAMES).circles
 
     assert (circle.code, circle.region) == ("ZZEX", "US-MN")
     # Count 126 found nothing; Thayer's Gull on count 124 was count week only.
@@ -403,13 +404,82 @@ def test_a_region_loads_each_circle_in_it_with_numbers_effort_and_weather() -> N
 
 
 def test_a_region_reads_only_its_own_circles() -> None:
-    circles = read_region(DOWNLOAD, {"US-NE", "US-MN"}, NAMES)
+    circles = read_region(DOWNLOAD, {"US-NE", "US-MN"}, NAMES).circles
 
     assert [(c.code, c.region, len(c.counts)) for c in circles] == [
         ("ZZEX", "US-MN", 2),
         ("ZZOT", "US-NE", 2),
     ]
-    assert read_region(DOWNLOAD, {"US-WI"}, NAMES) == ()
+    assert read_region(DOWNLOAD, {"US-WI"}, NAMES).circles == ()
+
+
+def _add_southern_circle(folder: Path) -> None:
+    """ZZSO moved south: its earlier count is centered north of 45, its latest south of it."""
+    path = folder / f"{PREFIX}Circle_Species_Report.csv"
+    with path.open("a", encoding="utf-8") as report:
+        report.write(
+            "9,ZZSO,South Place,46.0,-93.5,US-MN,US,124,12/16/2023 0:00:00,"
+            "Canada Goose,Branta canadensis,30,1,\n"
+            "10,ZZSO,South Place,44.0,-93.5,US-MN,US,125,12/14/2024 0:00:00,"
+            "Canada Goose,Branta canadensis,40,1,\n"
+        )
+
+
+def test_a_cutoff_leaves_out_only_its_region_circles_south_of_it(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    _add_southern_circle(folder)
+
+    region = read_region(folder, {"US-NE", "US-MN"}, NAMES, {"US-MN": 45.0})
+
+    # ZZOT in US-NE lies at 40.1, south of the cutoff, and stays: the cutoff is US-MN's alone.
+    assert [(c.code, c.region) for c in region.circles] == [("ZZEX", "US-MN"), ("ZZOT", "US-NE")]
+    assert region.cutoffs == {"US-MN": Cutoff(45.0, frozenset({"ZZSO"}))}
+    assert [c.code for c in read_region(folder, {"US-NE", "US-MN"}, NAMES).circles] == [
+        "ZZEX",
+        "ZZOT",
+        "ZZSO",
+    ]
+
+
+def test_a_cutoff_reads_a_circle_by_the_region_of_its_latest_count(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    path = folder / f"{PREFIX}Circle_Species_Report.csv"
+    with path.open("a", encoding="utf-8") as report:
+        report.write(
+            "12,ZZEX,Example Lake,40.0,-93.0,US-IA,US,123,12/17/2022 0:00:00,"
+            "Canada Goose,Branta canadensis,5,1,\n"
+        )
+
+    region = read_region(folder, {"US-MN", "US-IA"}, NAMES, {"US-IA": 45.0})
+
+    # The older US-IA count lies south of the cutoff, but the circle is in uncut US-MN now.
+    assert [(c.code, c.region) for c in region.circles] == [("ZZEX", "US-MN")]
+    assert region.cutoffs["US-IA"].left_out == frozenset()
+
+
+def test_a_circle_centered_on_the_cutoff_is_left_out() -> None:
+    region = read_region(DOWNLOAD, {"US-MN"}, NAMES, {"US-MN": 45.0002})
+
+    assert region.circles == ()
+    assert region.cutoffs["US-MN"].left_out == {"ZZEX"}
+
+
+def test_a_cut_region_circle_whose_latest_count_gives_two_centers_is_left_out(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = _copy(tmp_path)
+    path = folder / f"{PREFIX}Circle_Species_Report.csv"
+    with path.open("a", encoding="utf-8") as report:
+        report.write(
+            "11,ZZEX,Example Lake,45.3,-93.0002,US-MN,US,126,12/20/2025 0:00:00,"
+            "Dark-eyed Junco,Junco hyemalis,,0,\n"
+        )
+
+    with caplog.at_level(logging.WARNING):
+        region = read_region(folder, {"US-MN"}, NAMES, {"US-MN": 44.0})
+
+    assert region.cutoffs["US-MN"].left_out == {"ZZEX"}
+    assert "leaving out circle ZZEX, whose center is unclear" in caplog.text
 
 
 def test_a_region_circle_with_a_species_row_that_does_not_parse_is_left_out(
@@ -419,7 +489,7 @@ def test_a_region_circle_with_a_species_row_that_does_not_parse_is_left_out(
     _replace(folder, "Circle_Species_Report", "US,125,12/14/2024 0:00:00", "US,125,not a date")
 
     with caplog.at_level(logging.WARNING):
-        circles = read_region(folder, {"US-NE", "US-MN"}, NAMES)
+        circles = read_region(folder, {"US-NE", "US-MN"}, NAMES).circles
 
     assert [c.code for c in circles] == ["ZZOT"]
     assert "leaving out circle ZZEX" in caplog.text
@@ -438,7 +508,7 @@ def test_a_repeated_species_row_in_a_region_counts_once(tmp_path: Path) -> None:
     folder = _copy(tmp_path)
     _add_species_row(folder, "880")
 
-    (circle,) = read_region(folder, {"US-MN"}, NAMES)
+    (circle,) = read_region(folder, {"US-MN"}, NAMES).circles
 
     assert circle.counts[1].numbers == {"Canada Goose": 880}
 
@@ -450,7 +520,7 @@ def test_a_region_count_listing_a_species_twice_with_two_numbers_is_left_out(
     _add_species_row(folder, "12")
 
     with caplog.at_level(logging.WARNING):
-        (circle,) = read_region(folder, {"US-MN"}, NAMES)
+        (circle,) = read_region(folder, {"US-MN"}, NAMES).circles
 
     # The circle keeps its other count.
     assert [c.count_number for c in circle.counts] == [124]
@@ -461,7 +531,7 @@ def test_a_blank_repeat_of_a_found_species_keeps_the_count(tmp_path: Path) -> No
     folder = _copy(tmp_path)
     _add_species_row(folder, "")
 
-    (circle,) = read_region(folder, {"US-MN"}, NAMES)
+    (circle,) = read_region(folder, {"US-MN"}, NAMES).circles
 
     assert circle.counts[1].numbers == {"Canada Goose": 880}
 
@@ -472,7 +542,7 @@ def test_one_bad_effort_value_leaves_only_that_value_unknown(tmp_path: Path) -> 
         folder, "Effort_Many_Types_Report", "foot,10.000000000000000,Miles,20.5", "foot,10,Miles,x"
     )
 
-    (circle,) = read_region(folder, {"US-MN"}, NAMES)
+    (circle,) = read_region(folder, {"US-MN"}, NAMES).circles
 
     first = circle.counts[0]
     assert (first.participants, first.foot_hours, first.car_hours) == (31, None, Decimal(42))
@@ -489,7 +559,7 @@ def test_region_weather_rows_that_differ_leave_that_count_weather_unknown(
         )
 
     with caplog.at_level(logging.WARNING):
-        (circle,) = read_region(folder, {"US-MN"}, NAMES)
+        (circle,) = read_region(folder, {"US-MN"}, NAMES).circles
 
     assert [c.weather is None for c in circle.counts] == [True, False]
     assert "circle ZZEX count 124 weather rows differ" in caplog.text

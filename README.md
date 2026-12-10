@@ -688,9 +688,18 @@ cbc-forecast pooled-fit --circle mnbl --region US-MN --region US-WI --region US-
 
 One circle's 50 or 60 counts can't tell a real weather effect from noise. This learns weather and effort effects from every circle in the regions you name, then checks whether a fit for your circle that leans on them predicts your circle's held-out counts better. It reads the Audubon download, zip or unzipped folder (`--download`, or the circle's `[audubon_download]` path): count-day weather as the counters recorded it, field counters, and party hours on foot, by car, at feeders, and owling. Regions are the download's `subnational_code` values. Your circle has to be in one of them.
 
+To take part of a state, put `--north-of` with a latitude right after its `--region`. It keeps only the circles in that region whose center on their latest count lies north of the latitude, and leaves every other region whole. This takes Michigan and the Illinois circles north of 40.7° N along with the other three states:
+
+```sh
+cbc-forecast pooled-fit --circle mnbl --region US-MN --region US-WI --region US-IA \
+  --region US-MI --region US-IL --north-of 40.7
+```
+
+The run logs how many circles each region gave and how many each cutoff left out. Your circle can't be one the cutoff leaves out.
+
 A forecast can't know what the counters will record, so the fit is also scored the way a forecast would run it: each held-out count gets airport weather over the count hours, 7 a.m. to 5 p.m., in place of the recorded weather, and the effort hours of the 5 counts before it. That reads the database, so run `load-cbc`, `load-airport-weather`, and `load-lake-ice` for your circle first.
 
-Each count year is held out in turn from every circle, and in a year your circle has a count, its fit predicts that count. It writes `pooled_fit.json` to `results/` (`--out` to change it): the scores of each version on your circle's held-out counts, with the strength of the pull toward the region picked for each held-out year from the other years, the regional effects with how clearly each is measured, and under `forecast`, the scores with forecast stand-ins, how far each stand-in was from what the counters recorded, and whether water ice can be estimated before the count. The file holds only summary scores and effect sizes, never a count's own values. It takes about 15 minutes for three states.
+Each count year is held out in turn from every circle, and in a year your circle has a count, its fit predicts that count. It writes `pooled_fit.json` to `results/` (`--out` to change it): the scores of each version on your circle's held-out counts, with the strength of the pull toward the region picked for each held-out year from the other years, each version's score in each held-out year (the mean over species of that year's squared error, so two runs can be compared year by year), the regions and any cutoff with how many circles it left out, the regional effects with how clearly each is measured, and under `forecast`, the scores with forecast stand-ins, how far each stand-in was from what the counters recorded, and whether water ice can be estimated before the count. The file holds only summary scores and effect sizes, never a count's own values. It takes about 15 minutes for three states.
 
 With `--model`, it adds the pooled fit to the model file `fit-model` wrote, but only when, fed the stand-ins, it beats the version without weather for both chances and numbers. Otherwise it leaves the model file's pooled fit out and says so, and the forecast stays as it was. Run it after each `fit-model`, which writes the model file without it. See [`docs/method.md`](docs/method.md#weather-learned-from-nearby-circles) for the method and Bloomington's results.
 

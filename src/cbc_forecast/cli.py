@@ -27,6 +27,7 @@ from cbc_forecast.cbc_results.audubon import (
 from cbc_forecast.cbc_results.download import (
     AudubonDownloadError,
     CircleDownload,
+    RegionRead,
     read_circle_place,
     read_download,
     read_region,
@@ -247,7 +248,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.command == "forecast":
         _forecast(settings, args)
     elif args.command == "pooled-fit":
-        _pooled_fit(settings, args.download, args.region, args.out, args.model)
+        _pooled_fit(settings, args.download, args.region, args.north_of, args.out, args.model)
     elif isinstance(settings.results, AudubonResults) and settings.results.download is not None:
         _load_audubon_download(settings.results, settings.results.download, args.cache_dir)
     elif isinstance(settings.results, AudubonResults):
@@ -485,6 +486,15 @@ def _parser() -> argparse.ArgumentParser:
         required=True,
         help="a subnational code whose circles the regional fit learns from, such as US-MN;"
         " give it once per region",
+    )
+    pooled_fit.add_argument(
+        "--north-of",
+        type=_latitude,
+        action=_NorthOfRegion,
+        default={},
+        metavar="DEGREES",
+        help="keep only the circles of the --region just before it whose center lies north of"
+        " this latitude, such as --region US-IL --north-of 40.7",
     )
     pooled_fit.add_argument(
         "--download",
@@ -1016,6 +1026,7 @@ def _pooled_fit(
     settings: CircleSettings,
     download: Path | None,
     regions: Sequence[str],
+    north_of: Mapping[str, float],
     out: Path,
     model_path: Path | None,
 ) -> None:
@@ -1042,10 +1053,18 @@ def _pooled_fit(
         )
     logger.info("reading the circles in %s from %s", ", ".join(regions), path)
     try:
-        circles = read_region(path, set(regions), load_current_names())
+        region = read_region(path, set(regions), load_current_names(), north_of)
     except (AudubonDownloadError, AudubonFileError) as err:
         raise SystemExit(str(err)) from err
+    _log_region(region, regions)
+    circles = region.circles
     own = next((c for c in circles if c.code == results.code), None)
+    cut = next((r for r, c in region.cutoffs.items() if results.code in c.left_out), None)
+    if cut is not None:
+        raise SystemExit(
+            f"pooled-fit: the --north-of {north_of[cut]:g} cutoff on {cut} leaves out circle"
+            f" {results.code}"
+        )
     if own is None:
         raise SystemExit(f"pooled-fit: circle {results.code} is not in {', '.join(regions)}")
     table = region_table(circles, sorted({s for count in own.counts for s in count.numbers}))
@@ -1063,7 +1082,10 @@ def _pooled_fit(
         groups,
         held_out_stand_ins(recorded, past, hours, sorted(set(table.year[scored].tolist()))),
     )
-    logger.info("results in %s", write_pooled_results(out, result, table, regions, groups, checks))
+    logger.info(
+        "results in %s",
+        write_pooled_results(out, result, table, regions, region.cutoffs, groups, checks),
+    )
     for name, family in (("chances", result.chances), ("numbers", result.numbers)):
         logger.info("%s, held-out scores with forecast stand-ins: %s", name, scores(family))
     if model_file is None or model_path is None:
@@ -1087,6 +1109,22 @@ def _pooled_fit(
         model_path, replace(model_file, model=replace(model_file.model, pooled=pooled))
     )
     logger.info("model file %s %s the pooled fit", model_path, "has" if pooled else "leaves out")
+
+
+def _log_region(region: RegionRead, regions: Sequence[str]) -> None:
+    for name in sorted(set(regions)):
+        circles = sum(c.region == name for c in region.circles)
+        cutoff = region.cutoffs.get(name)
+        if cutoff is None:
+            logger.info("%s: %d circles", name, circles)
+        else:
+            logger.info(
+                "%s: %d circles north of %g, %d left out",
+                name,
+                circles,
+                cutoff.north_of,
+                len(cutoff.left_out),
+            )
 
 
 def _read_model(path: Path, results: AudubonResults) -> ModelFile:
@@ -1261,6 +1299,36 @@ def _expected_effort(text: str) -> tuple[str, float]:
     if not math.isfinite(number) or number < 0:
         raise argparse.ArgumentTypeError(f"{name} must be 0 or more, got {value}")
     return name, number
+
+
+def _latitude(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(f"must be a latitude, got {text}") from err
+    if not -90 <= value <= 90:
+        raise argparse.ArgumentTypeError(f"must be from -90 to 90, got {text}")
+    return value
+
+
+class _NorthOfRegion(argparse.Action):
+    """Binds each `--north-of` to the `--region` given just before it."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: object,
+        option_string: str | None = None,
+    ) -> None:
+        regions = namespace.region
+        if not regions:
+            parser.error("--north-of must follow the --region it cuts")
+        region = regions[-1]
+        cutoffs: dict[str, float] = getattr(namespace, self.dest)
+        if region in cutoffs:
+            parser.error(f"--north-of is given twice for {region}")
+        setattr(namespace, self.dest, {**cutoffs, region: values})
 
 
 def _positive_int(text: str) -> int:

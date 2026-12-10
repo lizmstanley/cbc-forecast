@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from sklearn.linear_model import LogisticRegression, Ridge
 
-from cbc_forecast.cbc_results.download import CountDayWeather, RegionCircle, RegionCount
+from cbc_forecast.cbc_results.download import CountDayWeather, Cutoff, RegionCircle, RegionCount
 from cbc_forecast.pooled.fit import (
     circle_data,
     circle_predict,
@@ -306,6 +306,7 @@ def test_validation_scores_every_scored_year_and_summarizes_without_count_values
         result,
         table,
         ["US-MN", "US-WI"],
+        {"US-WI": Cutoff(44.5, frozenset({"ZZ09", "ZZ10"}))},
         {GOOSE: "waterfowl"},
         check_stand_ins(recorded, recorded, {}),
     )
@@ -320,7 +321,20 @@ def test_validation_scores_every_scored_year_and_summarizes_without_count_values
         "by_region": {"US-MN": {"circles": 2, "counts": 30}, "US-WI": {"circles": 2, "counts": 30}},
         "years": [1960, 1974],
     }
+    assert summary["north_of"] == {"US-WI": {"latitude": 44.5, "circles_left_out": 2}}
     assert summary["numbers"]["scores"][WITHOUT_WEATHER] > summary["numbers"]["scores"][ALONE]
+    # Each version's per-year scores average to its total, so two runs compare year by year.
+    for name, family in (("chances", result.chances), ("numbers", result.numbers)):
+        for version in ("history", *family.versions):
+            per_year = family.year_scores(version)
+            assert list(per_year) == list(family.years)
+            assert np.mean(list(per_year.values())) == pytest.approx(family.scores(version))
+        assert set(summary[name]["year_scores"]) == {"history", *family.versions}
+        assert summary[name]["year_scores"][ALONE]["1960"] == round(
+            family.year_scores(ALONE)[1960], 4
+        )
+    # The years differ, so a per-year score is not the total repeated.
+    assert len(set(result.numbers.year_scores(ALONE).values())) > 1
     assert "Canada Goose" not in str(summary["region"])
     # Each held-out year takes the predictions of the strength its inner errors picked.
     numbers_result = result.numbers
