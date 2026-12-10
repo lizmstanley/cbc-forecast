@@ -1,3 +1,4 @@
+import http.client
 import json
 import logging
 import math
@@ -32,18 +33,21 @@ from cbc_forecast.forecast.model_file import (
 )
 from cbc_forecast.forecast.open_meteo import forecast_url
 from cbc_forecast.forecast.readings import DatabaseReadings, Readings
-from cbc_forecast.forecast.report import Forecast, to_json
+from cbc_forecast.forecast.report import Forecast, input_rows, to_json
 from cbc_forecast.forecast.run import (
     Sources,
     fit_forecast_model,
     run_forecast,
     run_model_forecast,
 )
+from cbc_forecast.land_cover.load import LatLon
 from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import Inputs, load_counts
 from cbc_forecast.model.fit import Model
 from cbc_forecast.model.report import load_species_groups
 from cbc_forecast.pooled.forecast_model import PooledFamily, PooledModel, PooledSpecies
+from cbc_forecast.pooled.ice import ICE_INPUTS, IceEstimate, IceForm, IceModel
+from cbc_forecast.pooled.iemre import before_count_url
 from cbc_forecast.pooled.table import SHARED_TERMS, WEATHER_TERMS
 from cbc_forecast.rivers.usgs import Reading
 
@@ -62,6 +66,9 @@ RESPONSES = {
         FIXTURES / "ebird" / "recent.json"
     ),
     forecast_url(44.8127, -93.2199): FIXTURES / "open_meteo" / "forecast.json",
+    before_count_url(LatLon(44.8127, -93.2199), COUNT_DATE): FIXTURES
+    / "iemre"
+    / "before_count.json",
 }
 
 
@@ -219,6 +226,7 @@ def _sources(conn: psycopg.Connection, refreshed: list[date], environ: dict[str,
     return Sources(
         nws=PoliteDownloader(min_interval_s=0),
         open_meteo=PoliteDownloader(min_interval_s=0),
+        iemre=PoliteDownloader(min_interval_s=0),
         ebird=keyed_downloader(environ),
         readings=readings,
     )
@@ -687,6 +695,7 @@ def _pooled() -> PooledModel:
         chances=PooledFamily(100.0, {"Snowy Owl": owl}, {}, {}),
         numbers=PooledFamily(300.0, {"Mallard": mallard}, {"Mallard": -0.5}, {"Mallard": 0.5}),
         total=TotalCheck(10, -3.0, 4.0, 2.0, 2.5),
+        ice={},
     )
 
 
@@ -707,6 +716,9 @@ def test_a_model_file_with_the_pooled_fit_forecasts_its_species_from_it(
     current, from_pooled = ({s.species: s for s in f.species} for f in forecasts)
     inputs = forecasts[1].pooled
     assert inputs is not None
+    # A pooled fit with no ice estimate asks nothing of the reanalysis.
+    assert inputs.water_ice == {}
+    assert "mesonet.agron.iastate.edu" not in {r.host for r in requests}
     # The grid fixture gives 0 °C over the count hours and -10 °C only before them.
     assert inputs.weather["low_f"] == pytest.approx(32.0)
     # 44 counters: log(44 / 40) / 0.1 standard deviations above the mean.
@@ -862,3 +874,73 @@ def test_the_model_file_keeps_no_count_by_year_but_its_weather(
         "freezing_degree_days",
     }
     assert document["model"]["found"]["years_found"] == {"Mallard": 14, "Smew": 2, "Snowy Owl": 7}
+
+
+def _ice_reads_the_weeks_before_the_last_two() -> IceEstimate:
+    """Still water's level is the freezing degree-days from 15 to 28 days before the count,
+    which the reanalysis alone gives."""
+    weights = dict.fromkeys(ICE_INPUTS, 0.0) | {
+        "freezing_degree_days_28": 1.0,
+        "freezing_degree_days_14": -1.0,
+    }
+    ones = (1.0,) * len(ICE_INPUTS)
+    model = IceModel(
+        IceForm.LINEAR, (0.0,) * len(ICE_INPUTS), ones, (tuple(weights.values()),), (0.0,), ()
+    )
+    return IceEstimate(model, 1.0, None)
+
+
+def test_the_water_ice_estimate_feeds_the_pooled_fit_and_shows_in_the_inputs(
+    conn: psycopg.Connection, requests: list[urllib.request.Request], tmp_path: Path
+) -> None:
+    model_file = _model_file(conn, tmp_path / "model.json")
+    still = SHARED_TERMS.index("still_water_frozen")
+    pooled = _pooled()
+    owl = pooled.chances.species["Snowy Owl"]
+    coefficients = list(owl.coefficients)
+    coefficients[still] = 0.5
+    pooled = replace(
+        pooled,
+        chances=replace(
+            pooled.chances,
+            species={"Snowy Owl": replace(owl, coefficients=tuple(coefficients))},
+        ),
+        ice={"still_water_frozen": _ice_reads_the_weeks_before_the_last_two()},
+    )
+
+    forecast = _model_forecast(conn, model_file.circle, replace(model_file.model, pooled=pooled))
+
+    inputs = forecast.pooled
+    assert inputs is not None
+    # One day at a mean of 30 °F, 25 days before the count.
+    assert inputs.water_ice == {"still_water_frozen": pytest.approx(2.0)}
+    owl_chance = 1 / (1 + math.exp(-(0.1 * 30.0 + math.log(44 / 40) / 0.1 + 0.5 * 2.0)))
+    assert {s.species: s for s in forecast.species}["Snowy Owl"].chance == pytest.approx(owl_chance)
+    assert ("Still water", "partly frozen (2.0 of 3)") in [r[:2] for r in input_rows(forecast)]
+
+
+def test_a_failed_reanalysis_request_leaves_water_ice_at_the_mean(
+    conn: psycopg.Connection, requests: list[urllib.request.Request], tmp_path: Path
+) -> None:
+    model_file = _model_file(conn, tmp_path / "model.json")
+    pooled = replace(
+        _pooled(), ice={"still_water_frozen": _ice_reads_the_weeks_before_the_last_two()}
+    )
+
+    def cut_off(url: str) -> bytes:
+        raise http.client.IncompleteRead(b"{")
+
+    forecast = run_model_forecast(
+        model_file.circle,
+        lambda _: replace(model_file.model, pooled=pooled),
+        EXAMPLE_CIRCLE,
+        COUNT_DATE,
+        NOW,
+        None,
+        replace(_sources(conn, [], {}), iemre=cut_off),
+    )
+
+    # The observed and forecast hours reach back only 14 days, short of the 28 it needs.
+    assert forecast.pooled is not None
+    assert forecast.pooled.water_ice == {}
+    assert ("Still water", "the region's average") in [r[:2] for r in input_rows(forecast)]

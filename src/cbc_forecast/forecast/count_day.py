@@ -1,5 +1,5 @@
 import math
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
@@ -309,6 +309,20 @@ def freezing_degree_days(
         sum(max(0.0, FREEZING_F - mean) for mean in means),
         sum(day in forecast_days for day in days),
     )
+
+
+def daily_mean_temperatures(
+    forecast: HourlyForecast, observed: Observed, days: Iterable[date], zone: ZoneInfo
+) -> dict[date, float]:
+    """Each day's mean of its high and low, from observed hours and forecast hours where none
+    was observed; a day with fewer than `MIN_HOURS` hours is absent."""
+    merged = {**forecast.temperature_f, **observed.temperature_f}
+    means = {}
+    for day in days:
+        hours = hours_on(merged, day, zone)
+        if len(hours) >= MIN_HOURS:
+            means[day] = (min(hours) + max(hours)) / 2
+    return means
 
 
 def count_year(count_date: date) -> int:

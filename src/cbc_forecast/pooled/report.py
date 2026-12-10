@@ -13,6 +13,8 @@ from cbc_forecast.cbc_results.download import Cutoff
 from cbc_forecast.forecast.report import AUDUBON_CREDIT, AUDUBON_SOURCE
 from cbc_forecast.pooled.fit import MIN_CIRCLE_COUNTS, make_fold
 from cbc_forecast.pooled.forecast_model import scores, ships
+from cbc_forecast.pooled.ice import ICE_INPUTS
+from cbc_forecast.pooled.iemre import CREDIT as IEMRE_CREDIT
 from cbc_forecast.pooled.stand_in_checks import StandInChecks
 from cbc_forecast.pooled.table import RegionTable
 from cbc_forecast.pooled.validate import (
@@ -100,13 +102,19 @@ def _forecast(result: PooledResult, checks: StandInChecks) -> dict[str, Any]:
         "stand_ins": {name: _rounded_fields(asdict(c)) for name, c in checks.terms.items()},
         "conditions": {name: asdict(c) for name, c in checks.levels.items()},
         "water_ice": {
-            name: {
-                "counts": c.counts,
-                "mean_only": _finite(c.mean_only),
-                "estimates": _rounded(c.estimates),
-                "is_estimable": c.is_estimable,
-            }
-            for name, c in checks.ice.items()
+            "inputs": list(ICE_INPUTS),
+            "source": IEMRE_CREDIT,
+            **{
+                name: {
+                    "counts": c.counts,
+                    "mean_only": _finite(c.mean_only),
+                    "usual_level_only": _finite(c.usual_only),
+                    "estimates": _rounded(c.estimates),
+                    "form": None if c.best is None else c.best.name,
+                    "is_estimable": c.is_estimable,
+                }
+                for name, c in checks.ice.items()
+            },
         },
     }
 

@@ -12,8 +12,6 @@ from cbc_forecast.pooled.stand_ins import (
     NONE,
     Conditions,
     Hour,
-    IceCheck,
-    check_ice,
     check_term,
     count_day_stand_ins,
     metar_conditions,
@@ -122,38 +120,11 @@ def test_the_stand_in_vector_adds_offsets_and_leaves_ice_unknown() -> None:
     assert math.isnan(by_term["still_water_frozen"])
 
 
-def test_ice_counts_as_estimable_only_when_an_estimate_beats_the_mean() -> None:
-    levels = [0.0, 1.0, 2.0, 3.0, 1.0, 2.0]
-
-    tracked = check_ice(levels, {"freezing_degree_days": [0, 100, 200, 300, 100, 200]})
-    unrelated = check_ice(levels, {"freezing_degree_days": [2, 9, 1, 4, 7, 3]})
-
-    assert tracked.estimates["freezing_degree_days"] == pytest.approx(0.0, abs=1e-9)
-    assert tracked.is_estimable
-    assert unrelated.is_estimable is False
-
-
-@pytest.mark.parametrize(
-    ("error", "expected"),
-    [
-        pytest.param(0.95, False, id="5% better"),
-        pytest.param(0.9, True, id="10% better"),
-    ],
-)
-def test_ice_needs_a_tenth_less_error_than_the_mean_to_count_as_estimable(
-    error: float, expected: bool
-) -> None:
-    assert IceCheck(40, 1.0, {"freezing_degree_days": error}).is_estimable is expected
-
-
 def test_checks_with_no_counts_to_compare_come_back_empty() -> None:
     recorded = {2000: {"low_f": 1.0}, 2001: {"low_f": 2.0}}
-    ice = {2000: {"freezing_degree_days": 5.0}, 2001: {"freezing_degree_days": 9.0}}
 
-    checks = check_stand_ins(recorded, recorded, ice)
+    checks = check_stand_ins(recorded, recorded, {})
 
     assert checks.terms["low_f"].counts == 2
     assert checks.terms["high_f"].counts == 0
     assert math.isnan(checks.terms["high_f"].mean_absolute_error)
-    still = checks.ice["still_water_frozen"]
-    assert (still.counts, still.estimates, still.is_estimable) == (0, {}, False)

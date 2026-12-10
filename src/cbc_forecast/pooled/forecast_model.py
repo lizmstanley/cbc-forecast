@@ -16,6 +16,8 @@ from cbc_forecast.pooled.fit import (
     make_fold,
     transferred_row,
 )
+from cbc_forecast.pooled.ice import COUNT_DAY_TERMS, IceEstimate
+from cbc_forecast.pooled.iemre import BEFORE_TERMS
 from cbc_forecast.pooled.solve import Family
 from cbc_forecast.pooled.stand_ins import stand_in_vector
 from cbc_forecast.pooled.table import HISTORY_COUNTS, SHARED_TERMS, RegionTable
@@ -71,6 +73,8 @@ class PooledModel:
         scale.
     @param effort: by effort term, log(1 + mean party hours) over the circle's recent counts.
     @param total: the species total's held-out errors with forecast stand-ins.
+    @param ice: by water ice term, its estimate; a term absent did not beat the circle's mean
+        level and sits at the region's mean.
     """
 
     term_mean: tuple[float, ...]
@@ -81,6 +85,27 @@ class PooledModel:
     chances: PooledFamily
     numbers: PooledFamily
     total: TotalCheck
+    ice: Mapping[str, IceEstimate]
+
+    def water_ice(
+        self,
+        weather: Mapping[str, float],
+        before: Mapping[str, float],
+        lakes_frozen: float | None,
+    ) -> dict[str, float]:
+        """Each estimated water ice term's level, 0 open to 3 frozen, by name.
+
+        @param weather: the forecast stand-in for each weather term it has, by name.
+        @param before: `BEFORE_TERMS` values over the days before the count.
+        @param lakes_frozen: the share of the circle's tracked lakes frozen the day before;
+            None when unknown or untracked.
+        """
+        values = stand_in_vector(weather, self.offsets, self.effort)
+        inputs = np.r_[
+            [before[t] for t in BEFORE_TERMS],
+            [values[SHARED_TERMS.index(t)] for t in COUNT_DAY_TERMS],
+        ]
+        return {term: e.level(inputs, lakes_frozen) for term, e in self.ice.items()}
 
     def predict(
         self, weather: Mapping[str, float], participants: int, count_year: int
@@ -132,6 +157,7 @@ def build_pooled_model(
     result: PooledResult,
     stand_ins: tuple[Mapping[str, float], Mapping[str, float]],
     histories: tuple[Mapping[str, float], Mapping[str, float]],
+    ice: Mapping[str, IceEstimate],
 ) -> PooledModel:
     """Fits the circle on every count at each model's `forecast_strength`, toward the regional
     effects fitted on every year.
@@ -139,6 +165,7 @@ def build_pooled_model(
     @param stand_ins: the offsets and the recent effort the forecast adds to its weather.
     @param histories: found rates and mean log(number + 1) before the forecast year, from
         `recent_histories`.
+    @param ice: by water ice term, its estimate, for the terms that beat the mean level.
     """
     fold = make_fold(table, None)
     circle = table.code_index(result.circle)
@@ -152,6 +179,7 @@ def build_pooled_model(
         chances=_family(table, result.chances, circle, histories[0]),
         numbers=_family(table, result.numbers, circle, histories[1]),
         total=stand_in_total(table, result),
+        ice=dict(ice),
     )
 
 

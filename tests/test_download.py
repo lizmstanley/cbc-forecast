@@ -369,6 +369,9 @@ def test_a_region_loads_each_circle_in_it_with_numbers_effort_and_weather() -> N
     (circle,) = read_region(DOWNLOAD, {"US-MN"}, NAMES).circles
 
     assert (circle.code, circle.region) == ("ZZEX", "US-MN")
+    # The center is the latest count's, 126, though it found nothing.
+    assert circle.center == LatLon(45.0002, -93.0002)
+    assert [c.count_date for c in circle.counts] == [date(2023, 12, 16), date(2024, 12, 14)]
     # Count 126 found nothing; Thayer's Gull on count 124 was count week only.
     assert [(c.count_number, c.year, dict(c.numbers)) for c in circle.counts] == [
         (124, 2023, {"Canada Goose": 1204, "Dark-eyed Junco": 2}),

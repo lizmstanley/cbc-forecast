@@ -19,7 +19,6 @@ OFFSET_TERMS = ("low_f", "high_f", "max_wind_mph", "snow_depth_in")
 LEVEL_TERMS = ("snow_falling", "rain_falling", "fog")
 ICE_TERMS = ("still_water_frozen", "moving_water_frozen")
 RECENT_EFFORT_COUNTS = 5
-MIN_ICE_GAIN = 0.1
 # Leaving one count out needs at least two.
 MIN_CHECKED_COUNTS = 2
 
@@ -156,7 +155,7 @@ def offsets(
 def stand_in_vector(
     weather: Mapping[str, float], offset: Mapping[str, float], effort: Mapping[str, float]
 ) -> Array:
-    """`SHARED_TERMS` values with the offsets added; NaN for a term not given, ice included."""
+    """`SHARED_TERMS` values with the offsets added; NaN for a term not given."""
     values = {**weather, **effort}
     return np.array(
         [values[t] + offset.get(t, 0.0) if t in values else math.nan for t in SHARED_TERMS]
@@ -181,50 +180,6 @@ def check_level(recorded: Sequence[float], stand_in: Sequence[float]) -> LevelCh
         sum(r > NONE for r, _ in pairs),
         sum(s > NONE for _, s in pairs),
     )
-
-
-@dataclass(frozen=True)
-class IceCheck:
-    """Leave-one-year-out mean absolute error of estimates of a water ice level (0 open to 3
-    frozen): the other counts' mean level, and a straight-line fit on each predictor set.
-
-    @param estimates: by predictor names joined with '+', the error.
-    """
-
-    counts: int
-    mean_only: float
-    estimates: Mapping[str, float]
-
-    @property
-    def is_estimable(self) -> bool:
-        """Whether the best estimate cuts the mean's error by `MIN_ICE_GAIN`. The best of
-        several, picked after scoring them, runs optimistic, so a small gain doesn't count."""
-        return min(self.estimates.values(), default=math.inf) <= self.mean_only * (1 - MIN_ICE_GAIN)
-
-
-def check_ice(levels: Sequence[float], predictors: Mapping[str, Sequence[float]]) -> IceCheck:
-    """@param predictors: by name, each count's value, in the order of `levels`."""
-    y = np.array(levels)
-    if len(y) < MIN_CHECKED_COUNTS:
-        return IceCheck(len(y), math.nan, {})
-    names = list(predictors)
-    sets = [[n] for n in names] + ([names] if len(names) > 1 else [])
-    estimates = {
-        "+".join(chosen): _loyo_error(np.column_stack([predictors[n] for n in chosen]), y)
-        for chosen in sets
-    }
-    return IceCheck(len(y), _loyo_error(np.empty((len(y), 0)), y), estimates)
-
-
-def _loyo_error(x: Array, y: Array) -> float:
-    design = np.column_stack([np.ones(len(y)), x])
-    errors = []
-    for i in range(len(y)):
-        kept = np.arange(len(y)) != i
-        beta = np.linalg.lstsq(design[kept], y[kept], rcond=None)[0]
-        estimate = float(np.clip(design[i] @ beta, 0.0, 3.0))
-        errors.append(abs(estimate - y[i]))
-    return fmean(errors)
 
 
 def _pairs(

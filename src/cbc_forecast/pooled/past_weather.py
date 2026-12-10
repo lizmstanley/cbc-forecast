@@ -10,8 +10,6 @@ from cbc_forecast.model.data import load_counts
 from cbc_forecast.model.weather_detail import HOURLY_REPORTS
 from cbc_forecast.pooled.stand_ins import Hour, count_day_stand_ins, metar_conditions
 
-FREEZING_DEGREE_DAYS = "freezing_degree_days"
-
 SNOW_DEPTHS = """
 SELECT c.count_year, w.snow_depth_in
 FROM public.cbc_count AS c
@@ -65,21 +63,16 @@ def load_past_stand_ins(
     return past
 
 
-def load_ice_predictors(
+def load_lakes_frozen(
     conn: psycopg.Connection, circle_id: int, circle: CircleSettings
-) -> dict[int, dict[str, float]]:
-    """Each count's measures known before count day that could estimate its water ice, by
-    count year: freezing degree-days over the 14 days before, and the share of the circle's
-    lakes frozen the day before when it tracks lakes."""
-    predictors: dict[int, dict[str, float]] = {}
-    for count in load_counts(conn, circle_id, circle):
-        values = {}
-        if count.inputs is not None:
-            values[FREEZING_DEGREE_DAYS] = count.inputs.freezing_degree_days
-        if LAKES_FROZEN in count.candidates:
-            values[LAKES_FROZEN] = count.candidates[LAKES_FROZEN]
-        predictors[count.year] = values
-    return predictors
+) -> dict[int, float]:
+    """The share of the circle's tracked lakes DNR reports frozen the day before each count,
+    by count year; empty when the circle tracks no lakes."""
+    return {
+        count.year: count.candidates[LAKES_FROZEN]
+        for count in load_counts(conn, circle_id, circle)
+        if LAKES_FROZEN in count.candidates
+    }
 
 
 def _with_known_conditions(reports: list[tuple[Hour, bool]]) -> list[Hour]:

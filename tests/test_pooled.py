@@ -427,7 +427,7 @@ def test_the_stored_pooled_fit_predicts_as_the_circle_fit_on_every_year() -> Non
     weather = {t: v for t, v in values.items() if not t.startswith("log_")}
     effort = {t: v for t, v in values.items() if t.startswith("log_")}
 
-    model = build_pooled_model(table, result, ({}, effort), histories)
+    model = build_pooled_model(table, result, ({}, effort), histories, {})
     chances, numbers = model.predict(
         weather, round(math.exp(table.log_participants[last])), int(table.year[last])
     )
