@@ -7,6 +7,8 @@ NAMES = {
     "Mallard": "Mallard",
     "Herring Gull": "American Herring Gull",
     "Redpoll (Hoary)": "Redpoll",
+    "Made-up/Other Snipe": "Made-up Snipe",
+    "Other Warbler": "Other Warbler",
 }
 
 
@@ -18,6 +20,8 @@ NAMES = {
         pytest.param("Dark-eyed Junco (Slate-colored)", "Dark-eyed Junco", id="unmapped-group"),
         pytest.param("Herring Gull (American)", "American Herring Gull", id="renamed-species"),
         pytest.param("Mallard (Domestic type)", None, id="domestic-form"),
+        pytest.param("Made-up/Other Snipe", "Made-up Snipe", id="mapped-two-species-name"),
+        pytest.param("Made-up/Other Warbler", None, id="unmapped-two-species-name"),
         pytest.param("Made-up Warbler", None, id="unmapped"),
         pytest.param("Made-up Warbler (Odd)", None, id="group-of-unmapped-species"),
         pytest.param("Spinus sp. (goldfinch sp.)", None, id="group-of-unmapped-spuh"),
