@@ -6,6 +6,7 @@ from statistics import fmean
 import numpy as np
 from numpy.typing import NDArray
 
+from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import FEATURES, WEATHER_TERMS, CountYear, Inputs
 from cbc_forecast.model.fit import (
     NoCountsError,
@@ -27,6 +28,7 @@ from cbc_forecast.model.permutation import (
     group_tests,
     problems,
     run_tests,
+    tested_groups,
     year_blocks,
 )
 
@@ -232,7 +234,7 @@ def number_tests(
     counts: Sequence[CountYear],
     species: Sequence[str],
     groups: Mapping[str, str],
-    candidates: Sequence[str],
+    candidates: Sequence[Candidate],
 ) -> NumberTests:
     """Tests weather and each candidate on numbers by species group, by the rules the chances
     are tested by.
@@ -247,14 +249,15 @@ def number_tests(
 
 
 def group_total_tests(
-    counts: Sequence[CountYear], groups: Mapping[str, str], candidates: Sequence[str]
+    counts: Sequence[CountYear], groups: Mapping[str, str], candidates: Sequence[Candidate]
 ) -> tuple[MeasureTest, ...]:
     """Tests, for each group's log(1 + total individuals), weather as one block, freezing
     degree-days alone, and each candidate, each added to the version without weather, against
     within-block shuffles. Corrected by Benjamini-Hochberg over these tests only.
 
     @param groups: species group by species; a group's total adds up the species it lists.
-    @param candidates: candidate measures with enough values to test.
+    @param candidates: candidate measures with enough values to test; each is tested only for
+        its own groups.
     """
     names = sorted(set(groups.values()))
     fitted = fitted_counts(counts)
@@ -271,19 +274,32 @@ def group_total_tests(
         moved[:, :weather] = features[order, :weather]
         return _numbers(table, moved, every, None)
 
-    tests = group_tests(WEATHER, table, member_of, without, shuffled_weather, blocks)
-    measures = {
-        FREEZING: features[:, FEATURES.index(FREEZING)],
-        **{name: np.array([c.candidates.get(name, np.nan) for c in fitted]) for name in candidates},
-    }
-    for name, values in measures.items():
+    tests = group_tests(WEATHER, table, member_of, names, without, shuffled_weather, blocks)
+    measures = [
+        (FREEZING, features[:, FEATURES.index(FREEZING)], names),
+        *(
+            (
+                c.name,
+                np.array([count.candidates.get(c.name, np.nan) for count in fitted]),
+                tested_groups(c, names),
+            )
+            for c in candidates
+        ),
+    ]
+    for name, values, scope in measures:
+        if not scope:
+            continue
+        in_scope = np.isin(member_of, scope)
 
-        def added(order: NDArray[np.intp], values: Array = values) -> Array:
+        def added(
+            order: NDArray[np.intp], values: Array = values, in_scope: NDArray[np.bool_] = in_scope
+        ) -> Array:
             moved = values[order]
-            predictions = _numbers(table, features[:, weather:], every, moved)
-            return np.where(np.isnan(moved[table.held])[:, None], without, predictions)
+            predictions = _numbers(table, features[:, weather:], in_scope, moved)
+            unchanged = np.isnan(moved[table.held])[:, None] | ~in_scope
+            return np.where(unchanged, without, predictions)
 
-        tests += group_tests(name, table, member_of, without, added, blocks)
+        tests += group_tests(name, table, member_of, scope, without, added, blocks)
     return corrected(tests, len(tests))
 
 

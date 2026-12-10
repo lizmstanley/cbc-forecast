@@ -12,6 +12,7 @@ import pytest
 from conftest import EXAMPLE_CIRCLE
 
 from cbc_forecast.db import database_url, migrate
+from cbc_forecast.effort import PARTY_HOURS
 from cbc_forecast.fetch import PoliteDownloader
 from cbc_forecast.forecast.choose import ChanceSource
 from cbc_forecast.forecast.count_day import CountDayWeather, TooFarAheadError
@@ -19,7 +20,12 @@ from cbc_forecast.forecast.data import CenterNotLoadedError, load_circle
 from cbc_forecast.forecast.discussion import PastTotal
 from cbc_forecast.forecast.ebird import keyed_downloader
 from cbc_forecast.forecast.files import write_forecast
-from cbc_forecast.forecast.model_file import ModelFile, read_model_file, write_model_file
+from cbc_forecast.forecast.model_file import (
+    AddedCandidate,
+    ModelFile,
+    read_model_file,
+    write_model_file,
+)
 from cbc_forecast.forecast.open_meteo import forecast_url
 from cbc_forecast.forecast.run import (
     Sources,
@@ -27,6 +33,7 @@ from cbc_forecast.forecast.run import (
     run_forecast,
     run_model_forecast,
 )
+from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import Inputs, load_counts
 from cbc_forecast.model.fit import Model
 from cbc_forecast.model.report import load_species_groups
@@ -585,6 +592,38 @@ def test_a_forecast_from_the_model_file_needs_no_counts_in_the_database(
     assert forecast.worth_noting.last_count == PastTotal(2023, 1)
 
 
+@pytest.mark.parametrize(
+    ("expected", "used"),
+    [
+        pytest.param({}, 90.0, id="recent mean"),
+        pytest.param({PARTY_HOURS: 120.0}, 120.0, id="settings"),
+    ],
+)
+def test_expected_effort_replaces_the_recent_mean_the_model_keeps(
+    conn: psycopg.Connection,
+    requests: list[urllib.request.Request],
+    tmp_path: Path,
+    expected: dict[str, float],
+    used: float,
+) -> None:
+    model_file = _model_file(conn, tmp_path / "model.json")
+    hours = AddedCandidate(Candidate(PARTY_HOURS, "party hours"), 0, 0)
+    model = replace(model_file.model, added=(hours,), recent_effort={PARTY_HOURS: 90.0})
+
+    forecast = run_model_forecast(
+        conn,
+        model_file.circle,
+        lambda _: model,
+        replace(EXAMPLE_CIRCLE, expected_effort=expected),
+        COUNT_DATE,
+        NOW,
+        None,
+        _sources([], {}),
+    )
+
+    assert [(a.candidate.name, a.value) for a in forecast.added_inputs] == [(PARTY_HOURS, used)]
+
+
 def _keys(value: object) -> list[str]:
     """Every object key in a parsed JSON document."""
     if isinstance(value, dict):
@@ -675,6 +714,7 @@ def test_the_model_file_keeps_no_count_by_year_but_its_weather(
         "past_low",
         "precip_in",
         "recent",
+        "recent_effort",
         "record",
         "results",
         "results_source",

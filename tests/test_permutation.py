@@ -7,6 +7,7 @@ from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from cbc_forecast.model import fit
+from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.fit import REGULARIZATION_C, Model
 from cbc_forecast.model.permutation import (
@@ -35,6 +36,8 @@ from cbc_forecast.model.validate import (
 YEARS = 50
 WATER = "open_water"
 NOISE = "noise"
+WATER_CANDIDATE = Candidate(WATER, "open water")
+NOISE_CANDIDATE = Candidate(NOISE, "noise")
 GROUPS = {
     "Snow Bunting": "ground feeders",
     "Common Goldeneye": "waterfowl",
@@ -145,7 +148,7 @@ def test_real_changes_match_leave_one_year_out_with_the_model(
     held_out = leave_one_year_out(counts)
     validation = {s.species: s for s in score(held_out, species).species}
 
-    tests = measure_tests(counts, species, GROUPS, [WATER])
+    tests = measure_tests(counts, species, GROUPS, [WATER_CANDIDATE])
 
     weather = {t.group: t for t in tests if t.measure == WEATHER}
     for s in species:
@@ -164,7 +167,7 @@ def test_measures_pass_only_for_the_groups_they_predict() -> None:
     counts = _counts()
     species = Model(counts).modeled
 
-    tests = measure_tests(counts, species, GROUPS, [WATER, NOISE])
+    tests = measure_tests(counts, species, GROUPS, [WATER_CANDIDATE, NOISE_CANDIDATE])
 
     passed = {(t.measure, t.group) for t in tests if t.passes}
     assert passed == {(WEATHER, "ground feeders"), (WATER, "waterfowl")}
@@ -181,9 +184,26 @@ def test_the_shuffles_repeat_run_to_run() -> None:
     counts = _counts()
     species = Model(counts).modeled
 
-    first = measure_tests(counts, species, GROUPS, [NOISE])
+    first = measure_tests(counts, species, GROUPS, [NOISE_CANDIDATE])
 
-    assert first == measure_tests(counts, species, GROUPS, [NOISE])
+    assert first == measure_tests(counts, species, GROUPS, [NOISE_CANDIDATE])
+
+
+def test_a_candidate_is_tested_only_for_its_own_groups() -> None:
+    counts = _counts()
+    species = Model(counts).modeled
+    scoped = Candidate(WATER, "open water", frozenset({"waterfowl", "owls"}))
+
+    tests = measure_tests(counts, species, GROUPS, [scoped])
+
+    water = [t for t in tests if t.measure == WATER]
+    assert [t.group for t in water] == ["waterfowl"]
+    every = measure_tests(counts, species, GROUPS, [WATER_CANDIDATE])
+    same = next(t for t in every if (t.measure, t.group) == (WATER, "waterfowl"))
+    # The other groups' species don't change the group's predictions or its shuffles.
+    assert (water[0].change, water[0].p_value) == (same.change, same.p_value)
+    # 3 weather tests and 1 candidate test, where testing every group makes 6.
+    assert (len(tests), len(every)) == (4, 6)
 
 
 def test_every_species_needs_a_group() -> None:
@@ -277,7 +297,7 @@ def test_weather_counts_every_candidate_test_it_has_not_seen() -> None:
 
     # Over 8 tests, 0.004 adjusts to 0.032; over 40, to 0.16.
     assert weather_passes(weather, 0) == {"owls"}
-    assert weather_passes(weather, 4) == set()
+    assert weather_passes(weather, 32) == set()
 
 
 def test_weather_passes_only_where_it_was_decided_before_the_candidate_tests() -> None:

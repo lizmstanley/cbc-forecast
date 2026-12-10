@@ -26,7 +26,7 @@ from cbc_forecast.cbc_results.audubon import (
     modified_on,
     species_row,
 )
-from cbc_forecast.cbc_results.load import CircleResults, ResultsSource
+from cbc_forecast.cbc_results.load import CircleResults, EffortDetail, ResultsSource
 from cbc_forecast.count_weather.page import Measurements, PublishedWeather
 from cbc_forecast.land_cover.load import LatLon
 
@@ -76,6 +76,10 @@ REQUIRED_COLUMNS = {
         "PM SNOW COND NAMES",
     ),
 }
+TRAVEL_COLUMNS = ("DESCRIPTION", "DISTANCE", "DISTANCE UNIT")
+# Some counts give a unit named after the way parties traveled, such as "foot", which says
+# nothing about how far they went.
+MILES_PER_UNIT = {"miles": Decimal(1), "kilometers": Decimal("0.621371")}
 # Each row's own id, which differs between otherwise identical duplicate rows.
 ROW_ID = "OID"
 UNRECORDED = {"": None, "unknown": None}
@@ -219,9 +223,15 @@ def _circle_download(
     """
     # A count whose species rows all lack a number found nothing, so it doesn't load.
     loaded = {r.count_number for r in species_rows if r.number is not None}
-    efforts = _efforts(download, code, loaded, reports)
+    summary = _distinct(_present_rows(download, Report.EFFORT_SUMMARY, code, loaded, reports))
+    travel = _distinct(_present_rows(download, Report.EFFORT_TYPES, code, loaded, reports))
+    results = circle_results(species_rows, _efforts(summary, travel), current_names, accessed_on)
+    details = _effort_details(summary, travel)
+    counts = tuple(
+        replace(c, effort=details.get(c.count_number, EffortDetail())) for c in results.counts
+    )
     return CircleDownload(
-        results=circle_results(species_rows, efforts, current_names, accessed_on),
+        results=replace(results, counts=counts),
         weather=tuple(_weather(download, code, loaded)) if Report.WEATHER in reports else (),
     )
 
@@ -328,33 +338,102 @@ def _only_match(download: Path, report: Report, names: Iterable[str]) -> str:
     return matches[0]
 
 
-def _efforts(download: Path, code: str, loaded: Set[int], reports: Set[Report]) -> list[EffortRow]:
+def _efforts(summary: Sequence[Row], travel: Sequence[Row]) -> list[EffortRow]:
     """One effort row per transportation row, each with its count's field counters, plus a
     row with no hours for a count with no transportation rows.
 
     The summary report gives counters and the many-types report gives hours, so each side is
-    read with the other's column blank. Identical rows are one row repeated.
+    read with the other's column blank.
     """
     counters: dict[int, EffortRow] = {}
-    for row in _present_rows(download, Report.EFFORT_SUMMARY, code, loaded, reports):
-        summary = effort_row(_with_blank(row, "HOURS"))
-        known = counters.setdefault(summary.count_number, summary)
-        if known.participants != summary.participants:
+    for row in summary:
+        effort = effort_row(_with_blank(row, "HOURS"))
+        known = counters.setdefault(effort.count_number, effort)
+        if known.participants != effort.participants:
             raise AudubonResultsError(
-                f"count {summary.count_number} effort summary rows give different field"
-                f" counters: {known.participants} and {summary.participants}"
+                f"count {effort.count_number} effort summary rows give different field"
+                f" counters: {known.participants} and {effort.participants}"
             )
-    hours = [
-        effort_row(_with_blank(row, "FIELD COUNTERS"))
-        for row in _distinct(_present_rows(download, Report.EFFORT_TYPES, code, loaded, reports))
-    ]
+    hours = [effort_row(_with_blank(row, "FIELD COUNTERS")) for row in travel]
     with_hours = {r.count_number for r in hours}
     return [
         replace(r, participants=counters[r.count_number].participants)
         if r.count_number in counters
         else r
         for r in hours
-    ] + [summary for number, summary in counters.items() if number not in with_hours]
+    ] + [effort for number, effort in counters.items() if number not in with_hours]
+
+
+def _effort_details(summary: Sequence[Row], travel: Sequence[Row]) -> dict[int, EffortDetail]:
+    """Each count's miles on foot and by car from its transportation rows, and its feeder and
+    owling effort from its summary rows."""
+    travel_by_count = _by_count(travel)
+    summary_by_count = _by_count(summary)
+
+    def summary_value(number: int, column: str) -> Decimal | None:
+        return _summary_value(number, summary_by_count.get(number, []), column)
+
+    return {
+        number: EffortDetail(
+            foot_miles=_travel_miles(travel_by_count.get(number), "foot"),
+            car_miles=_travel_miles(travel_by_count.get(number), "car"),
+            feeder_hours=summary_value(number, "FEEDER HRS"),
+            owling_hours=summary_value(number, "NOCTURNAL HRS"),
+            owling_miles=summary_value(number, "NOCTURNAL DISTANCE"),
+        )
+        for number in travel_by_count.keys() | summary_by_count.keys()
+    }
+
+
+def _by_count(rows: Iterable[Row]) -> dict[int, list[Row]]:
+    by_count: dict[int, list[Row]] = {}
+    for row in rows:
+        by_count.setdefault(cbc_count_number(row, "COUNT YR"), []).append(row)
+    return by_count
+
+
+def _travel_miles(rows: Sequence[Row] | None, mode: str) -> Decimal | None:
+    """The mode's miles over the count's transportation rows: 0 when parties traveled but not
+    this way, and None when the count has no row naming a way of travel or a row's distance is
+    unknown or negative.
+    """
+    if rows is None or any(column not in rows[0].cells for column in TRAVEL_COLUMNS):
+        return None
+    # A row naming no way of travel is a placeholder, not travel.
+    named = [row for row in rows if row.cells["DESCRIPTION"]]
+    if not named:
+        return None
+    miles = Decimal(0)
+    for row in named:
+        if row.cells["DESCRIPTION"].lower() != mode:
+            continue
+        distance = _number(row, "DISTANCE")
+        per_unit = MILES_PER_UNIT.get(row.cells["DISTANCE UNIT"].lower())
+        if distance is None or per_unit is None or distance < 0:
+            return None
+        miles += distance * per_unit
+    return miles.quantize(Decimal("0.01"))
+
+
+def _summary_value(count_number: int, rows: Sequence[Row], column: str) -> Decimal | None:
+    """The column's value the count's summary rows agree on; None when they differ, give none,
+    give a negative value, or lack the column.
+
+    These values are only tested as inputs, so a negative or conflicting one leaves the value
+    unknown instead of stopping the circle's load.
+    """
+    if not rows or column not in rows[0].cells:
+        return None
+    values = {_number(row, column) for row in rows}
+    if len(values) > 1 or any(v is not None and v < 0 for v in values):
+        logger.warning(
+            "count %d effort summary rows give %s %s; leaving it unknown",
+            count_number,
+            column.lower(),
+            sorted(str(v) for v in values),
+        )
+        return None
+    return values.pop()
 
 
 def _with_blank(row: Row, column: str) -> Row:

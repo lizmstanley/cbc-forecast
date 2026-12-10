@@ -19,6 +19,7 @@ EXAMPLE_CIRCLE = CircleSettings(
     north_snow=None,
     lake_ice=None,
     rivers=(Gauge("USGS-05330000", "Minnesota River", "Minnesota River near Jordan, MN"),),
+    expected_effort={},
 )
 CHART = "https://moumn.org/CBC/count_specific_location.php?cid=900&bid={bid}&smooth=1"
 GOOSE_CHART = CHART.format(bid=1065)

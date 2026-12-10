@@ -5,6 +5,7 @@ from datetime import date, datetime
 from cbc_forecast.airport_weather.iem import DAYS_BEFORE
 from cbc_forecast.cbc_results.load import ResultsSource
 from cbc_forecast.cbc_results.pages import MouStatus
+from cbc_forecast.effort import EFFORT_MEASURES
 from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
 from cbc_forecast.forecast.count_day import CountDayWeather, Provider
 from cbc_forecast.forecast.discussion import NO_SNOW_IN, WeatherDiscussion, WorthNoting, snow_amount
@@ -72,8 +73,9 @@ class AddedInput:
     """A candidate measure the group tests added to some species' versions, for chances or
     numbers.
 
-    @param value: its latest value before the count; None when there was none, so those
-        species take their version's chance and number without it.
+    @param value: its latest value before the count, or an effort measure's expected value;
+        None when there was none, so those species take their version's chance and number
+        without it.
     @param species: how many species' chances it was added to.
     @param number_species: how many species' numbers it was added to.
     """
@@ -500,13 +502,19 @@ def input_rows(forecast: Forecast) -> list[tuple[str, str, str]]:
             (
                 a.candidate.label[:1].upper() + a.candidate.label[1:],
                 "not available" if a.value is None else display(a.candidate.name, a.value),
-                f"latest before the count; added for {_added_for(a)}"
+                f"{_value_source(a)}; added for {_added_for(a)}"
                 if a.value is not None
                 else f"no reading, so its {_added_for(a)} go without it",
             )
             for a in forecast.added_inputs
         ),
     ]
+
+
+def _value_source(added: AddedInput) -> str:
+    if added.candidate.name in EFFORT_MEASURES:
+        return "expected effort, set or the mean of the last 5 counts"
+    return "latest before the count"
 
 
 def _added_for(added: AddedInput) -> str:

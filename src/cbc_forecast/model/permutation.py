@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 from numpy.typing import NDArray
 
+from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import WEATHER_TERMS, CountYear
 from cbc_forecast.model.fit import (
     HISTORY_YEARS,
@@ -120,7 +121,7 @@ def measure_tests(
     counts: Sequence[CountYear],
     species: Sequence[str],
     groups: Mapping[str, str],
-    candidates: Sequence[str],
+    candidates: Sequence[Candidate],
 ) -> tuple[MeasureTest, ...]:
     """Tests weather and each candidate on the chances, as `run_tests` says.
 
@@ -135,7 +136,7 @@ def run_tests(
     counts: Sequence[CountYear],
     species: Sequence[str],
     groups: Mapping[str, str],
-    candidates: Sequence[str],
+    candidates: Sequence[Candidate],
     outcome: Outcome,
     predict: Predict,
 ) -> Tested:
@@ -150,7 +151,8 @@ def run_tests(
 
     @param species: the species the model fits on every count.
     @param groups: species group by species.
-    @param candidates: candidate measures with enough values to test.
+    @param candidates: candidate measures with enough values to test; each is tested only for
+        its own groups.
     @param outcome: what is predicted for a count and species.
     @param predict: held-out predictions from the fold table and inputs.
     @throws UngroupedSpeciesError: a species has no group.
@@ -172,38 +174,51 @@ def run_tests(
         moved[:, :weather] = features[order, :weather]
         return predict(table, moved, everyone, None)
 
-    tests = group_tests(WEATHER, table, member_of, without, shuffled_weather, blocks)
-    weather_groups = weather_passes(tests, len(candidates))
+    names = sorted(set(member_of))
+    tests = group_tests(WEATHER, table, member_of, names, without, shuffled_weather, blocks)
+    scopes = {c.name: tested_groups(c, names) for c in candidates}
+    weather_groups = weather_passes(tests, sum(len(scope) for scope in scopes.values()))
     # np.isin takes a set as one object, not as its members.
     uses_weather = np.isin(member_of, sorted(weather_groups))
     with_weather = predict(table, features, everyone, None)
     base = np.where(uses_weather, with_weather, without)
     added: dict[str, Array] = {}
-    for name in candidates:
+    for name, scope in scopes.items():
+        if not scope:
+            continue
         values = np.array([c.candidates.get(name, np.nan) for c in fitted])
+        in_scope = np.isin(member_of, scope)
 
-        def with_candidate(order: NDArray[np.intp], values: Array = values) -> Array:
+        def with_candidate(
+            order: NDArray[np.intp], values: Array = values, in_scope: NDArray[np.bool_] = in_scope
+        ) -> Array:
             moved = values[order]
             predictions = np.where(
                 uses_weather,
-                predict(table, features, uses_weather, moved),
-                predict(table, features[:, weather:], ~uses_weather, moved),
+                predict(table, features, uses_weather & in_scope, moved),
+                predict(table, features[:, weather:], ~uses_weather & in_scope, moved),
             )
             # A held-out year without the value is scored without the measure.
-            return np.where(np.isnan(moved[table.held])[:, None], base, predictions)
+            unchanged = np.isnan(moved[table.held])[:, None] | ~in_scope
+            return np.where(unchanged, base, predictions)
 
-        tests += group_tests(name, table, member_of, base, with_candidate, blocks)
+        tests += group_tests(name, table, member_of, scope, base, with_candidate, blocks)
         added[name] = with_candidate(np.arange(len(fitted)))
     return Tested(all_corrected(tests, weather_groups), table, with_weather, without, base, added)
 
 
-def weather_passes(weather: Sequence[MeasureTest], candidates: int) -> frozenset[str]:
+def tested_groups(candidate: Candidate, present: Collection[str]) -> list[str]:
+    """The groups among `present` the candidate is tested for, in name order."""
+    return sorted(g for g in present if candidate.groups is None or g in candidate.groups)
+
+
+def weather_passes(weather: Sequence[MeasureTest], candidate_tests: int) -> frozenset[str]:
     """The groups whose weather test passes over the full family of tests, counting each of
-    the `candidates` measures' tests, one per group, as p = 1.
+    the `candidate_tests` tests as p = 1.
 
     A group that passes here passes the full correction too, whatever the candidate tests give.
     """
-    family = len(weather) * (1 + candidates)
+    family = len(weather) + candidate_tests
     return frozenset(t.group for t in corrected(weather, family) if t.passes)
 
 
@@ -267,17 +282,18 @@ def group_tests(
     measure: str,
     table: Folds,
     member_of: NDArray[np.str_],
+    names: Sequence[str],
     before: Array,
     with_measure: Shuffled,
     blocks: Sequence[NDArray[np.intp]],
 ) -> tuple[MeasureTest, ...]:
     """@param member_of: each target's group.
+    @param names: the groups to test.
     @param with_measure: held-out predictions with the measure's values in the given order of
         the counts with inputs.
     @param blocks: the positions of the counts with inputs that a shuffle mixes together.
     @returns: the tests, uncorrected and not passed."""
     rng = np.random.default_rng(zlib.crc32(measure.encode()))
-    names = sorted(set(member_of))
     orders = [block_order(rng, blocks) for _ in range(SHUFFLES)]
 
     def changes(order: NDArray[np.intp]) -> Array:

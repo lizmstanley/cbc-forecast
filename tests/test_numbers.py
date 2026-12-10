@@ -11,6 +11,7 @@ from sklearn.preprocessing import StandardScaler
 
 from cbc_forecast.forecast.number_report import write_number_results
 from cbc_forecast.forecast.numbers import StoredNumbers, fit_numbers, forecast_numbers
+from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.numbers import (
     FREEZING,
@@ -29,6 +30,7 @@ from cbc_forecast.model.validate import folds
 
 YEARS = 60
 OPEN_WATER = "open_water"
+OPEN_WATER_CANDIDATE = Candidate(OPEN_WATER, "open water")
 GROUPS = {
     "Ring-billed Gull": "gulls",
     "Mallard": "waterfowl",
@@ -108,7 +110,7 @@ def test_held_out_numbers_match_the_number_model_fitted_without_the_year() -> No
     counts = _counts()
     species = number_species(counts)
 
-    held_out = number_tests(counts, species, GROUPS, [OPEN_WATER])
+    held_out = number_tests(counts, species, GROUPS, [OPEN_WATER_CANDIDATE])
 
     for f in (0, 17, len(held_out.years) - 1):
         count, inputs, others = list(folds(counts))[f]
@@ -144,7 +146,7 @@ def test_a_stored_version_predicts_what_its_model_does() -> None:
 def test_a_circle_with_no_species_seen_often_enough_forecasts_no_numbers() -> None:
     counts = _counts()[: MIN_YEARS_COUNTED - 1]
 
-    numbers = fit_numbers(counts, [OPEN_WATER], GROUPS)
+    numbers = fit_numbers(counts, [OPEN_WATER_CANDIDATE], GROUPS)
 
     assert numbers.held_out.species == ()
     assert (
@@ -159,7 +161,7 @@ def test_a_circle_with_no_species_seen_often_enough_forecasts_no_numbers() -> No
 def test_measures_pass_for_numbers_only_in_the_groups_they_predict() -> None:
     counts = _counts()
 
-    held_out = number_tests(counts, number_species(counts), GROUPS, [OPEN_WATER])
+    held_out = number_tests(counts, number_species(counts), GROUPS, [OPEN_WATER_CANDIDATE])
 
     passed = {(t.measure, t.group) for t in held_out.tests if t.passes}
     assert passed == {(WEATHER, "gulls"), (OPEN_WATER, "divers")}
@@ -168,12 +170,25 @@ def test_measures_pass_for_numbers_only_in_the_groups_they_predict() -> None:
 def test_group_totals_pass_for_the_measure_that_moves_them() -> None:
     counts = _counts()
 
-    tests = group_total_tests(counts, GROUPS, [OPEN_WATER])
+    tests = group_total_tests(counts, GROUPS, [OPEN_WATER_CANDIDATE])
 
     passed = {(t.measure, t.group) for t in tests if t.passes}
     assert {(FREEZING, "gulls"), (OPEN_WATER, "divers")} <= passed
     assert not any(group == "waterfowl" for _, group in passed)
     assert len(tests) == 3 * 3
+
+
+def test_group_totals_test_a_candidate_only_for_its_own_groups() -> None:
+    counts = _counts()
+    scoped = Candidate(OPEN_WATER, "open water", frozenset({"divers"}))
+
+    tests = group_total_tests(counts, GROUPS, [scoped])
+
+    every = group_total_tests(counts, GROUPS, [OPEN_WATER_CANDIDATE])
+    same = next(t for t in every if (t.measure, t.group) == (OPEN_WATER, "divers"))
+    water = [(t.group, t.change, t.p_value) for t in tests if t.measure == OPEN_WATER]
+    assert water == [("divers", same.change, same.p_value)]
+    assert len(tests) == 3 + 3 + 1
 
 
 def test_the_range_takes_the_10th_and_90th_percentile_errors() -> None:
@@ -188,7 +203,7 @@ def test_the_range_takes_the_10th_and_90th_percentile_errors() -> None:
 
 def test_the_forecast_number_takes_the_added_measure_when_it_has_a_value() -> None:
     counts = _counts()
-    numbers = fit_numbers(counts, [OPEN_WATER], GROUPS)
+    numbers = fit_numbers(counts, [OPEN_WATER_CANDIDATE], GROUPS)
     future = replace(_inputs(counts[-1]), count_year=2026)
 
     open_lake = forecast_numbers(StoredNumbers.of(numbers, 2026), future, {OPEN_WATER: 0.9})
@@ -208,7 +223,7 @@ def test_the_forecast_number_takes_the_added_measure_when_it_has_a_value() -> No
 
 def test_number_results_hold_one_summary_row_per_species_and_test(tmp_path: Path) -> None:
     counts = _counts()
-    numbers = fit_numbers(counts, [OPEN_WATER], GROUPS)
+    numbers = fit_numbers(counts, [OPEN_WATER_CANDIDATE], GROUPS)
 
     write_number_results(tmp_path, numbers, counts, GROUPS)
 

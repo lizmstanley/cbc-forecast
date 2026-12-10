@@ -1,9 +1,11 @@
 import argparse
 import http.client
 import logging
+import math
 import os
 import webbrowser
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -63,6 +65,7 @@ from cbc_forecast.count_weather.load import load_circle_weather
 from cbc_forecast.count_weather.page import parse_weather_summary, weather_summary_url
 from cbc_forecast.database_service import COMPOSE_ARGUMENTS, DockerMissingError, run_compose
 from cbc_forecast.db import database_url, migrate
+from cbc_forecast.effort import EFFORT_MEASURES
 from cbc_forecast.env_file import ENV_FILE, EnvFileError, with_env_file
 from cbc_forecast.fetch import CachedFetcher, Fetcher, PoliteDownloader, retrying
 from cbc_forecast.forecast.build import fit_models, store_models
@@ -369,6 +372,16 @@ def _parser() -> argparse.ArgumentParser:
         "--participants",
         type=_positive_int,
         help="expected participants (default: the mean of the last 5 counts)",
+    )
+    forecast.add_argument(
+        "--effort",
+        type=_expected_effort,
+        action="append",
+        default=[],
+        metavar="MEASURE=VALUE",
+        help="this year's expected effort, repeatable, one of "
+        f"{', '.join(EFFORT_MEASURES)} (default: the circle's [expected_effort], else the mean"
+        " of the last 5 counts with a value)",
     )
     forecast.add_argument(
         "--out",
@@ -844,6 +857,21 @@ def _environment() -> dict[str, str]:
         raise SystemExit(str(err)) from err
 
 
+def _expected_effort(text: str) -> tuple[str, float]:
+    name, equals, value = text.partition("=")
+    if not equals or name not in EFFORT_MEASURES:
+        raise argparse.ArgumentTypeError(
+            f"must be MEASURE=VALUE with MEASURE one of {', '.join(EFFORT_MEASURES)}, got {text}"
+        )
+    try:
+        number = float(value)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(f"{name} must be a number, got {value}") from err
+    if not math.isfinite(number) or number < 0:
+        raise argparse.ArgumentTypeError(f"{name} must be 0 or more, got {value}")
+    return name, number
+
+
 def _positive_int(text: str) -> int:
     value = int(text)
     if value <= 0:
@@ -851,7 +879,15 @@ def _positive_int(text: str) -> int:
     return value
 
 
+def _with_given_effort(
+    settings: CircleSettings, given: Sequence[tuple[str, float]]
+) -> CircleSettings:
+    """The settings with each `--effort` value replacing its `[expected_effort]` value."""
+    return replace(settings, expected_effort={**settings.expected_effort, **dict(given)})
+
+
 def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
+    settings = _with_given_effort(settings, args.effort)
     sources = Sources(
         # Forecasts change with each update, so each run downloads them fresh.
         nws=retrying(PoliteDownloader(), attempts=FORECAST_ATTEMPTS, wait_s=FORECAST_RETRY_WAIT_S),

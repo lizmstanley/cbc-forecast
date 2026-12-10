@@ -126,3 +126,14 @@ def test_the_forecast_reads_the_audubon_date_and_refuses_a_circle_stored_without
     )
     with pytest.raises(NoAudubonDateError, match="run load-cbc again"):
         load_circle(conn, circle_id)
+
+
+def test_each_count_stores_its_effort_detail(conn: psycopg.Connection) -> None:
+    circle_id = _load(conn)
+
+    stored = conn.execute(
+        "SELECT count_number, foot_miles, car_miles, feeder_hours, owling_hours, owling_miles"
+        " FROM public.cbc_count WHERE circle_id = %s ORDER BY count_number",
+        (circle_id,),
+    ).fetchall()
+    assert stored == [(124, 10, 100, 1, 0, 0), (125, None, None, 0, 0, 0)]

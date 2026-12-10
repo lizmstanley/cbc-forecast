@@ -17,7 +17,7 @@ from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.fit import ChanceVersion
 from cbc_forecast.model.permutation import MeasureTest
 
-FORMAT = 2
+FORMAT = 3
 
 
 class ModelYearError(ValueError):
@@ -100,6 +100,8 @@ class ForecastModel:
     @param history_average: the mean species total over the history before `for_year`.
     @param past_discharges: each gauge's discharge on past count days, by site.
     @param mou_statuses: each species' latest MOU mark; empty when the circle has none.
+    @param recent_effort: each effort measure's mean over the last 5 counts before `for_year`
+        with a value, by name; a measure no such count has is absent.
     """
 
     for_year: int
@@ -115,6 +117,7 @@ class ForecastModel:
     found: FoundHistory
     past_discharges: Mapping[str, tuple[float, ...]]
     mou_statuses: Mapping[str, MouStatus]
+    recent_effort: Mapping[str, float]
 
     def check_covers(self, count_year: int) -> None:
         """@throws ModelYearError: a fitted count falls between `for_year` and the count's
