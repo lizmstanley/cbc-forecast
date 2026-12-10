@@ -268,6 +268,7 @@ class _Accumulator:
                     fold.open_share[table_row],
                     is_water,
                     self.table.terms,
+                    None if fold.country_share is None else fold.country_share[table_row],
                 ),
                 features[held, data.transferred.shape[1] :],
             ]
@@ -326,7 +327,10 @@ class _Accumulator:
             history=self.history,
             versions=self.versions,
             chosen=tuple(self.chosen),
-            terms=tuple(transferred_terms(self.table.terms, w) for w in self.is_water),
+            terms=tuple(
+                transferred_terms(self.table.terms, w, self.table.open_country is not None)
+                for w in self.is_water
+            ),
             effects=tuple(self.regional[None]),
             jackknife=tuple(jackknife),
             circles=tuple(self.circles),

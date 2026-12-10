@@ -302,7 +302,7 @@ def test_the_regional_fit_finds_the_shared_cold_effect() -> None:
     geese = regional_fit(table, fold, 0, Family.GAUSSIAN, is_water=True)
     junco = regional_fit(table, fold, 1, Family.LOGISTIC, is_water=False)
 
-    assert len(geese) == len(transferred_terms(SHARED_TERMS, True))
+    assert len(geese) == len(transferred_terms(SHARED_TERMS, True, False))
     assert len(junco) == len(SHARED_TERMS)
     # Low and high temperature move together, so their effects share the warm-day rise.
     assert geese[0] + geese[1] > 0.3
@@ -335,7 +335,10 @@ def test_validation_scores_every_scored_year_and_summarizes_without_count_values
 
     assert (result.chances.species, result.numbers.species) == ((JUNCO,), (GOOSE, JUNCO))
     assert result.chances.years == tuple(range(1960, 1975))
-    assert result.numbers.jackknife[0].shape == (16, len(transferred_terms(SHARED_TERMS, True)))
+    assert result.numbers.jackknife[0].shape == (
+        16,
+        len(transferred_terms(SHARED_TERMS, True, False)),
+    )
     assert not np.isnan(result.numbers.versions[ALONE]).any()
     assert summary["region"] == {
         "circles": 4,

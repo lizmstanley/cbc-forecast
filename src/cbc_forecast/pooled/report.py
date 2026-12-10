@@ -11,10 +11,11 @@ from numpy.typing import NDArray
 
 from cbc_forecast.cbc_results.download import Cutoff
 from cbc_forecast.forecast.report import AUDUBON_CREDIT, AUDUBON_SOURCE
-from cbc_forecast.pooled.fit import MIN_CIRCLE_COUNTS, make_fold
+from cbc_forecast.pooled.fit import MIN_CIRCLE_COUNTS, OPEN_COUNTRY_TERM, SNOW_TERM, make_fold
 from cbc_forecast.pooled.forecast_model import scores, ships
 from cbc_forecast.pooled.ice import ICE_INPUTS
 from cbc_forecast.pooled.iemre import CREDIT as IEMRE_CREDIT
+from cbc_forecast.pooled.open_country import OPEN_COUNTRY_CLASSES, OpenCountry
 from cbc_forecast.pooled.stand_in_checks import StandInChecks
 from cbc_forecast.pooled.table import RegionTable
 from cbc_forecast.pooled.validate import (
@@ -30,6 +31,7 @@ from cbc_forecast.pooled.validate import (
 
 RESULTS_FILE = "pooled_fit.json"
 DIGITS = 4
+LAND_COVER_SOURCE = "Annual NLCD land cover, MRLC (https://www.mrlc.gov)"
 
 
 def write_pooled_results(
@@ -40,11 +42,16 @@ def write_pooled_results(
     cutoffs: Mapping[str, Cutoff],
     groups: Mapping[str, str],
     checks: StandInChecks,
+    open_country: OpenCountry | None,
 ) -> Path:
-    """Writes summary scores, effect sizes, and stand-in errors only: no count's own values."""
+    """Writes summary scores, effect sizes, and stand-in errors only: no count's own values.
+
+    @param open_country: the circles' open-country shares, for a fit with the snow depth by
+        open country interaction.
+    """
     out.mkdir(parents=True, exist_ok=True)
     path = out / RESULTS_FILE
-    summary = pooled_summary(result, table, regions, cutoffs, groups, checks)
+    summary = pooled_summary(result, table, regions, cutoffs, groups, checks, open_country)
     path.write_text(
         json.dumps(summary, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
     )
@@ -58,6 +65,7 @@ def pooled_summary(
     cutoffs: Mapping[str, Cutoff],
     groups: Mapping[str, str],
     checks: StandInChecks,
+    open_country: OpenCountry | None = None,
 ) -> dict[str, Any]:
     return {
         "source": AUDUBON_SOURCE,
@@ -85,7 +93,44 @@ def pooled_summary(
         },
         "numbers": _family(result.numbers, groups),
         "forecast": _forecast(result, checks),
+        "open_country": None
+        if open_country is None
+        else _open_country(result, table, open_country),
     }
+
+
+def _open_country(
+    result: PooledResult, table: RegionTable, open_country: OpenCountry
+) -> dict[str, Any]:
+    """The open-country shares, and each species' snow depth effect and its interaction."""
+    shares = [open_country.shares[c] for c in table.codes if c in open_country.shares]
+    return {
+        "source": LAND_COVER_SOURCE,
+        "year": open_country.year,
+        "nlcd_classes": sorted(OPEN_COUNTRY_CLASSES),
+        "circles": len(table.codes),
+        "circles_with_share": len(shares),
+        "region_mean": round(float(np.mean(shares)), DIGITS) if shares else None,
+        "circle_share": _finite(open_country.shares.get(result.circle, math.nan)),
+        **{
+            name: _snow_effects(regional_effects(family))
+            for name, family in (("chances", result.chances), ("numbers", result.numbers))
+        },
+    }
+
+
+def _snow_effects(effects: Sequence[Effect]) -> dict[str, dict[str, Any]]:
+    """By species, its snow depth effect and that effect's change per unit of open-country
+    share."""
+    by_species: dict[str, dict[str, Any]] = {}
+    for e in effects:
+        if e.term in (SNOW_TERM, OPEN_COUNTRY_TERM):
+            by_species.setdefault(e.species, {})[e.term] = {
+                "effect": round(e.effect, DIGITS),
+                "standard_error": round(e.standard_error, DIGITS),
+                "adjusted_p_value": round(e.adjusted_p_value, DIGITS),
+            }
+    return by_species
 
 
 def _forecast(result: PooledResult, checks: StandInChecks) -> dict[str, Any]:

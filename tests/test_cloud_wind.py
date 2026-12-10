@@ -89,7 +89,7 @@ def test_a_table_without_added_weather_keeps_the_base_columns() -> None:
 def test_a_water_species_interacts_every_weather_term_of_the_fit_with_open_water() -> None:
     terms = pooled_terms(["cloud_cover"])
 
-    transferred = transferred_terms(terms, is_water=True)
+    transferred = transferred_terms(terms, is_water=True, has_open_country=False)
 
     assert "cloud_cover_x_open_water" in transferred
     assert not any(t.startswith("log_") and t.endswith("_x_open_water") for t in transferred)

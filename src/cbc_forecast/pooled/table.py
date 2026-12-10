@@ -73,6 +73,8 @@ class RegionTable:
     @param circle: each fitted count's circle, as an index into `codes`, in circle order.
     @param shared: fitted count, then `terms`.
     @param open_water: 1 when moving water was open or partly open, 0 when not, NaN unknown.
+    @param open_country: by circle, its open-country share, NaN unknown; None when the fit has
+        no snow depth by open country interaction.
     @param found: fitted count, then species: seen on count day.
     @param log_numbers: fitted count, then species: log(number seen + 1).
     @param history_years: by circle, the year of each of its counts.
@@ -89,6 +91,7 @@ class RegionTable:
     log_participants: Array
     shared: Array
     open_water: Array
+    open_country: Array | None
     found: NDArray[np.bool_]
     log_numbers: Array
     history_years: tuple[NDArray[np.intp], ...]
@@ -119,10 +122,15 @@ class RegionTable:
 
 
 def region_table(
-    circles: Sequence[RegionCircle], species: Sequence[str], terms: Sequence[str] = SHARED_TERMS
+    circles: Sequence[RegionCircle],
+    species: Sequence[str],
+    terms: Sequence[str] = SHARED_TERMS,
+    open_country: Mapping[str, float] | None = None,
 ) -> RegionTable:
     """@param species: the species to give values for; any other is left out.
     @param terms: the shared terms, as `pooled_terms` gives them.
+    @param open_country: by circle code, its open-country share, for a fit with the snow depth
+        by open country interaction; a circle absent is unknown.
     """
     names = tuple(species)
     fitted = [
@@ -143,6 +151,9 @@ def region_table(
             -1, len(terms)
         ),
         open_water=np.array([inputs.open_water for _, _, inputs in fitted]),
+        open_country=None
+        if open_country is None
+        else np.array([open_country.get(circle.code, math.nan) for circle in circles]),
         found=_found([count for _, count, _ in fitted], names),
         log_numbers=_log_numbers([count for _, count, _ in fitted], names),
         history_years=tuple(

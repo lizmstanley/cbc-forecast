@@ -5373,6 +5373,7 @@
       }
     }
   },
+  "open_country": null,
   "region": {
     "by_region": {
       "US-IA": {
