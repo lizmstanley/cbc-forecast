@@ -1,8 +1,6 @@
-import json
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
-from pathlib import Path
 
 from cbc_forecast.airport_weather.iem import DAYS_BEFORE
 from cbc_forecast.cbc_results.load import ResultsSource
@@ -53,6 +51,17 @@ SOURCE_LABELS = {
 }
 
 
+FREEZING_NOTE = (
+    f"Freezing degree-days add up how far each day's average temperature fell below 32 °F"
+    f" over the {DAYS_BEFORE} days before the count, so a higher number means a colder stretch."
+)
+NUMBER_NOTE = (
+    "About how many of the species the count should see, with the range that about 8 in 10"
+    " past counts landed in when forecast the same way. A species seen on fewer"
+    f" than {MIN_YEARS_COUNTED} past counts gets no number."
+)
+
+
 BAND_HEADINGS = {
     Band.LIKELY: "Likely (70% or more)",
     Band.POSSIBLE: "Possible (30% to 70%)",
@@ -79,7 +88,7 @@ class AddedInput:
 
 @dataclass(frozen=True)
 class Forecast:
-    """A count's forecast, everything the JSON and markdown files say.
+    """A count's forecast, everything the JSON, markdown, and HTML files say.
 
     `lead_days` counts from the run's local day to the count. `sightings` is None when no
     eBird key was set; `outlook` is None when the season has no
@@ -139,28 +148,13 @@ class Forecast:
         return (*credits, *river, *lakes, *ebird, *outlook)
 
 
-def write_forecast(out: Path, forecast: Forecast) -> tuple[Path, Path]:
-    """Writes `<date>.json` and `<date>.md` into `out`.
-
-    @returns: the two paths.
-    """
-    out.mkdir(parents=True, exist_ok=True)
-    json_path = out / f"{forecast.count_date}.json"
-    markdown_path = out / f"{forecast.count_date}.md"
-    json_path.write_text(
-        json.dumps(to_json(forecast), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-    markdown_path.write_text(to_markdown(forecast), encoding="utf-8")
-    return json_path, markdown_path
-
-
 def to_json(forecast: Forecast) -> dict[str, object]:
     sightings = forecast.sightings
     return {
         "circle": forecast.circle_name,
         "date": forecast.count_date.isoformat(),
         "generated_at": forecast.generated_at.isoformat(timespec="seconds"),
-        "long_range": {"lead_days": forecast.lead_days, "note": _long_range_note(forecast)}
+        "long_range": {"lead_days": forecast.lead_days, "note": long_range_note(forecast)}
         if forecast.uses_long_range
         else None,
         "inputs": _inputs_json(forecast),
@@ -192,18 +186,16 @@ def to_markdown(forecast: Forecast) -> str:
         "",
         f"Generated {forecast.generated_at:%Y-%m-%d %H:%M %Z}.",
         "",
-        *([f"**{_long_range_note(forecast)}**", ""] if forecast.uses_long_range else []),
+        *([f"**{long_range_note(forecast)}**", ""] if forecast.uses_long_range else []),
         *_total_markdown(forecast),
         "",
         "## Count-day inputs",
         "",
         "| Input | Value | Source |",
         "|---|---|---|",
-        *(f"| {name} | {value} | {source} |" for name, value, source in _input_rows(forecast)),
+        *(f"| {name} | {value} | {source} |" for name, value, source in input_rows(forecast)),
         "",
-        f"Freezing degree-days add up how far each day's average temperature fell below 32 °F"
-        f" over the {DAYS_BEFORE} days before the count, so a higher number means a colder"
-        " stretch.",
+        FREEZING_NOTE,
         "",
         *_discussion_markdown(forecast.discussion),
         "",
@@ -220,10 +212,7 @@ def to_markdown(forecast: Forecast) -> str:
         lines += ["", f"## {heading}", "", *_species_table(forecast, band)]
     lines += [
         "",
-        "Chances under 5% are in the JSON file. Typical number: about how many of the species"
-        " the count should see, with the range that about 8 in 10 past counts landed in when"
-        f" forecast the same way. A species seen on fewer than {MIN_YEARS_COUNTED} past counts"
-        " gets no number.",
+        f"Chances under 5% are in the JSON file. Typical number (range): {NUMBER_NOTE}",
         "",
         *_details_markdown(forecast),
         "",
@@ -441,20 +430,25 @@ def _outlook_markdown(outlook: IrruptionOutlook | None) -> list[str]:
 
 
 def _total_markdown(forecast: Forecast) -> list[str]:
-    check = forecast.total_check
     return [
         f"**Expected species total: {forecast.expected_total:.0f}**, likely"
         f" {forecast.total_low} to {forecast.total_high}."
         f" The average of the last 10 counts is {forecast.history_average:.0f}.",
         "",
-        f"Tried on {check.years} past counts, forecasting each from the others, this forecast"
-        f" missed the species total by {check.mae:.1f} species on average, and the average of"
-        f" the 10 counts before each by {check.mae_history:.1f}. The likely range is where about"
-        " 8 in 10 of those totals landed.",
+        total_check_text(forecast.total_check),
     ]
 
 
-def _input_rows(forecast: Forecast) -> list[tuple[str, str, str]]:
+def total_check_text(check: TotalCheck) -> str:
+    return (
+        f"Tried on {check.years} past counts, forecasting each from the others, this forecast"
+        f" missed the species total by {check.mae:.1f} species on average, and the average of"
+        f" the 10 counts before each by {check.mae_history:.1f}. The likely range is where about"
+        " 8 in 10 of those totals landed."
+    )
+
+
+def input_rows(forecast: Forecast) -> list[tuple[str, str, str]]:
     weather = forecast.weather
     return [
         ("Low", f"{weather.low_f:.0f} °F", _count_day_source(forecast, "low_f")),
@@ -510,9 +504,9 @@ def _species_table(forecast: Forecast, band: Band) -> list[str]:
         [] if flagged is None else ["Seen last 7 days"]
     )
     rows = [
-        [s.species, f"{s.chance:.0%}", _number_cell(s.number)]
+        [s.species, f"{s.chance:.0%}", number_cell(s.number)]
         + ([] if flagged is None else ["yes" if s.species in flagged.species else ""])
-        for s in _by_chance(members)
+        for s in by_chance(members)
     ]
     return [_row(header), _row(["---"] * len(header)), *map(_row, rows)]
 
@@ -527,7 +521,7 @@ def _details_markdown(forecast: Forecast) -> list[str]:
             _model_label(s.source, s.added_input, labels),
             "" if s.number is None else _model_label(s.number.source, s.number.added_input, labels),
         ]
-        for s in _by_chance(shown)
+        for s in by_chance(shown)
     ]
     return [
         "## Details",
@@ -544,11 +538,11 @@ def _details_markdown(forecast: Forecast) -> list[str]:
     ]
 
 
-def _by_chance(species: Sequence[SpeciesForecast]) -> list[SpeciesForecast]:
+def by_chance(species: Sequence[SpeciesForecast]) -> list[SpeciesForecast]:
     return sorted(species, key=lambda s: (-s.chance, s.species))
 
 
-def _number_cell(number: NumberForecast | None) -> str:
+def number_cell(number: NumberForecast | None) -> str:
     if number is None:
         return "too few past counts for a number"
     return f"{number.typical:,.0f} ({number.low:,.0f} to {number.high:,.0f})"
@@ -595,7 +589,7 @@ def _forecast_label(forecast: Forecast, name: str) -> str:
     return f"{' and '.join(providers)} forecast"
 
 
-def _long_range_note(forecast: Forecast) -> str:
+def long_range_note(forecast: Forecast) -> str:
     if forecast.lead_days == 0:
         return (
             "The NWS forecast doesn't cover all of today's hours, so inputs marked"
