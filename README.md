@@ -46,24 +46,46 @@ Try it without installing:
 uvx --from git+https://github.com/lizmstanley/cbc-forecast cbc-forecast --help
 ```
 
-Work in one folder: commands read `circles/` and `.env` in the current directory and write `models/`, `forecasts/`, `output/`, `results/`, and `.cache/` there. Put your download in an `audubon/` folder there.
+Work in one folder: commands read `circles/` and `.env` in the current directory and write `models/`, `forecasts/`, `output/`, `results/`, and `.cache/` there. Put your download in an `audubon/` folder there. Then install, and forecast your circle's count with its code in Audubon's data (`MNBL` for Bloomington) and the count date:
 
-1. Install, and start the database:
+```sh
+uv tool install git+https://github.com/lizmstanley/cbc-forecast
+cbc-forecast run MNBL --data audubon/20250205_FullSet_AllCountries_AllYears_CBC_Data_Request.zip --date 2026-12-19
+```
+
+`run` does each step below in order, prints each one and how long it took, and opens the forecast page in your browser:
+
+1. Starts the database (`db up`). Without Docker or Docker Compose, it stops before anything else and says where to get them.
+2. Writes the circle's settings, `circles/mnbl.toml`, if there are none (`init`). Read the file over afterward: each source says why it was picked, and you can change any of them (see [Circle settings](#circle-settings)). Once the file exists, `run` uses it, and stops if its download path isn't the `--data` you passed.
+3. Loads the counts and the weather, snow, lake ice, and river records (`load-cbc`, `load-airport-weather`, `load-north-snow`, `load-lake-ice`, `load-rivers`), and stores the circle's boundary.
+4. Fits the model (`fit-model`), writing results to `output/mnbl/` and the model file to `models/mnbl.json`.
+5. Forecasts the count from the model file (`forecast --model models/mnbl.json --open`).
+
+The first run takes most of an hour. For Bloomington, writing the settings took 6 minutes, the airport weather 9, and the fit 15. The river records can add up to an hour when USGS slows its answers. Downloads are cached, so a run that stops partway picks up quickly. Next to the model file, `models/mnbl.inputs.json` keeps a SHA-256 hash of the download, the settings file, and each report files supplement. A later run whose hashes match skips steps 3 and 4 and only forecasts, which takes a few minutes, most of it downloading. A new download, an edited settings file, or a changed report files supplement loads and fits again. A new count on the MOU's site doesn't change a hash: to add it, delete `.cache/moumn/` and `models/mnbl.inputs.json`. The forecast refreshes the weather, river, snow, and lake ice records for its own window on every run.
+
+- `--participants 70` sets the expected counters, as for `forecast`.
+- `--no-open` writes the page without opening it.
+- `--with-land-cover` also runs `load-land-cover`. Land cover feeds the write-up, not the forecast, and it's the slowest load.
+
+`cbc-forecast db down` stops the database and keeps its data. PostGIS listens on `127.0.0.1:5433`, database and user `cbc_forecast`. Port 5433 leaves 5432 free for another local Postgres.
+
+### Step by step
+
+Each step of `run` is also its own command:
+
+1. Start the database:
 
    ```sh
-   uv tool install git+https://github.com/lizmstanley/cbc-forecast
    cbc-forecast db up
    ```
 
-   `db up` starts PostGIS in Docker from the compose file that ships with the package and waits until it is ready. `cbc-forecast db down` stops it and keeps its data. Without Docker, it says what to install.
+   `db up` starts PostGIS in Docker from the compose file that ships with the package and waits until it is ready. Without Docker, it says what to install.
 
-2. Write your circle's settings, with its code in Audubon's data (`MNBL` for Bloomington):
+2. Write your circle's settings:
 
    ```sh
    cbc-forecast init MNBL --data audubon/20250205_FullSet_AllCountries_AllYears_CBC_Data_Request.zip
    ```
-
-   This writes `circles/mnbl.toml`. Read it over: each source says why it was picked, and you can change any of them (see [Circle settings](#circle-settings)).
 
 3. Load the counts and the weather, river, lake ice, snow, and land cover records:
 
@@ -81,8 +103,6 @@ Work in one folder: commands read `circles/` and `.env` in the current directory
    ```
 
 The eBird flags are optional: put `EBIRD_API_KEY=<your key>` in a `.env` file in that folder. See [Recent eBird sightings](#forecast-a-count).
-
-PostGIS listens on `127.0.0.1:5433`, database and user `cbc_forecast`. Port 5433 leaves 5432 free for another local Postgres.
 
 ### From a clone
 

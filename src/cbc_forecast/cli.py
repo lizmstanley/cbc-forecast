@@ -3,6 +3,7 @@ import http.client
 import logging
 import math
 import os
+import time
 import webbrowser
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
@@ -68,6 +69,7 @@ from cbc_forecast.db import database_url, migrate
 from cbc_forecast.effort import EFFORT_MEASURES
 from cbc_forecast.env_file import ENV_FILE, EnvFileError, with_env_file
 from cbc_forecast.fetch import CachedFetcher, Fetcher, PoliteDownloader, retrying
+from cbc_forecast.fit_inputs import fit_inputs, stored_fit_inputs, write_fit_inputs
 from cbc_forecast.forecast.build import fit_models, store_models
 from cbc_forecast.forecast.candidate_report import write_candidate_results
 from cbc_forecast.forecast.count_day import (
@@ -119,6 +121,7 @@ from cbc_forecast.land_cover.load import (
     fetch_class_shares,
     mrlc_fetcher,
     projected_circle,
+    store_center,
     store_land_cover,
     stored_class_shares,
 )
@@ -162,6 +165,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _database(args.action)
     if args.command == "init":
         _init(args.code, args.data, args.force)
+        return 0
+    if args.command == "run":
+        _run(args)
         return 0
     settings = _circle_settings(args.circle)
     if args.command == "load-weather":
@@ -262,6 +268,48 @@ def _parser() -> argparse.ArgumentParser:
     )
     init.add_argument(
         "--force", action="store_true", help="replace the circle's settings file if it exists"
+    )
+    count_options = argparse.ArgumentParser(add_help=False)
+    count_options.add_argument(
+        "--date", type=date.fromisoformat, required=True, help="the count date, YYYY-MM-DD"
+    )
+    count_options.add_argument(
+        "--participants",
+        type=_positive_int,
+        help="expected participants (default: the mean of the last 5 counts)",
+    )
+    count_options.add_argument(
+        "--effort",
+        type=_expected_effort,
+        action="append",
+        default=[],
+        metavar="MEASURE=VALUE",
+        help="this year's expected effort, repeatable, one of "
+        f"{', '.join(EFFORT_MEASURES)} (default: the circle's [expected_effort], else the mean"
+        " of the last 5 counts with a value)",
+    )
+    run = commands.add_parser(
+        "run",
+        parents=[count_options],
+        help="forecast a count from your Audubon CBC download in one step: write the circle's"
+        " settings if it has none, start the database, load, fit, forecast, and open the page",
+    )
+    run.add_argument("code", type=_audubon_code, help="the circle's code in Audubon's data")
+    run.add_argument(
+        "--data",
+        type=Path,
+        required=True,
+        help="your Audubon CBC download: the zip as Audubon sent it, or its unzipped folder",
+    )
+    run.add_argument(
+        "--with-land-cover",
+        action="store_true",
+        help="also load land cover, which the write-up uses and the forecast does not",
+    )
+    run.add_argument(
+        "--no-open",
+        action="store_true",
+        help="write the HTML page without opening it in the default browser",
     )
     commands.add_parser(
         "load-cbc",
@@ -367,26 +415,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     forecast = commands.add_parser(
         "forecast",
-        parents=[circle_option],
+        parents=[circle_option, count_options],
         help="forecast what an upcoming count will find, from the weather forecast for count day",
-    )
-    forecast.add_argument(
-        "--date", type=date.fromisoformat, required=True, help="the count date, YYYY-MM-DD"
-    )
-    forecast.add_argument(
-        "--participants",
-        type=_positive_int,
-        help="expected participants (default: the mean of the last 5 counts)",
-    )
-    forecast.add_argument(
-        "--effort",
-        type=_expected_effort,
-        action="append",
-        default=[],
-        metavar="MEASURE=VALUE",
-        help="this year's expected effort, repeatable, one of "
-        f"{', '.join(EFFORT_MEASURES)} (default: the circle's [expected_effort], else the mean"
-        " of the last 5 counts with a value)",
     )
     forecast.add_argument(
         "--out",
@@ -861,6 +891,117 @@ def _init(code: str, download: Path, is_replacing: bool) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(settings_text(place, download, found), encoding="utf-8")
     logger.info("wrote %s; run the other commands with --circle %s", path, code.lower())
+
+
+def _run(args: argparse.Namespace) -> None:
+    """Fits only when the download, the settings, a report files supplement, or the model
+    format changed since the model file was written; the forecast refreshes the public data
+    its window needs either way."""
+    started = time.monotonic()
+    name = args.code.lower()
+    settings_path = circle_settings_path(name)
+    model_path = DEFAULT_MODEL_DIR / f"{name}.json"
+    if not args.data.exists():
+        raise SystemExit(f"run: no Audubon download at {args.data}")
+    _step("start the database", _start_database)
+    if not settings_path.exists():
+        _step("write the circle's settings", lambda: _init(args.code, args.data, False))
+    settings = _circle_settings(settings_path)
+    results, download = _settings_download(settings, settings_path, args.data)
+    try:
+        inputs = fit_inputs(
+            download,
+            settings_path,
+            [s.path for s in results.supplements if isinstance(s, ReportFiles)],
+        )
+    except OSError as err:
+        raise SystemExit(f"run: {err}") from err
+    if stored_fit_inputs(model_path) == inputs:
+        logger.info(
+            "%s and %s have not changed since %s was fitted, so loading and fitting are skipped",
+            download,
+            settings_path,
+            model_path,
+        )
+    else:
+        _load_and_fit(settings, results, download, model_path, DEFAULT_OUTPUT_DIR / name)
+        write_fit_inputs(model_path, inputs)
+    if args.with_land_cover:
+        _step("load land cover", lambda: _load_land_cover(settings, DEFAULT_LAND_COVER_CACHE_DIR))
+    # The count options are forecast's own, so each passes through as forecast reads it.
+    forecast_args = argparse.Namespace(
+        **vars(args),
+        out=DEFAULT_FORECAST_DIR,
+        open=not args.no_open,
+        model=model_path,
+        cache_dir=DEFAULT_WEATHER_CACHE_DIR,
+    )
+    _step("forecast", lambda: _forecast(settings, forecast_args))
+    logger.info("run: done in %s", _duration(time.monotonic() - started))
+
+
+def _start_database() -> None:
+    status = _database("up")
+    if status != 0:
+        raise SystemExit(f"run: the database did not start; docker compose exited with {status}")
+
+
+def _settings_download(
+    settings: CircleSettings, path: Path, data: Path
+) -> tuple[AudubonResults, Path]:
+    """The settings' Audubon download, which must be `data`, since the loads read the settings.
+
+    @returns: the settings' results and their download.
+    """
+    results = settings.results
+    if not isinstance(results, AudubonResults) or results.download is None:
+        raise SystemExit(
+            f"run: {path} does not load from an Audubon download; use the load commands"
+        )
+    if results.download.resolve() != data.resolve():
+        raise SystemExit(
+            f"run: {path} reads its download from {results.download}, not {data}; change its"
+            " path or pass the same --data"
+        )
+    return results, results.download
+
+
+def _load_and_fit(
+    settings: CircleSettings,
+    results: AudubonResults,
+    download: Path,
+    model_path: Path,
+    out: Path,
+) -> None:
+    _step("load counts", lambda: _load_audubon_download(results, download, DEFAULT_CACHE_DIR))
+    _step(
+        "load airport weather",
+        lambda: _load_airport_weather(settings, None, DEFAULT_WEATHER_CACHE_DIR),
+    )
+    _step("load snow up north", lambda: _load_north_snow(settings, None, DEFAULT_WEATHER_CACHE_DIR))
+    _step("load lake ice", lambda: _load_lake_ice(settings, DEFAULT_LAKE_ICE_CACHE_DIR))
+    _step("load rivers", lambda: _load_rivers(settings, None, DEFAULT_RIVER_CACHE_DIR))
+    _step("store the circle's boundary", lambda: _store_center(settings))
+    _step("fit the model", lambda: _fit_model(settings, out, model_path))
+
+
+def _store_center(settings: CircleSettings) -> None:
+    with psycopg.connect(database_url()) as conn:
+        migrate(conn)
+        store_center(conn, _circle_id(conn, settings.results), settings.center)
+
+
+def _step[T](name: str, action: Callable[[], T]) -> T:
+    logger.info("== %s", name)
+    started = time.monotonic()
+    result = action()
+    logger.info("== %s: done in %s", name, _duration(time.monotonic() - started))
+    return result
+
+
+def _duration(seconds: float) -> str:
+    minutes, rest = divmod(round(seconds), 60)
+    return f"{minutes} min {rest} s" if minutes else f"{rest} s"
 
 
 def _environment() -> dict[str, str]:
