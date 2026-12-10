@@ -256,7 +256,7 @@ def build_forecast(
         participants=participants.count,
         count_year=year,
     )
-    pooled_weather = None if pooled is None else pooled.weather
+    pooled_weather = None if pooled is None else {**pooled.weather, **pooled.water_ice}
     species = forecast_species(model, inputs, candidate_values, pooled_weather)
     expected_total = sum(s.chance for s in species)
     sightings = (

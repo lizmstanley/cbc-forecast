@@ -2,23 +2,24 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+import numpy as np
+
 from cbc_forecast.cbc_results.download import RegionCircle
+from cbc_forecast.pooled.ice import COUNT_DAY_TERMS, IceCheck
+from cbc_forecast.pooled.iemre import BEFORE_TERMS
 from cbc_forecast.pooled.solve import Array
 from cbc_forecast.pooled.stand_ins import (
-    ICE_TERMS,
     LEVEL_TERMS,
     OFFSET_TERMS,
-    IceCheck,
     LevelCheck,
     TermCheck,
-    check_ice,
     check_level,
     check_term,
     offsets,
     recent_effort,
     stand_in_vector,
 )
-from cbc_forecast.pooled.table import EFFORT_TERMS, WEATHER_TERMS, RegionTable
+from cbc_forecast.pooled.table import EFFORT_TERMS, SHARED_TERMS, WEATHER_TERMS, RegionTable
 
 EFFORT_HOURS = dict(
     zip(EFFORT_TERMS, ("foot_hours", "car_hours", "feeder_hours", "owling_hours"), strict=True)
@@ -28,7 +29,7 @@ EFFORT_HOURS = dict(
 @dataclass(frozen=True)
 class StandInChecks:
     """How far each forecast stand-in was from what the counters recorded on the circle's
-    counts, and whether water ice can be estimated from what is known before count day."""
+    counts, and whether water ice can be estimated from the weather before and on count day."""
 
     terms: Mapping[str, TermCheck]
     levels: Mapping[str, LevelCheck]
@@ -80,30 +81,49 @@ def held_out_stand_ins(
     }
 
 
+def own_ice_weather(
+    stand_ins: Mapping[int, Array], before: Mapping[int, Mapping[str, float]]
+) -> dict[int, Array]:
+    """Each year's `WEATHER_INPUTS` for the circle as a forecast would have had them: the
+    weather before the count, then the count-day stand-ins; a year without the weather before
+    is absent.
+
+    @param stand_ins: by year, `held_out_stand_ins` values.
+    @param before: by year, `BEFORE_TERMS` values.
+    """
+    count_day = [SHARED_TERMS.index(t) for t in COUNT_DAY_TERMS]
+    return {
+        year: np.r_[[before[year][t] for t in BEFORE_TERMS], values[count_day]]
+        for year, values in stand_ins.items()
+        if year in before
+    }
+
+
+def with_ice(stand_ins: Mapping[int, Array], ice: Mapping[str, IceCheck]) -> dict[int, Array]:
+    """The stand-ins with each estimable ice term's held-out estimate where it has one."""
+    result = {year: values.copy() for year, values in stand_ins.items()}
+    for term, check in ice.items():
+        if not check.is_estimable:
+            continue
+        for year, level in check.held_out.items():
+            result[year][SHARED_TERMS.index(term)] = level
+    return result
+
+
 def check_stand_ins(
     recorded: Mapping[int, Mapping[str, float]],
     past: Mapping[int, Mapping[str, float]],
-    ice_predictors: Mapping[int, Mapping[str, float]],
+    ice: Mapping[str, IceCheck],
 ) -> StandInChecks:
-    """@param ice_predictors: by year, each measure known before count day that could
-    estimate ice; only counts with every measure the circle has are checked."""
+    """@param ice: by ice term, its `check_ice`."""
     both = [y for y in sorted(recorded) if y in past]
-    names = sorted({name for values in ice_predictors.values() for name in values})
-    with_predictors = [y for y in both if set(names) <= ice_predictors.get(y, {}).keys()]
 
     def pairs(term: str, years: Sequence[int]) -> tuple[list[float], list[float]]:
         kept = [y for y in years if term in recorded[y] and term in past[y]]
         return [recorded[y][term] for y in kept], [past[y][term] for y in kept]
 
-    def ice(term: str) -> IceCheck:
-        kept = [y for y in with_predictors if term in recorded[y]]
-        return check_ice(
-            [recorded[y][term] for y in kept],
-            {name: [ice_predictors[y][name] for y in kept] for name in names},
-        )
-
     return StandInChecks(
         terms={t: check_term(*pairs(t, both)) for t in OFFSET_TERMS},
         levels={t: check_level(*pairs(t, both)) for t in LEVEL_TERMS},
-        ice={t: ice(t) for t in ICE_TERMS},
+        ice=dict(ice),
     )

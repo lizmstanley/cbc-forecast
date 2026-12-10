@@ -1,0 +1,120 @@
+{
+ "iemre_domain": "conus",
+ "data": [
+  {
+   "date": "2026-11-21",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-11-22",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-11-23",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-11-24",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-11-25",
+   "daily_high_f": 34.0,
+   "daily_low_f": 26.0
+  },
+  {
+   "date": "2026-11-26",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-11-27",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-11-28",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-11-29",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-11-30",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-01",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-02",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-03",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-04",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-05",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-06",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-07",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-08",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-09",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-10",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-11",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-12",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  },
+  {
+   "date": "2026-12-13",
+   "daily_high_f": 45.0,
+   "daily_low_f": 35.0
+  }
+ ]
+}

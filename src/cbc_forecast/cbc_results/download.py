@@ -242,6 +242,8 @@ class RegionCount:
     """One count's species numbers seen on count day, effort, and weather.
 
     @param numbers: each species seen on count day, by current name, with its number.
+    @param count_date: None when the species rows give none, disagree, or give one outside the
+        count's season.
     @param foot_hours: party hours on foot; 0 when parties traveled but not on foot.
     @param car_hours: party hours by car; 0 when parties traveled but not by car.
     """
@@ -254,6 +256,7 @@ class RegionCount:
     car_hours: Decimal | None = None
     feeder_hours: Decimal | None = None
     owling_hours: Decimal | None = None
+    count_date: date | None = None
 
     @property
     def year(self) -> int:
@@ -262,11 +265,14 @@ class RegionCount:
 
 @dataclass(frozen=True)
 class RegionCircle:
-    """@param region: the circle's subnational code, such as US-MN."""
+    """@param region: the circle's subnational code, such as US-MN.
+    @param center: the latest count's center; None when its rows give none clearly.
+    """
 
     code: str
     region: str
     counts: tuple[RegionCount, ...]
+    center: LatLon | None = None
 
 
 @dataclass(frozen=True)
@@ -313,7 +319,7 @@ def read_region(
     @raises AudubonFileError: a report lacks a column.
     """
     north_of = north_of or {}
-    numbers, latest = _region_numbers(download, regions, current_names)
+    numbers, latest, dates = _region_numbers(download, regions, current_names)
     region_of = {code: _region_of(rows) for code, rows in latest.items()}
     cutoffs = {
         region: Cutoff(latitude, _not_north_of(latest, region, latitude))
@@ -331,12 +337,14 @@ def read_region(
                 _region_count(
                     number,
                     found,
+                    dates.get((code, number)),
                     weather.get((code, number)),
                     summary.get((code, number), []),
                     travel.get((code, number)),
                 )
                 for number, found in sorted(numbers[code].items())
             ),
+            _clear_center(latest[code]),
         )
         for code in sorted(codes)
     )
@@ -351,10 +359,9 @@ def _not_north_of(
     in_region = {code: rows for code, rows in latest.items() if _region_of(rows) == region}
     left_out: set[str] = set()
     for code, rows in in_region.items():
-        try:
-            center = _center(rows, rows[0].count_number)
-        except (AudubonFileError, AudubonResultsError) as err:
-            logger.warning("leaving out circle %s, whose center is unclear: %s", code, err)
+        center = _clear_center(rows)
+        if center is None:
+            logger.warning("leaving out circle %s, whose center is unclear", code)
             left_out.add(code)
             continue
         if center.lat <= latitude:
@@ -362,13 +369,25 @@ def _not_north_of(
     return frozenset(left_out)
 
 
+def _clear_center(latest: Sequence[SpeciesRow]) -> LatLon | None:
+    try:
+        return _center(latest, latest[0].count_number)
+    except (AudubonFileError, AudubonResultsError) as err:
+        logger.debug("circle %s center unclear: %s", latest[0].code, err)
+        return None
+
+
 def _region_numbers(
     download: Path,
     regions: Set[str],
     current_names: Mapping[str, str],
-) -> tuple[dict[str, dict[int, dict[str, int]]], dict[str, list[SpeciesRow]]]:
-    """Each circle's species numbers seen on count day by count, and its latest count's
-    species rows."""
+) -> tuple[
+    dict[str, dict[int, dict[str, int]]],
+    dict[str, list[SpeciesRow]],
+    dict[tuple[str, int], date],
+]:
+    """Each circle's species numbers seen on count day by count, its latest count's species
+    rows, and each count's date where its rows agree on one in the count's season."""
     numbers: defaultdict[str, defaultdict[int, Counter[str]]] = defaultdict(
         lambda: defaultdict(Counter)
     )
@@ -376,6 +395,7 @@ def _region_numbers(
     repeated: set[tuple[str, int]] = set()
     reported: dict[tuple[str, int, str], int] = {}
     latest: dict[str, list[SpeciesRow]] = {}
+    dates: defaultdict[tuple[str, int], set[date | None]] = defaultdict(set)
     for row in _rows_where(download, Report.SPECIES, "SUBNATIONAL CODE", regions):
         code = row.cells["ABBREV"]
         try:
@@ -386,6 +406,7 @@ def _region_numbers(
             unparsed.add(code)
             continue
         _keep_latest(latest, parsed)
+        dates[code, parsed.count_number].add(parsed.count_date)
         species = current_name(parsed.reported_name, current_names) or parsed.reported_name
         # Audubon reports 0 for count week only, and an entry like "gull sp." adds no species.
         if not parsed.number or species.endswith(" sp."):
@@ -414,7 +435,17 @@ def _region_numbers(
         for code, counts in numbers.items()
         if code not in unparsed
     }
-    return kept, {code: rows for code, rows in latest.items() if code in kept}
+    return (
+        kept,
+        {code: rows for code, rows in latest.items() if code in kept},
+        {
+            key: day
+            for key, days in dates.items()
+            if len(days) == 1
+            and (day := next(iter(days))) is not None
+            and day.year - COUNT_NUMBER_OFFSET - key[1] in (0, 1)
+        },
+    )
 
 
 def _region_of(latest: Sequence[SpeciesRow]) -> str:
@@ -482,6 +513,7 @@ def _by_circle_count(rows: Iterable[Row]) -> dict[tuple[str, int], list[Row]]:
 def _region_count(
     count_number: int,
     found: Mapping[str, int],
+    count_date: date | None,
     weather: CountDayWeather | None,
     summary: Sequence[Row],
     travel: Sequence[Row] | None,
@@ -503,6 +535,7 @@ def _region_count(
         car_hours=known(lambda: _travel_hours(travel, "car")),
         feeder_hours=known(lambda: _summary_value(count_number, summary, "FEEDER HRS")),
         owling_hours=known(lambda: _summary_value(count_number, summary, "NOCTURNAL HRS")),
+        count_date=count_date,
     )
 
 

@@ -36,8 +36,9 @@ Each circle's settings name its weather stations, river gauges, and lakes, and `
 - **Count day and the two weeks before:** hourly airport observations (ASOS) from Minneapolis-St. Paul, with Flying Cloud filling an hour MSP missed, from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM). A day needs at least 20 hourly readings to get a low, high, or mean wind. Freezing degree-days are the sum over the 14 days before the count of max(0, 32 °F minus the day's mean temperature).
 - **Snow depth and precipitation:** IEM's daily climate record for the Minneapolis-St. Paul area, which covers every count season. A trace loads as 0.0001, as IEM reports it.
 - **Weather detail:** the same hourly reports also carry wind direction, gusts, and present-weather codes (such as `-SN BR` for light snow and mist): direction and present weather for every count, gusts from 1967 on. Before that, the strongest wind is the sustained wind. See [Weather one input at a time](#weather-one-input-at-a-time).
-- **Weather the counters recorded:** the Audubon download's weather report, and for the MOU's counts the weather summary in its published results, give temperature, wind, snow, ice, cloud, and precipitation as the counters saw them. The MOU's codes change style across years, so one mapping file turns each code into one stored value, and an unknown code stops the load. Placeholder rows of zeros and blanks are dropped. This record isn't a model input, since no forecast gives it, but it's used to check how well freezing degree-days track ice (below).
+- **Weather the counters recorded:** the Audubon download's weather report, and for the MOU's counts the weather summary in its published results, give temperature, wind, snow, ice, cloud, and precipitation as the counters saw them. The MOU's codes change style across years, so one mapping file turns each code into one stored value, and an unknown code stops the load. Placeholder rows of zeros and blanks are dropped. The pooled fit learns from this record, and the forecast stands in for it (see [Forecasting from the pooled fit](#forecasting-from-the-pooled-fit)). Its still and moving water levels train the water ice estimate there.
 - **Before a count:** the [National Weather Service](https://www.weather.gov/documentation/services-web-api) hourly forecast for the circle center supplies the count day's low, high, mean wind, and precipitation, and fills the freezing degree-day days not yet observed. For hours past the end of the NWS forecast, about a week out, the [Open-Meteo](https://open-meteo.com) 16-day forecast for the center fills in, so the forecast can run about two weeks before the count. A count day the NWS forecast doesn't fully reach takes all its forecast hours from Open-Meteo. On count day itself, the low, high, and mean wind use the hours already observed at the airport and the forecast for the rest. Snow depth is the latest observed depth before count day plus forecast snowfall to count day, with no settling or melt, so it's rough.
+- **Temperature before every count in the region:** the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/iemre/)'s daily reanalysis (IEMRE) at each circle's center, the daily high and low over the 28 days before the count, for the water ice estimate under [Forecasting from the pooled fit](#forecasting-from-the-pooled-fit). A forecast reads the same for the days IEMRE has analyzed, usually through yesterday, and the airport's observed hours and the forecast for the rest.
 
 ### Other measures
 
@@ -448,32 +449,44 @@ Each offset's error takes the offset from the other counts. An offset is added o
 
 The airport reports' weather codes stand in for the forecast's: light (`-`) is light, moderate or heavy is heavy, freezing rain is rain, and mist (`BR`) isn't fog. A count's snow and rain are compared only when its airport reports carry weather codes. In the forecast, the NWS weather layer counts only coverage words that say it will happen (likely, definite, areas, and the like), never a "chance". Fog is called far more often by the airport than by the counters, so fog rarely matches when it is called.
 
-**Water ice is left out.** No forecast gives ice. What is known before count day: freezing degree-days over the 14 days before, and the share of tracked lakes DNR reported frozen by the day before. USGS's ice marks on river gauges come only once a value is approved, months later, so they're never known before a count. Each was fitted, leaving each count year out, as a straight line to the counters' level (0 open to 3 frozen):
+**Water ice, learned from the region.** No forecast gives ice, so the fit estimates each count's still and moving water level (0 open to 3 frozen) from what is known by count day, learned from every circle in the pooled fit that recorded it, about 6,000 counts for each. The inputs:
 
-| Leave-one-year-out mean absolute error, in levels | Still water (48 counts) | Moving water (47 counts) |
+- freezing degree-days over the 7, 14, and 28 days before the count, and thaw degree-days over the last 7, from IEMRE's daily high and low at the circle's center (a day's mean is the midpoint of its high and low; degree-days are measured from 32 °F);
+- count-day low, high, and snow depth, as the counters recorded them for the region's counts, and as the airport stand-ins give them for the circle's held-out counts;
+- the circle's usual level: its mean over its other counts, so a count's own level never reaches its input.
+
+Two forms are fitted on standardized inputs: a straight line, clipped to the scale, and a multinomial logistic fit read as its expected level. Bloomington also tracks lakes, so each form is also scored with the share of its tracked lakes DNR reported frozen by the day before, as an input of its own: the circle's slope of its other years' misses on that share. The share never stands in for the counters' entry. They often disagree: the counters' entry covers ponds and backwaters across the circle, which freeze before the big lakes DNR tracks. Each count year is left out of every circle in turn, and Bloomington's held-out count is estimated from its stand-ins:
+
+| Leave-one-year-out mean absolute error, in levels | Still water (50 counts) | Moving water (49 counts) |
 |---|---|---|
-| The other counts' mean level | 0.886 | 0.648 |
-| Freezing degree-days | 0.876 | 0.665 |
-| Lakes frozen | 0.895 | 0.632 |
-| Both | 0.910 | 0.650 |
+| The other counts' mean level | 0.891 | 0.661 |
+| A straight line on the usual level alone | 0.885 | 0.668 |
+| Straight line | 0.783 | 0.704 |
+| Logistic | **0.755** | 0.690 |
+| Straight line, with the DNR lakes share | 0.805 | 0.697 |
+| Logistic, with the DNR lakes share | 0.777 | 0.686 |
 
-The best estimate cuts the error by 1% for still water and 2% for moving water, and it is the best of three picked after scoring them. That isn't enough to count: ice is estimable only when the best estimate cuts the mean's error by at least a tenth. So the forecast leaves ice out, and the fit reads it as a count that didn't record it: the fitted counts' mean. `pooled_fit.json` gives these errors for any circle under `forecast.water_ice`; the forecast leaves ice out on every circle, even one whose estimate would count.
+Ice is estimable only when the best estimate cuts the mean's error by at least a tenth, since the best of four, picked after scoring them, runs optimistic. Still water passes: the logistic fit cuts the error by 15%, and the usual level alone gains almost nothing, so the weather before the count carries it. The DNR share makes each form worse: it is 1.0 on most counts and below 1 on only 8, so it carries little Bloomington's counters don't already show. Moving water fails: every estimate does worse than the mean, so the cold before the count tells little about whether Bloomington's moving water froze. So the forecast estimates still water and keeps moving water at the fitted counts' mean, as the fit reads a count that didn't record it.
+
+Each held-out year's estimate takes the form the other years' errors pick, and passes the gain on those alone. Those errors come from region fits that kept the held-out year, so the year still pulls on its pick through them, but its level never reaches its estimate. `pooled_fit.json` gives these errors for any circle under `forecast.water_ice`, and the forecast shows the expected still and moving water among its inputs.
 
 **Effort.** Each held-out count takes the mean of the 5 counts before it with a value, for each kind of party hours, and the forecast takes the 5 before the count year. Participants stay as recorded, as everywhere above; the forecast takes `--participants` or the 5-count mean.
 
 **One strength.** The forecast fits Bloomington once, on every year, at one strength for each model: the one that scored best over the 50 counts with the recorded weather, 100 for chances and 300 for numbers. The per-year pick above chose these same strengths in all 50 years, so taking the one after seeing the scores adds no optimism here.
 
-**Scores with the stand-ins**, on the same 50 counts:
+**Scores with the stand-ins**, on the same 50 counts. Still water takes its held-out estimate; before it, the stand-ins left water ice at the mean:
 
-| | Without weather | Pooled, recorded weather | Pooled, stand-ins |
-|---|---|---|---|
-| 71 chance species, mean Brier score | 0.150 | 0.148 | 0.147 |
-| 72 number species, mean squared error of log(number + 1) | 0.754 | 0.723 | 0.739 |
+| | Without weather | Pooled, recorded weather | Pooled, stand-ins, ice at the mean | Pooled, stand-ins, still water estimated |
+|---|---|---|---|---|
+| 71 chance species, mean Brier score | 0.150 | 0.148 | 0.147 | 0.147 |
+| 72 number species, mean squared error of log(number + 1) | 0.754 | 0.723 | 0.739 | 0.736 |
 
-| Fixed strength, with stand-ins | 1 | 3 | 10 | 30 | 100 | 300 |
+| Fixed strength, with stand-ins and still water estimated | 1 | 3 | 10 | 30 | 100 | 300 |
 |---|---|---|---|---|---|---|
-| Chances, mean Brier score | 0.173 | 0.160 | 0.151 | 0.148 | 0.147 | 0.147 |
-| Numbers, mean squared error | 1.104 | 0.986 | 0.857 | 0.780 | 0.746 | 0.739 |
+| Chances, mean Brier score | 0.174 | 0.161 | 0.151 | 0.148 | 0.147 | 0.147 |
+| Numbers, mean squared error | 1.107 | 0.988 | 0.858 | 0.779 | 0.744 | 0.736 |
+
+The ice estimate wins back about a fifth of the numbers' loss to the stand-ins, 0.739 to 0.736, and leaves chances at 0.147 (0.1471 both ways). Both are small next to the noise on 50 counts.
 
 With the stand-ins, the pooled fit still beats the version without weather on both. Numbers lose about half their gain, since the stand-ins miss the recorded weather. Chances do as well as with the recorded weather, which is within noise on 50 counts. So `pooled-fit --model` adds the pooled fit to Bloomington's model file, and the forecast takes each of its 71 chance and 72 number species from it. The rest keep the current model. A circle whose pooled fit doesn't beat the version without weather with its stand-ins keeps the current model alone.
 
@@ -558,4 +571,4 @@ Far more effects become clear than stop. So Michigan doesn't turn Bloomington's 
 - **Regional freeze-up is tested on one load.** Its results come from the Audubon load. The fit behind the other results files loaded the MOU's published results and doesn't include it.
 - **No seed crops in the model.** Redpolls, siskins, crossbills, and grosbeaks swing with northern seed crops, which the model doesn't see. The forecast shows the Finch Research Network's Winter Finch Forecast next to them but doesn't change any chance with it.
 - **One circle's results.** Everything here is fitted and tested on Bloomington, except the regional effects under [Weather learned from nearby circles](#weather-learned-from-nearby-circles), which come from 187 circles. Another circle loads from its own Audubon download and runs the same way, but these results don't carry over to it.
-- **The pooled fit forecasts from stand-ins.** It learns from the weather the counters recorded, and the forecast feeds it forecast weather over the count hours in place of those fields, with no water ice at all. It was scored on airport observations standing in, not on past forecasts, so a live forecast misses by more. Fog and the falling-snow level match the counters least well.
+- **The pooled fit forecasts from stand-ins.** It learns from the weather the counters recorded, and the forecast feeds it forecast weather over the count hours in place of those fields, with still water estimated from the cold before the count and moving water at the mean. It was scored on airport observations standing in, not on past forecasts, so a live forecast misses by more. Fog and the falling-snow level match the counters least well.

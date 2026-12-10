@@ -26,6 +26,8 @@ from cbc_forecast.model.candidates import (
     display,
 )
 from cbc_forecast.model.numbers import MIN_YEARS_COUNTED
+from cbc_forecast.pooled.iemre import CREDIT as IEMRE_CREDIT
+from cbc_forecast.pooled.iemre import DAYS_BEFORE_COUNT
 from cbc_forecast.pooled.table import WEATHER_TERMS
 
 AUDUBON_SOURCE = (
@@ -50,6 +52,8 @@ DNR_CREDIT = (
 )
 METHOD_PATH = "docs/method.md"
 METHOD_URL = f"https://github.com/lizmstanley/cbc-forecast/blob/main/{METHOD_PATH}"
+WATER_INPUTS = (("Still water", "still_water_frozen"), ("Moving water", "moving_water_frozen"))
+WATER_LEVELS = ("open", "partly open", "partly frozen", "frozen")
 SOURCE_LABELS = {
     ChanceSource.WEATHER: "weather",
     ChanceSource.WITHOUT_WEATHER: "without weather",
@@ -99,14 +103,20 @@ class PooledInputs:
     """What the pooled fit took for the count.
 
     @param weather: each weather term's forecast stand-in, by name, before any offset; a term
-        absent had too few hours and sat at the region's mean, as water ice always does.
+        absent had too few hours and sat at the region's mean.
     @param conditions_from: the forecast snow, rain, and fog came from.
+    @param water_ice: each water ice term's estimated level, 0 open to 3 frozen, by name; a
+        term absent sat at the region's mean.
+    @param lakes_frozen: by water ice term, the share of the circle's tracked lakes DNR
+        reported frozen the day before, for the terms whose estimate took it.
     """
 
     weather: Mapping[str, float]
     conditions_from: tuple[Provider, ...]
     chance_strength: float
     number_strength: float
+    water_ice: Mapping[str, float]
+    lakes_frozen: Mapping[str, float]
 
 
 @dataclass(frozen=True)
@@ -164,10 +174,13 @@ class Forecast:
         credits = (*self._bird_credits(), NWS_CREDIT, *long_range, IEM_CREDIT)
         used = {a.candidate.name for a in self.added_inputs if a.value is not None}
         river = (USGS_CREDIT,) if self.discussion.rivers or GAUGES_ICED in used else ()
-        lakes = (DNR_CREDIT,) if used & {LAKES_FROZEN, REGIONAL_LAKES_FROZEN} else ()
+        ice = self.pooled.water_ice if self.pooled else {}
+        before = (IEMRE_CREDIT,) if ice else ()
+        dnr_ice = self.pooled.lakes_frozen if self.pooled else {}
+        lakes = (DNR_CREDIT,) if used & {LAKES_FROZEN, REGIONAL_LAKES_FROZEN} or dnr_ice else ()
         ebird = () if self.sightings is None else (EBIRD_CREDIT,)
         outlook = () if self.outlook is None else (OUTLOOK_CREDIT,)
-        return (*credits, *river, *lakes, *ebird, *outlook)
+        return (*credits, *before, *river, *lakes, *ebird, *outlook)
 
     def _bird_credits(self) -> tuple[str, ...]:
         """Audubon's source, credit line, and citation, then the MOU as a supplement; or the
@@ -235,6 +248,7 @@ def _pooled_json(pooled: PooledInputs) -> dict[str, object]:
         },
         "conditions_from": list(pooled.conditions_from),
         "strength": {"chances": pooled.chance_strength, "numbers": pooled.number_strength},
+        "water_ice": {term: round(level, 1) for term, level in pooled.water_ice.items()},
     }
 
 
@@ -530,6 +544,7 @@ def input_rows(forecast: Forecast) -> list[tuple[str, str, str]]:
             f"{_freezing_source(forecast)}"
             f" ({weather.forecast_freezing_days} of {DAYS_BEFORE} days used a forecast hour)",
         ),
+        *_water_rows(forecast.pooled),
         ("Counters", str(forecast.turnout.counters), _participants_source(forecast.turnout)),
         *(
             (
@@ -542,6 +557,28 @@ def input_rows(forecast: Forecast) -> list[tuple[str, str, str]]:
             for a in forecast.added_inputs
         ),
     ]
+
+
+def _water_rows(pooled: PooledInputs | None) -> list[tuple[str, str, str]]:
+    if pooled is None:
+        return []
+    rows = []
+    for name, term in WATER_INPUTS:
+        level = pooled.water_ice.get(term)
+        if level is None:
+            rows.append((name, "the region's average", "not estimated"))
+            continue
+        share = pooled.lakes_frozen.get(term)
+        lakes = "" if share is None else f", and the {share:.0%} of tracked lakes DNR has frozen"
+        rows.append(
+            (
+                name,
+                f"{WATER_LEVELS[round(level)]} ({level:.1f} of 3)",
+                f"estimated from the {DAYS_BEFORE_COUNT} days before and count-day weather,"
+                f" learned from the region's counts{lakes}",
+            )
+        )
+    return rows
 
 
 def _value_source(added: AddedInput) -> str:
@@ -613,8 +650,8 @@ def _pooled_markdown(pooled: PooledInputs | None) -> list[str]:
         "*Pooled weather fit*: weather and effort effects learned from nearby circles, with this"
         f" circle's own fit held close to them (strength {pooled.chance_strength:g} for chances,"
         f" {pooled.number_strength:g} for numbers). It took the count-hour forecast as counters"
-        f" would record it: {known or 'none'}. Water ice, and any of these with too few forecast"
-        " hours, sit at the region's average, since no forecast gives them.",
+        f" would record it: {known or 'none'}. Any of these with too few forecast hours sit at"
+        " the region's average, and so does water ice when it isn't estimated.",
         "",
     ]
 

@@ -168,15 +168,19 @@ from cbc_forecast.pooled.forecast_model import (
     scores,
     ships,
 )
-from cbc_forecast.pooled.past_weather import load_ice_predictors, load_past_stand_ins
+from cbc_forecast.pooled.ice import check_ice, final_ice_estimate, ice_rows
+from cbc_forecast.pooled.iemre import IemreFormatError, region_before_count
+from cbc_forecast.pooled.past_weather import load_lakes_frozen, load_past_stand_ins
 from cbc_forecast.pooled.report import write_pooled_results
 from cbc_forecast.pooled.stand_in_checks import (
     check_stand_ins,
     effort_hours,
     held_out_stand_ins,
+    own_ice_weather,
     recorded_weather,
+    with_ice,
 )
-from cbc_forecast.pooled.stand_ins import offsets, recent_effort
+from cbc_forecast.pooled.stand_ins import ICE_TERMS, offsets, recent_effort
 from cbc_forecast.pooled.table import region_table
 from cbc_forecast.pooled.validate import (
     chance_species,
@@ -195,6 +199,7 @@ DEFAULT_WEATHER_CACHE_DIR = Path(".cache/iem")
 DEFAULT_LAND_COVER_CACHE_DIR = Path(".cache/mrlc")
 DEFAULT_LAKE_ICE_CACHE_DIR = Path(".cache/dnr")
 DEFAULT_RIVER_CACHE_DIR = Path(".cache/usgs")
+DEFAULT_IEMRE_CACHE_DIR = Path(".cache/iemre")
 DEFAULT_OUTPUT_DIR = Path("output")
 DEFAULT_RESULTS_DIR = Path("results")
 DEFAULT_FORECAST_DIR = Path("forecasts")
@@ -260,7 +265,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.command == "forecast":
         _forecast(settings, args)
     elif args.command == "pooled-fit":
-        _pooled_fit(settings, args.download, args.region, args.north_of, args.out, args.model)
+        _pooled_fit(
+            settings,
+            args.download,
+            args.region,
+            args.north_of,
+            args.out,
+            args.model,
+            args.cache_dir,
+        )
     elif isinstance(settings.results, AudubonResults) and settings.results.download is not None:
         _load_audubon_download(settings.results, settings.results.download, args.cache_dir)
     elif isinstance(settings.results, AudubonResults):
@@ -525,6 +538,13 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         help="the model file fit-model wrote; the pooled fit is added to it when it beats the"
         " version without weather fed forecast weather",
+    )
+    pooled_fit.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=DEFAULT_IEMRE_CACHE_DIR,
+        help="where the daily temperatures before each count are kept"
+        f" (default {DEFAULT_IEMRE_CACHE_DIR})",
     )
     compare_pooled = commands.add_parser(
         "compare-pooled",
@@ -1064,6 +1084,7 @@ def _pooled_fit(
     north_of: Mapping[str, float],
     out: Path,
     model_path: Path | None,
+    cache_dir: Path,
 ) -> None:
     """Writes the results, then, with `model_path`, the pooled fit into the model file when
     it beats the version without weather fed forecast stand-ins."""
@@ -1078,7 +1099,7 @@ def _pooled_fit(
         migrate(conn)
         circle_id = _circle_id(conn, results)
         past = load_past_stand_ins(conn, circle_id, settings)
-        ice_predictors = load_ice_predictors(conn, circle_id, settings)
+        own_lakes = load_lakes_frozen(conn, circle_id, settings)
         found = load_found_species(conn, circle_id)
         numbers_seen = load_numbers_seen(conn, circle_id)
     if not past:
@@ -1106,7 +1127,36 @@ def _pooled_fit(
     scored = circle_rows(table, results.code)
     recorded = recorded_weather(table, results.code)
     hours = effort_hours(own)
-    checks = check_stand_ins(recorded, past, ice_predictors)
+    stand_ins = held_out_stand_ins(recorded, past, hours, sorted(set(table.year[scored].tolist())))
+    logger.info("reading the daily temperatures before each count that recorded water ice")
+    try:
+        before = region_before_count(
+            CachedFetcher(
+                cache_dir, retrying(PoliteDownloader(min_interval_s=0.5), 3, 10.0)
+            ).get_bytes,
+            circles,
+            results.code,
+        )
+    except IemreFormatError as err:
+        raise SystemExit(f"pooled-fit: {err}") from err
+    own_before = {year: v for (code, year), v in before.items() if code == results.code}
+    rows = {term: ice_rows(table, before, term) for term in ICE_TERMS}
+    own_weather = own_ice_weather(stand_ins, own_before)
+    ice = {
+        term: check_ice(table, rows[term], results.code, term, own_weather, own_lakes)
+        for term in ICE_TERMS
+    }
+    for term, check in ice.items():
+        logger.info(
+            "%s: mean absolute error %.3f with the mean, %.3f with the usual level alone, %s by"
+            " form; %s",
+            term,
+            check.mean_only,
+            check.usual_only,
+            check.estimates,
+            "estimated" if check.is_estimable else "held at the mean",
+        )
+    checks = check_stand_ins(recorded, past, ice)
     logger.info("holding out each count year from every circle and refitting; this takes minutes")
     groups = load_species_groups()
     result = pooled_validation(
@@ -1115,7 +1165,7 @@ def _pooled_fit(
         chance_species(table, scored),
         number_species(table, scored),
         groups,
-        held_out_stand_ins(recorded, past, hours, sorted(set(table.year[scored].tolist()))),
+        with_ice(stand_ins, ice),
     )
     logger.info(
         "results in %s",
@@ -1133,6 +1183,13 @@ def _pooled_fit(
             result,
             (offsets(recorded, past), recent_effort(hours, for_year)),
             recent_histories(found, numbers_seen, for_year),
+            {
+                term: final_ice_estimate(
+                    table, rows[term], results.code, term, best, own_weather, own_lakes
+                )
+                for term, check in ice.items()
+                if check.is_estimable and (best := check.best) is not None
+            },
         )
     else:
         logger.info(
@@ -1491,6 +1548,10 @@ def _sources(readings: Callable[[Window], Readings]) -> Sources:
         # Forecasts change with each update, so each run downloads them fresh.
         nws=retrying(PoliteDownloader(), attempts=FORECAST_ATTEMPTS, wait_s=FORECAST_RETRY_WAIT_S),
         open_meteo=retrying(
+            PoliteDownloader(), attempts=FORECAST_ATTEMPTS, wait_s=FORECAST_RETRY_WAIT_S
+        ),
+        # The latest days fill in as the reanalysis catches up, so each run downloads afresh.
+        iemre=retrying(
             PoliteDownloader(), attempts=FORECAST_ATTEMPTS, wait_s=FORECAST_RETRY_WAIT_S
         ),
         ebird=ebird,

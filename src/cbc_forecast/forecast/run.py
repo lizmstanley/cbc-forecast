@@ -1,7 +1,9 @@
+import http.client
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import psycopg
 
@@ -16,11 +18,13 @@ from cbc_forecast.forecast.build import (
     store_models,
 )
 from cbc_forecast.forecast.count_day import (
+    Observed,
     check_not_past,
     check_reaches,
     conditions_from,
     count_day_weather,
     count_year,
+    daily_mean_temperatures,
     extend,
     falls_short,
     forecast_stand_ins,
@@ -36,14 +40,22 @@ from cbc_forecast.forecast.data import (
 )
 from cbc_forecast.forecast.ebird import fetch_recent
 from cbc_forecast.forecast.model_file import ForecastModel
-from cbc_forecast.forecast.nws import fetch_hourly_forecast, local_day
+from cbc_forecast.forecast.nws import HourlyForecast, fetch_hourly_forecast, local_day
 from cbc_forecast.forecast.outlook import load_outlook
 from cbc_forecast.forecast.readings import Readings
 from cbc_forecast.forecast.report import Forecast, PooledInputs
-from cbc_forecast.model.candidates import circle_candidates, load_recent_effort
+from cbc_forecast.land_cover.load import LatLon
+from cbc_forecast.model.candidates import LAKES_FROZEN, circle_candidates, load_recent_effort
 from cbc_forecast.model.data import load_counts, load_found_species
 from cbc_forecast.model.report import load_species_groups
 from cbc_forecast.model.weather_detail import WEATHER_DETAILS
+from cbc_forecast.pooled.forecast_model import PooledModel
+from cbc_forecast.pooled.iemre import (
+    DAYS_BEFORE_COUNT,
+    IemreFormatError,
+    before_count,
+    fetch_before_count,
+)
 from cbc_forecast.rivers.load import past_discharges
 
 logger = logging.getLogger(__name__)
@@ -54,6 +66,7 @@ class Sources:
     """Where a forecast's outside data comes from.
 
     @param open_meteo: asked only when the NWS forecast ends before the count needs it.
+    @param iemre: asked only when the model estimates water ice.
     @param ebird: None when the forecaster has set no eBird key.
     @param readings: refreshes the public readings for the count's window and reads them:
         observed airport weather, rivers, snow depth up north, and lake ice. Only the airport
@@ -63,6 +76,7 @@ class Sources:
 
     nws: Callable[[str], bytes]
     open_meteo: Callable[[str], bytes]
+    iemre: Callable[[str], bytes]
     ebird: Callable[[str], bytes] | None
     readings: Callable[[Window], Readings]
 
@@ -190,16 +204,34 @@ def run_model_forecast(
     )
     model = fit(year)
     model.check_covers(year)
-    pooled = (
-        None
-        if model.pooled is None
-        else PooledInputs(
-            forecast_stand_ins(hourly, observed, weather, zone, count_date),
+    candidate_values = readings.forecast_values(settings, window.first_day, count_date)
+    pooled = None
+    if model.pooled is not None:
+        stand_ins = forecast_stand_ins(hourly, observed, weather, zone, count_date)
+        lakes_frozen = candidate_values.get(LAKES_FROZEN)
+        water_ice = (
+            {}
+            if not model.pooled.ice
+            else _water_ice(
+                model.pooled,
+                stand_ins,
+                _days_before(sources.iemre, circle, hourly, observed, count_date, zone),
+                lakes_frozen,
+                count_date,
+            )
+        )
+        pooled = PooledInputs(
+            stand_ins,
             conditions_from(hourly),
             model.pooled.chances.strength,
             model.pooled.numbers.strength,
+            water_ice,
+            {
+                term: lakes_frozen
+                for term in water_ice
+                if lakes_frozen is not None and model.pooled.ice[term].lakes is not None
+            },
         )
-    )
     return build_forecast(
         model,
         load_species_groups(),
@@ -213,10 +245,45 @@ def run_model_forecast(
         sightings,
         load_outlook(year),
         readings.latest_discharge(settings.rivers or (), window, model.past_discharges),
-        readings.forecast_values(settings, window.first_day, count_date)
-        | {**model.recent_effort, **settings.expected_effort},
+        candidate_values | {**model.recent_effort, **settings.expected_effort},
         pooled,
     )
+
+
+def _days_before(
+    iemre: Callable[[str], bytes],
+    circle: Circle,
+    hourly: HourlyForecast,
+    observed: Observed,
+    count_date: date,
+    zone: ZoneInfo,
+) -> dict[date, float]:
+    """Each day's mean temperature before the count: the daily reanalysis the ice estimate
+    learned from where it has the day, else observed and forecast hours. A failed reanalysis
+    request leaves the hours alone."""
+    days = [count_date - timedelta(days=n) for n in range(1, DAYS_BEFORE_COUNT + 1)]
+    means = daily_mean_temperatures(hourly, observed, days, zone)
+    try:
+        return means | fetch_before_count(iemre, LatLon(circle.lat, circle.lon), count_date)
+    except (OSError, http.client.HTTPException, IemreFormatError) as err:
+        logger.warning("daily temperatures before the count not fetched: %s", err)
+        return means
+
+
+def _water_ice(
+    pooled: PooledModel,
+    stand_ins: Mapping[str, float],
+    means: Mapping[date, float],
+    lakes_frozen: float | None,
+    count_date: date,
+) -> dict[str, float]:
+    """The pooled fit's water ice estimate; empty when a day before the count has no mean
+    temperature."""
+    before = before_count(means, count_date)
+    if before is None:
+        logger.warning("a day before the count has no temperature; water ice sits at the mean")
+        return {}
+    return pooled.water_ice(stand_ins, before, lakes_frozen)
 
 
 def _participants(

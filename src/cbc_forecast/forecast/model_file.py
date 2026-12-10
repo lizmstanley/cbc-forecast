@@ -19,11 +19,13 @@ from cbc_forecast.model.permutation import MeasureTest
 from cbc_forecast.pooled.forecast_model import PooledModel
 
 # A new format makes `run` refit, since the stored fit inputs name it.
-FORMAT = 6
-# Format 5 is format 6 with every test family at 999 shuffles, and format 4 is format 5 without
-# the pooled model, so the daily forecast reads all three.
+FORMAT = 7
+# Format 6 is format 7 without the pooled model's water ice estimate, format 5 is format 6 with
+# every test family at 999 shuffles, and format 4 is format 5 without the pooled model, so the
+# daily forecast reads all four.
+WITHOUT_ICE_FORMATS = (6, 5)
 EARLIER_FORMAT = 4
-READABLE_FORMATS = (FORMAT, 5, EARLIER_FORMAT)
+READABLE_FORMATS = (FORMAT, *WITHOUT_ICE_FORMATS, EARLIER_FORMAT)
 
 
 class ModelYearError(ValueError):
@@ -195,8 +197,15 @@ def read_model_file(path: Path) -> ModelFile:
         raise ModelFormatError(path, document.get("format"))
     if set(document) != {"format", "results", "circle", "model"}:
         raise ModelFileError(path, f"has sections {sorted(document)}")
-    if document["format"] == EARLIER_FORMAT and isinstance(document["model"], dict):
-        document["model"] = document["model"] | {"pooled": None}
+    model = document["model"]
+    if document["format"] == EARLIER_FORMAT and isinstance(model, dict):
+        document["model"] = model | {"pooled": None}
+    if (
+        document["format"] in WITHOUT_ICE_FORMATS
+        and isinstance(model, dict)
+        and isinstance(pooled := model.get("pooled"), dict)
+    ):
+        document["model"] = model | {"pooled": pooled | {"ice": {}}}
     return ModelFile(
         cast(str, _decode(str, document["results"], path, "results")),
         cast(Circle, _decode(Circle, document["circle"], path, "circle")),

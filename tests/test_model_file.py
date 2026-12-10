@@ -39,6 +39,7 @@ from cbc_forecast.model.fit import ChanceVersion, LogisticFit
 from cbc_forecast.model.numbers import NumberVersion
 from cbc_forecast.model.permutation import WEATHER, MeasureTest
 from cbc_forecast.pooled.forecast_model import PooledFamily, PooledModel, PooledSpecies
+from cbc_forecast.pooled.ice import IceEstimate, IceForm, IceModel, LakesSlope
 
 RESULTS = "audubon:MNBL"
 LAKES = Candidate("lakes_frozen_share", "share of lakes frozen")
@@ -113,6 +114,20 @@ POOLED = PooledModel(
     chances=PooledFamily(100.0, {"Snowy Owl": POOLED_SPECIES}, {}, {}),
     numbers=PooledFamily(300.0, {"Mallard": POOLED_SPECIES}, {"Mallard": -0.5}, {"Mallard": 0.5}),
     total=TotalCheck(50, -4.0, 3.5, 2.5, 3.0),
+    ice={
+        "still_water_frozen": IceEstimate(
+            IceModel(
+                IceForm.LOGISTIC,
+                (120.0, 1 / 3),
+                (40.0, 2.0),
+                ((0.0, 0.0), (0.5, -1 / 7)),
+                (0.0, 0.25),
+                (0.0, 3.0),
+            ),
+            1.75,
+            LakesSlope(1.25, 0.875),
+        )
+    },
 )
 
 
@@ -142,6 +157,22 @@ def test_a_format_5_model_file_reads_as_written(tmp_path: Path) -> None:
     assert read_model_file(path) == ModelFile(RESULTS, CIRCLE, MODEL)
 
 
+@pytest.mark.parametrize("format_", [5, 6])
+def test_a_model_file_from_before_the_ice_estimate_reads_with_none(
+    tmp_path: Path, format_: int
+) -> None:
+    path = tmp_path / "model.json"
+    write_model_file(path, ModelFile(RESULTS, CIRCLE, replace(MODEL, pooled=POOLED)))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["format"] = format_
+    del document["model"]["pooled"]["ice"]
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    model = read_model_file(path).model
+
+    assert model.pooled == replace(POOLED, ice={})
+
+
 def test_a_refit_with_the_same_values_writes_the_same_bytes(tmp_path: Path) -> None:
     first, second = tmp_path / "first.json", tmp_path / "second.json"
     reordered = replace(MODEL, labels={"b": "B", "a": "A"})
@@ -163,7 +194,7 @@ def _written(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        pytest.param(lambda d: d.update(format=3), "is format 3, not 6", id="format"),
+        pytest.param(lambda d: d.update(format=3), "is format 3, not 7", id="format"),
         pytest.param(lambda d: d.pop("circle"), "has sections", id="section"),
         pytest.param(lambda d: d["circle"].pop("lat"), "circle has fields", id="field"),
         pytest.param(
