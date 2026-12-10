@@ -38,6 +38,7 @@ from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.fit import ChanceVersion, LogisticFit
 from cbc_forecast.model.numbers import NumberVersion
 from cbc_forecast.model.permutation import WEATHER, MeasureTest
+from cbc_forecast.pooled.forecast_model import PooledFamily, PooledModel, PooledSpecies
 
 RESULTS = "audubon:MNBL"
 LAKES = Candidate("lakes_frozen_share", "share of lakes frozen")
@@ -102,6 +103,37 @@ def test_a_written_model_file_reads_back_the_same(tmp_path: Path) -> None:
     assert read_model_file(path) == ModelFile(RESULTS, CIRCLE, MODEL)
 
 
+POOLED_SPECIES = PooledSpecies((0.1, 2 / 3), -0.25, (3.7, 2000.0, 0.5), (0.3, 15.0, 0.2), True, 0.4)
+POOLED = PooledModel(
+    term_mean=(1 / 3,),
+    term_spread=(2.0,),
+    open_share=-0.125,
+    offsets={"max_wind_mph": -5.25},
+    effort={"log_car_hours": 4.5},
+    chances=PooledFamily(100.0, {"Snowy Owl": POOLED_SPECIES}, {}, {}),
+    numbers=PooledFamily(300.0, {"Mallard": POOLED_SPECIES}, {"Mallard": -0.5}, {"Mallard": 0.5}),
+    total=TotalCheck(50, -4.0, 3.5, 2.5, 3.0),
+)
+
+
+def test_a_model_file_with_the_pooled_fit_reads_back_the_same(tmp_path: Path) -> None:
+    path = tmp_path / "model.json"
+    model_file = ModelFile(RESULTS, CIRCLE, replace(MODEL, pooled=POOLED))
+
+    write_model_file(path, model_file)
+
+    assert read_model_file(path) == model_file
+
+
+def test_a_format_4_model_file_reads_with_no_pooled_fit(tmp_path: Path) -> None:
+    path, document = _written(tmp_path)
+    document["format"] = 4
+    del document["model"]["pooled"]
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    assert read_model_file(path) == ModelFile(RESULTS, CIRCLE, MODEL)
+
+
 def test_a_refit_with_the_same_values_writes_the_same_bytes(tmp_path: Path) -> None:
     first, second = tmp_path / "first.json", tmp_path / "second.json"
     reordered = replace(MODEL, labels={"b": "B", "a": "A"})
@@ -123,7 +155,7 @@ def _written(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        pytest.param(lambda d: d.update(format=3), "not format 4", id="format"),
+        pytest.param(lambda d: d.update(format=3), "not format 5", id="format"),
         pytest.param(lambda d: d.pop("circle"), "has sections", id="section"),
         pytest.param(lambda d: d["circle"].pop("lat"), "circle has fields", id="field"),
         pytest.param(

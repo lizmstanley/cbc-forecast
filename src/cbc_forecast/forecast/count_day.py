@@ -6,6 +6,7 @@ from enum import StrEnum
 from statistics import fmean
 from zoneinfo import ZoneInfo
 
+from cbc_forecast.airport_weather.detail import COUNT_HOURS
 from cbc_forecast.airport_weather.iem import DAYS_BEFORE
 from cbc_forecast.forecast.nws import (
     HOUR,
@@ -16,6 +17,7 @@ from cbc_forecast.forecast.nws import (
     local_day,
     local_midnight,
 )
+from cbc_forecast.pooled.stand_ins import Hour, count_day_stand_ins
 
 # The same rule as airport_weather_on: a day with fewer hours gets no low, high, or mean.
 MIN_HOURS = 20
@@ -153,19 +155,50 @@ def extend(
     wind, wind_from = _extend_layer(needs["wind_mph"], long_range.wind_mph, count_day_start)
     precip, precip_from = _extend_layer(needs["precip_in"], long_range.precip_in, count_day_start)
     snowfall, snowfall_from = _extend_layer(needs["snowfall_in"], long_range.snowfall_in, snow_time)
+    count_hours = _count_hours(count_date, zone)
+    is_nws_conditions = all(hour in nws.conditions for hour in count_hours)
     starts = {
         "temperature_f": temperature_from,
         "wind_mph": wind_from,
         "precip_in": precip_from,
         "snowfall_in": snowfall_from,
+        "conditions": None if is_nws_conditions else count_hours[0],
     }
     return HourlyForecast(
         temperature_f=temperature,
         wind_mph=wind,
         precip_in=precip,
         snowfall_in=snowfall,
+        conditions=nws.conditions if is_nws_conditions else long_range.conditions,
         long_range_from={name: start for name, start in starts.items() if start is not None},
     )
+
+
+def forecast_stand_ins(
+    forecast: HourlyForecast,
+    observed: Observed,
+    weather: CountDayWeather,
+    zone: ZoneInfo,
+    count_date: date,
+) -> dict[str, float]:
+    """The count's weather as the pooled fit reads it, from `count_day_stand_ins`: observed
+    count-day hours where there are any, forecast hours for the rest, and the forecast's
+    conditions. A term with too few hours is absent."""
+    temperatures = {**forecast.temperature_f, **observed.temperature_f}
+    winds = {**forecast.wind_mph, **observed.wind_mph}
+    hours = [
+        Hour(hour, temperatures.get(hour), winds.get(hour), forecast.conditions.get(hour))
+        for hour in sorted(temperatures.keys() | winds.keys() | forecast.conditions.keys())
+        if local_day(hour, zone) == count_date
+    ]
+    return count_day_stand_ins(hours, count_date, zone, weather.snow_depth_in)
+
+
+def conditions_from(forecast: HourlyForecast) -> tuple[Provider, ...]:
+    """The forecast the count's conditions came from."""
+    if "conditions" in forecast.long_range_from:
+        return (Provider.OPEN_METEO,)
+    return (Provider.NWS,)
 
 
 def count_day_weather(
@@ -381,6 +414,11 @@ def _extend_layer(
         **{hour: value for hour, value in nws.items() if hour < switch},
         **{hour: value for hour, value in long_range.items() if hour >= switch},
     }, switch
+
+
+def _count_hours(day: date, zone: ZoneInfo) -> list[datetime]:
+    start, end = (datetime.combine(day, t, tzinfo=zone).astimezone(UTC) for t in COUNT_HOURS)
+    return _span(start, end)
 
 
 def _snow_depth_time(day: date) -> datetime:

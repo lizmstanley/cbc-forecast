@@ -16,8 +16,11 @@ from cbc_forecast.forecast.numbers import StoredNumbers
 from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.fit import ChanceVersion
 from cbc_forecast.model.permutation import MeasureTest
+from cbc_forecast.pooled.forecast_model import PooledModel
 
-FORMAT = 4
+FORMAT = 5
+# Format 4 is format 5 without the pooled model, so the daily forecast reads either.
+EARLIER_FORMAT = 4
 
 
 class ModelYearError(ValueError):
@@ -102,6 +105,8 @@ class ForecastModel:
     @param mou_statuses: each species' latest MOU mark; empty when the circle has none.
     @param recent_effort: each effort measure's mean over the last 5 counts before `for_year`
         with a value, by name; a measure no such count has is absent.
+    @param pooled: the pooled fit, when `pooled-fit` found it beats the version without
+        weather with forecast stand-ins; None for the current model alone.
     """
 
     for_year: int
@@ -118,6 +123,7 @@ class ForecastModel:
     past_discharges: Mapping[str, tuple[float, ...]]
     mou_statuses: Mapping[str, MouStatus]
     recent_effort: Mapping[str, float]
+    pooled: PooledModel | None = None
 
     def check_covers(self, count_year: int) -> None:
         """@throws ModelYearError: a fitted count falls between `for_year` and the count's
@@ -167,10 +173,12 @@ def read_model_file(path: Path) -> ModelFile:
         document = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as err:
         raise ModelFileError(path, str(err)) from err
-    if not isinstance(document, dict) or document.get("format") != FORMAT:
+    if not isinstance(document, dict) or document.get("format") not in (FORMAT, EARLIER_FORMAT):
         raise ModelFileError(path, f"not format {FORMAT}; run fit-model again")
     if set(document) != {"format", "results", "circle", "model"}:
         raise ModelFileError(path, f"has sections {sorted(document)}")
+    if document["format"] == EARLIER_FORMAT and isinstance(document["model"], dict):
+        document["model"] = document["model"] | {"pooled": None}
     return ModelFile(
         cast(str, _decode(str, document["results"], path, "results")),
         cast(Circle, _decode(Circle, document["circle"], path, "circle")),

@@ -12,6 +12,7 @@ class ChanceSource(StrEnum):
     WEATHER = "weather"
     WITHOUT_WEATHER = "without_weather"
     FOUND_RATE = "found_rate"
+    POOLED = "pooled"
 
 
 @dataclass(frozen=True)

@@ -22,7 +22,7 @@ class SpeciesForecast:
 
     @param version_chance: equals `chance` unless a measure was added.
     @param chance_without_weather: equals `version_chance` unless `source` is the weather
-        version.
+        version or the pooled fit.
     @param added_input: the candidate measure added to the species' version, when its value
         was available.
     @param number: the number seen on count day, for species seen often enough to model it.

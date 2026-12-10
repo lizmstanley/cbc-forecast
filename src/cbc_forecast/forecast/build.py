@@ -4,7 +4,7 @@ from datetime import date, datetime
 from statistics import fmean
 
 from cbc_forecast.cbc_results.pages import MouStatus
-from cbc_forecast.forecast.choose import Selection, TotalCheck, check_total, select
+from cbc_forecast.forecast.choose import ChanceSource, Selection, TotalCheck, check_total, select
 from cbc_forecast.forecast.count_day import CountDayWeather, Observed, count_year
 from cbc_forecast.forecast.data import Circle
 from cbc_forecast.forecast.discussion import FoundHistory, PastCounts, discuss_weather, note
@@ -20,9 +20,10 @@ from cbc_forecast.forecast.numbers import (
     StoredNumbers,
     fit_numbers,
     forecast_numbers,
+    pooled_number,
 )
 from cbc_forecast.forecast.outlook import IrruptionOutlook
-from cbc_forecast.forecast.report import AddedInput, Forecast
+from cbc_forecast.forecast.report import AddedInput, Forecast, PooledInputs
 from cbc_forecast.forecast.species import SpeciesForecast
 from cbc_forecast.forecast.turnout import EXTRA_COUNTERS, Turnout
 from cbc_forecast.model.candidates import Candidate
@@ -233,6 +234,7 @@ def build_forecast(
     outlook: IrruptionOutlook | None,
     rivers: Sequence[LatestDischarge],
     candidate_values: Mapping[str, float],
+    pooled: PooledInputs | None = None,
 ) -> Forecast:
     """@param lead_days: days from the run's local day to the count.
     @param groups: species group by species, as `species_groups.csv` gives it.
@@ -241,6 +243,7 @@ def build_forecast(
     @param rivers: each gauge's latest discharge in the count's window.
     @param candidate_values: each candidate's latest value before the count, by name; a
         species whose added candidate has none takes its version's chance without it.
+    @param pooled: the pooled fit's stand-ins, given only when the model has a pooled fit.
     """
     year = count_year(count_date)
     inputs = Inputs(
@@ -253,7 +256,8 @@ def build_forecast(
         participants=participants.count,
         count_year=year,
     )
-    species = forecast_species(model, inputs, candidate_values)
+    pooled_weather = None if pooled is None else pooled.weather
+    species = forecast_species(model, inputs, candidate_values, pooled_weather)
     expected_total = sum(s.chance for s in species)
     sightings = (
         None if inside_circle is None else match(inside_circle, [s.species for s in species])
@@ -281,8 +285,10 @@ def build_forecast(
             for a in model.added
         ),
         expected_total=expected_total,
-        total_check=model.chances.total_check,
-        turnout=turnout(model, inputs, candidate_values, species, participants),
+        total_check=model.chances.total_check
+        if model.pooled is None or pooled is None
+        else model.pooled.total,
+        turnout=turnout(model, inputs, candidate_values, species, participants, pooled_weather),
         history_average=model.history_average,
         sightings=sightings,
         discussion=discuss_weather(
@@ -292,16 +298,22 @@ def build_forecast(
         worth_noting=note(
             species, sightings, model.found, expected_total, outlook, model.mou_statuses
         ),
+        pooled=pooled,
     )
 
 
 def forecast_species(
-    model: ForecastModel, inputs: Inputs, candidate_values: Mapping[str, float]
+    model: ForecastModel,
+    inputs: Inputs,
+    candidate_values: Mapping[str, float],
+    pooled_weather: Mapping[str, float] | None = None,
 ) -> list[SpeciesForecast]:
-    """Each species' chance and number, highest chance first.
+    """Each species' chance and number, highest chance first. With the model's pooled fit, each
+    species it fits takes the pooled chance or number in place of its version's.
 
     @param candidate_values: each candidate's latest value before the count, by name; a
         species whose added candidate has none takes its version's chance without it.
+    @param pooled_weather: the pooled fit's weather stand-ins; None leaves the pooled fit out.
     """
     chances = model.chances
     recent = chances.recent
@@ -319,8 +331,23 @@ def forecast_species(
     }
     selection = chances.selection
     numbers = forecast_numbers(model.numbers, inputs, candidate_values)
-    return sorted(
-        (
+    pooled_chances, pooled_numbers = (
+        ({}, {})
+        if model.pooled is None or pooled_weather is None
+        else model.pooled.predict(pooled_weather, inputs.participants, inputs.count_year)
+    )
+    numbers |= {s: pooled_number(*n) for s, n in pooled_numbers.items()}
+    species = []
+    for s in with_weather:
+        if s in pooled_chances:
+            chance = pooled_chances[s]
+            species.append(
+                SpeciesForecast(
+                    s, chance, ChanceSource.POOLED, chance, without_weather[s], None, numbers.get(s)
+                )
+            )
+            continue
+        species.append(
             SpeciesForecast(
                 s,
                 selection.chance(with_weather, without_weather, s, with_candidates),
@@ -330,10 +357,8 @@ def forecast_species(
                 selection.added_input(s, with_candidates),
                 numbers.get(s),
             )
-            for s in with_weather
-        ),
-        key=lambda s: (-s.chance, s.species),
-    )
+        )
+    return sorted(species, key=lambda s: (-s.chance, s.species))
 
 
 def turnout(
@@ -342,20 +367,26 @@ def turnout(
     candidate_values: Mapping[str, float],
     species: Sequence[SpeciesForecast],
     participants: Participants,
+    pooled_weather: Mapping[str, float] | None = None,
 ) -> Turnout:
     """Predicts the forecast again with only the counters changed: 10 more, and the past
     counts' average.
 
     @param species: this year's forecast species.
+    @param pooled_weather: as `forecast_species` takes it.
     """
     counters = model.counters
     more = forecast_species(
         model,
         replace(inputs, participants=inputs.participants + EXTRA_COUNTERS),
         candidate_values,
+        pooled_weather,
     )
     at_average = forecast_species(
-        model, replace(inputs, participants=round(counters.past_average)), candidate_values
+        model,
+        replace(inputs, participants=round(counters.past_average)),
+        candidate_values,
+        pooled_weather,
     )
     return Turnout(
         counters=participants.count,

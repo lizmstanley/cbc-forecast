@@ -18,10 +18,12 @@ from cbc_forecast.forecast.build import (
 from cbc_forecast.forecast.count_day import (
     check_not_past,
     check_reaches,
+    conditions_from,
     count_day_weather,
     count_year,
     extend,
     falls_short,
+    forecast_stand_ins,
     reaches,
 )
 from cbc_forecast.forecast.data import (
@@ -38,7 +40,7 @@ from cbc_forecast.forecast.ebird import fetch_recent
 from cbc_forecast.forecast.model_file import ForecastModel
 from cbc_forecast.forecast.nws import fetch_hourly_forecast, local_day
 from cbc_forecast.forecast.outlook import load_outlook
-from cbc_forecast.forecast.report import Forecast
+from cbc_forecast.forecast.report import Forecast, PooledInputs
 from cbc_forecast.model.candidates import (
     circle_candidates,
     load_forecast_values,
@@ -203,6 +205,16 @@ def run_model_forecast(
     )
     model = fit(year)
     model.check_covers(year)
+    pooled = (
+        None
+        if model.pooled is None
+        else PooledInputs(
+            forecast_stand_ins(hourly, observed, weather, zone, count_date),
+            conditions_from(hourly),
+            model.pooled.chances.strength,
+            model.pooled.numbers.strength,
+        )
+    )
     return build_forecast(
         model,
         load_species_groups(),
@@ -218,6 +230,7 @@ def run_model_forecast(
         latest_discharge(conn, settings.rivers or (), window, model.past_discharges),
         load_forecast_values(conn, settings, window.first_day, count_date)
         | {**model.recent_effort, **settings.expected_effort},
+        pooled,
     )
 
 

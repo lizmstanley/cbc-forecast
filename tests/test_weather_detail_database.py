@@ -13,6 +13,7 @@ from cbc_forecast.airport_weather.detail import (
 )
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.model.weather_detail import load_detail_values
+from cbc_forecast.pooled.past_weather import load_past_stand_ins
 
 CIRCLE_ID = 905
 COUNT_DATE = date(2024, 12, 14)
@@ -92,3 +93,46 @@ def test_a_detail_the_first_station_lacks_comes_from_the_next(conn: psycopg.Conn
 
     assert values[SNOW_HOURS] == 0.0
     assert values[NORTH_WIND_BEFORE] == pytest.approx(-10 * KNOTS_TO_MPH)
+
+
+def test_past_stand_ins_take_each_term_from_the_first_station_with_enough_count_hours(
+    conn: psycopg.Connection,
+) -> None:
+    # MSP reported only three count hours, too few; FCM reported all of them.
+    _store(conn, "MSP", COUNT_DATE, range(7, 10), codes="+SN")
+    _store(conn, "FCM", COUNT_DATE, range(7, 17), codes="-SN FG")
+    conn.execute(
+        "UPDATE public.weather_hourly SET temperature_f = 5 WHERE station = 'FCM'"
+        " AND observed_at = %s",
+        (datetime.combine(COUNT_DATE, time(9, 53), tzinfo=CENTRAL).astimezone(UTC),),
+    )
+    conn.execute(
+        "INSERT INTO public.weather_daily (station, observed_on, snow_depth_in)"
+        " VALUES ('MNTMSP', %s, 4)",
+        (COUNT_DATE,),
+    )
+
+    past = load_past_stand_ins(conn, CIRCLE_ID, EXAMPLE_CIRCLE)
+
+    assert past == {
+        2024: {
+            "low_f": 5.0,
+            "high_f": 20.0,
+            "max_wind_mph": pytest.approx(10 * KNOTS_TO_MPH),
+            "snow_falling": 1.0,
+            "rain_falling": 0.0,
+            "fog": 1.0,
+            "snow_depth_in": 4.0,
+        }
+    }
+
+
+def test_past_reports_with_no_wind_direction_give_no_conditions(
+    conn: psycopg.Connection,
+) -> None:
+    _store(conn, "MSP", COUNT_DATE, range(7, 17))
+    conn.execute("UPDATE public.weather_hourly SET wind_direction_deg = NULL")
+
+    past = load_past_stand_ins(conn, CIRCLE_ID, EXAMPLE_CIRCLE)
+
+    assert set(past[2024]) == {"low_f", "high_f", "max_wind_mph"}

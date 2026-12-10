@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 from cbc_forecast.forecast.nws import HOUR, HourlyForecast
+from cbc_forecast.pooled.stand_ins import HEAVY, LIGHT, NONE, Conditions
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 FORECAST_DAYS = 16
@@ -42,6 +43,15 @@ TEMPERATURE = Variable("temperature_2m", "°F", is_amount=False)
 WIND_SPEED = Variable("wind_speed_10m", "mp/h", is_amount=False)
 PRECIPITATION = Variable("precipitation", "inch", is_amount=True)
 SNOWFALL = Variable("snowfall", "inch", is_amount=True)
+WEATHER_CODE = "weather_code"
+# WMO weather codes: fog, then drizzle, rain, and showers, then snow, each with its level.
+FOG_CODES = frozenset({45, 48})
+RAIN_CODES = {
+    **{51: LIGHT, 53: HEAVY, 55: HEAVY, 56: LIGHT, 57: HEAVY},
+    **{61: LIGHT, 63: HEAVY, 65: HEAVY, 66: LIGHT, 67: HEAVY},
+    **{80: LIGHT, 81: HEAVY, 82: HEAVY, 95: HEAVY, 96: HEAVY, 99: HEAVY},
+}
+SNOW_CODES = {71: LIGHT, 73: HEAVY, 75: HEAVY, 77: LIGHT, 85: LIGHT, 86: HEAVY}
 
 
 def fetch_hourly_forecast(
@@ -60,7 +70,9 @@ def forecast_url(lat: float, lon: float) -> str:
     query = {
         "latitude": f"{lat:.4f}",
         "longitude": f"{lon:.4f}",
-        "hourly": ",".join(v.key for v in (TEMPERATURE, WIND_SPEED, PRECIPITATION, SNOWFALL)),
+        "hourly": ",".join(
+            (*(v.key for v in (TEMPERATURE, WIND_SPEED, PRECIPITATION, SNOWFALL)), WEATHER_CODE)
+        ),
         "temperature_unit": "fahrenheit",
         "wind_speed_unit": "mph",
         "precipitation_unit": "inch",
@@ -87,7 +99,21 @@ def parse_forecast(body: bytes, url: str) -> HourlyForecast:
         wind_mph=_values(hourly, units, times, WIND_SPEED, url),
         precip_in=_values(hourly, units, times, PRECIPITATION, url),
         snowfall_in=_values(hourly, units, times, SNOWFALL, url),
+        conditions=_conditions(hourly, times),
     )
+
+
+def _conditions(hourly: Mapping[str, object], times: list[datetime]) -> dict[datetime, Conditions]:
+    """Each hour's conditions from its weather code. Only the pooled forecast reads them, so
+    missing or unreadable codes leave their hours out instead of stopping the forecast."""
+    codes = hourly.get(WEATHER_CODE)
+    if not isinstance(codes, list) or len(codes) != len(times):
+        return {}
+    return {
+        time: Conditions(SNOW_CODES.get(code, NONE), RAIN_CODES.get(code, NONE), code in FOG_CODES)
+        for time, code in zip(times, codes, strict=True)
+        if isinstance(code, int) and not isinstance(code, bool)
+    }
 
 
 def _document(body: bytes, url: str) -> Mapping[str, object]:

@@ -14,19 +14,21 @@ from conftest import EXAMPLE_CIRCLE
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.effort import PARTY_HOURS
 from cbc_forecast.fetch import PoliteDownloader
-from cbc_forecast.forecast.choose import ChanceSource
+from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
 from cbc_forecast.forecast.count_day import CountDayWeather, TooFarAheadError
-from cbc_forecast.forecast.data import CenterNotLoadedError, load_circle
+from cbc_forecast.forecast.data import CenterNotLoadedError, Circle, load_circle
 from cbc_forecast.forecast.discussion import PastTotal
 from cbc_forecast.forecast.ebird import keyed_downloader
 from cbc_forecast.forecast.files import write_forecast
 from cbc_forecast.forecast.model_file import (
     AddedCandidate,
+    ForecastModel,
     ModelFile,
     read_model_file,
     write_model_file,
 )
 from cbc_forecast.forecast.open_meteo import forecast_url
+from cbc_forecast.forecast.report import Forecast, to_json
 from cbc_forecast.forecast.run import (
     Sources,
     fit_forecast_model,
@@ -37,6 +39,8 @@ from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import Inputs, load_counts
 from cbc_forecast.model.fit import Model
 from cbc_forecast.model.report import load_species_groups
+from cbc_forecast.pooled.forecast_model import PooledFamily, PooledModel, PooledSpecies
+from cbc_forecast.pooled.table import SHARED_TERMS, WEATHER_TERMS
 
 CIRCLE_ID = 902
 JORDAN = "log10_discharge_cfs:USGS-05330000"
@@ -624,6 +628,65 @@ def test_expected_effort_replaces_the_recent_mean_the_model_keeps(
     assert [(a.candidate.name, a.value) for a in forecast.added_inputs] == [(PARTY_HOURS, used)]
 
 
+def _pooled() -> PooledModel:
+    """Snowy Owl's chance rises with the low, offset by -2 °F, and with log(participants);
+    Mallard's typical number is 10."""
+    terms = len(SHARED_TERMS)
+    scale = ((math.log(40), 2015.0, 0.5), (0.1, 5.0, 0.3))
+    owl = PooledSpecies((0.1,) + (0.0,) * (terms - 1) + (1.0, 0.0, 0.0), 0.0, *scale, False, 0.5)
+    mallard = PooledSpecies((0.0,) * (terms + 3), math.log(11), *scale, False, 0.0)
+    return PooledModel(
+        term_mean=(0.0,) * terms,
+        term_spread=(1.0,) * terms,
+        open_share=0.0,
+        offsets={"low_f": -2.0},
+        effort={},
+        chances=PooledFamily(100.0, {"Snowy Owl": owl}, {}, {}),
+        numbers=PooledFamily(300.0, {"Mallard": mallard}, {"Mallard": -0.5}, {"Mallard": 0.5}),
+        total=TotalCheck(10, -3.0, 4.0, 2.0, 2.5),
+    )
+
+
+def _model_forecast(conn: psycopg.Connection, circle: Circle, model: ForecastModel) -> Forecast:
+    return run_model_forecast(
+        conn, circle, lambda _: model, EXAMPLE_CIRCLE, COUNT_DATE, NOW, None, _sources([], {})
+    )
+
+
+def test_a_model_file_with_the_pooled_fit_forecasts_its_species_from_it(
+    conn: psycopg.Connection, requests: list[urllib.request.Request], tmp_path: Path
+) -> None:
+    model_file = _model_file(conn, tmp_path / "model.json")
+    pooled = replace(model_file.model, pooled=_pooled())
+
+    forecasts = [_model_forecast(conn, model_file.circle, m) for m in (model_file.model, pooled)]
+
+    current, from_pooled = ({s.species: s for s in f.species} for f in forecasts)
+    inputs = forecasts[1].pooled
+    assert inputs is not None
+    # The grid fixture gives 0 °C over the count hours and -10 °C only before them.
+    assert inputs.weather["low_f"] == pytest.approx(32.0)
+    # 44 counters: log(44 / 40) / 0.1 standard deviations above the mean.
+    owl_chance = 1 / (1 + math.exp(-(0.1 * (32.0 - 2.0) + math.log(44 / 40) / 0.1)))
+    assert from_pooled["Snowy Owl"].source is ChanceSource.POOLED
+    assert from_pooled["Snowy Owl"].chance == pytest.approx(owl_chance)
+    assert from_pooled["Snowy Owl"].chance_without_weather == current["Snowy Owl"].chance
+    mallard = from_pooled["Mallard"].number
+    assert mallard is not None and mallard.source is ChanceSource.POOLED
+    assert mallard.typical == pytest.approx(10.0)
+    assert mallard.low == pytest.approx(11 * math.exp(-0.5) - 1)
+    assert from_pooled["Smew"] == current["Smew"]
+    assert forecasts[1].total_check == TotalCheck(10, -3.0, 4.0, 2.0, 2.5)
+    # Turnout asks the pooled fit too: 10 more counters, with the same weather.
+    more = 1 / (1 + math.exp(-(0.1 * (32.0 - 2.0) + math.log(54 / 40) / 0.1)))
+    assert forecasts[1].turnout.extra_species == pytest.approx(more - owl_chance)
+    assert forecasts[0].pooled is None
+    document = json.loads(json.dumps(to_json(forecasts[1])))
+    assert document["pooled"]["strength"] == {"chances": 100.0, "numbers": 300.0}
+    assert set(document["pooled"]["inputs"]) == set(WEATHER_TERMS)
+    assert to_json(forecasts[0])["pooled"] is None
+
+
 def _keys(value: object) -> list[str]:
     """Every object key in a parsed JSON document."""
     if isinstance(value, dict):
@@ -714,6 +777,7 @@ def test_the_model_file_keeps_no_count_by_year_but_its_weather(
         "past_discharges",
         "past_high",
         "past_low",
+        "pooled",
         "precip_in",
         "recent",
         "recent_effort",

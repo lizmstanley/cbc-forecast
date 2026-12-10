@@ -129,14 +129,30 @@ from cbc_forecast.land_cover.load import (
 from cbc_forecast.model.candidates import circle_candidates
 from cbc_forecast.model.data import (
     load_counts,
+    load_found_species,
     load_freeze_by_dnr_lake_ice,
     load_freeze_by_lake_ice,
+    load_numbers_seen,
 )
 from cbc_forecast.model.report import load_species_groups, write_results
 from cbc_forecast.model.species_tests import species_tests
 from cbc_forecast.model.weather_detail import WEATHER_DETAILS
 from cbc_forecast.north_snow import load as north_snow
+from cbc_forecast.pooled.forecast_model import (
+    build_pooled_model,
+    recent_histories,
+    scores,
+    ships,
+)
+from cbc_forecast.pooled.past_weather import load_ice_predictors, load_past_stand_ins
 from cbc_forecast.pooled.report import write_pooled_results
+from cbc_forecast.pooled.stand_in_checks import (
+    check_stand_ins,
+    effort_hours,
+    held_out_stand_ins,
+    recorded_weather,
+)
+from cbc_forecast.pooled.stand_ins import offsets, recent_effort
 from cbc_forecast.pooled.table import region_table
 from cbc_forecast.pooled.validate import (
     chance_species,
@@ -198,7 +214,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.command == "forecast":
         _forecast(settings, args)
     elif args.command == "pooled-fit":
-        _pooled_fit(settings, args.download, args.region, args.out)
+        _pooled_fit(settings, args.download, args.region, args.out, args.model)
     elif isinstance(settings.results, AudubonResults) and settings.results.download is not None:
         _load_audubon_download(settings.results, settings.results.download, args.cache_dir)
     elif isinstance(settings.results, AudubonResults):
@@ -448,6 +464,12 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         default=DEFAULT_RESULTS_DIR,
         help=f"where pooled_fit.json is written (default {DEFAULT_RESULTS_DIR})",
+    )
+    pooled_fit.add_argument(
+        "--model",
+        type=Path,
+        help="the model file fit-model wrote; the pooled fit is added to it when it beats the"
+        " version without weather fed forecast weather",
     )
     forecast = commands.add_parser(
         "forecast",
@@ -902,14 +924,33 @@ def _fit_model(settings: CircleSettings, out: Path, model_path: Path) -> None:
 
 
 def _pooled_fit(
-    settings: CircleSettings, download: Path | None, regions: Sequence[str], out: Path
+    settings: CircleSettings,
+    download: Path | None,
+    regions: Sequence[str],
+    out: Path,
+    model_path: Path | None,
 ) -> None:
+    """Writes the results, then, with `model_path`, the pooled fit into the model file when
+    it beats the version without weather fed forecast stand-ins."""
     results = settings.results
     if not isinstance(results, AudubonResults):
         raise SystemExit("pooled-fit: the circle's settings name no Audubon download")
     path = download or results.download
     if path is None:
         raise SystemExit("pooled-fit: pass --download, or name the download in the settings")
+    model_file = None if model_path is None else _read_model(model_path, results)
+    with psycopg.connect(database_url()) as conn:
+        migrate(conn)
+        circle_id = _circle_id(conn, results)
+        past = load_past_stand_ins(conn, circle_id, settings)
+        ice_predictors = load_ice_predictors(conn, circle_id, settings)
+        found = load_found_species(conn, circle_id)
+        numbers_seen = load_numbers_seen(conn, circle_id)
+    if not past:
+        raise SystemExit(
+            "pooled-fit: no airport weather on the circle's past count days; run"
+            " load-airport-weather first"
+        )
     logger.info("reading the circles in %s from %s", ", ".join(regions), path)
     try:
         circles = read_region(path, set(regions), load_current_names())
@@ -920,6 +961,9 @@ def _pooled_fit(
         raise SystemExit(f"pooled-fit: circle {results.code} is not in {', '.join(regions)}")
     table = region_table(circles, sorted({s for count in own.counts for s in count.numbers}))
     scored = circle_rows(table, results.code)
+    recorded = recorded_weather(table, results.code)
+    hours = effort_hours(own)
+    checks = check_stand_ins(recorded, past, ice_predictors)
     logger.info("holding out each count year from every circle and refitting; this takes minutes")
     groups = load_species_groups()
     result = pooled_validation(
@@ -928,8 +972,44 @@ def _pooled_fit(
         chance_species(table, scored),
         number_species(table, scored),
         groups,
+        held_out_stand_ins(recorded, past, hours, sorted(set(table.year[scored].tolist()))),
     )
-    logger.info("results in %s", write_pooled_results(out, result, table, regions, groups))
+    logger.info("results in %s", write_pooled_results(out, result, table, regions, groups, checks))
+    for name, family in (("chances", result.chances), ("numbers", result.numbers)):
+        logger.info("%s, held-out scores with forecast stand-ins: %s", name, scores(family))
+    if model_file is None or model_path is None:
+        return
+    pooled = None
+    if ships(result):
+        for_year = model_file.model.for_year
+        pooled = build_pooled_model(
+            table,
+            result,
+            (offsets(recorded, past), recent_effort(hours, for_year)),
+            recent_histories(found, numbers_seen, for_year),
+        )
+    else:
+        logger.info(
+            "the pooled fit fed forecast stand-ins does not beat the version without weather;"
+            " %s keeps the current model alone",
+            model_path,
+        )
+    write_model_file(
+        model_path, replace(model_file, model=replace(model_file.model, pooled=pooled))
+    )
+    logger.info("model file %s %s the pooled fit", model_path, "has" if pooled else "leaves out")
+
+
+def _read_model(path: Path, results: AudubonResults) -> ModelFile:
+    try:
+        model_file = read_model_file(path)
+    except ModelFileError as err:
+        raise SystemExit(f"pooled-fit: {err}; run fit-model first") from err
+    try:
+        model_file.check_circle(path, results)
+    except ModelCircleError as err:
+        raise SystemExit(str(err)) from err
+    return model_file
 
 
 def _audubon_code(text: str) -> str:

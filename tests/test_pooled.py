@@ -15,14 +15,17 @@ from cbc_forecast.pooled.fit import (
     regional_fit,
     transferred_terms,
 )
+from cbc_forecast.pooled.forecast_model import build_pooled_model, recent_histories, ships
 from cbc_forecast.pooled.report import pooled_summary
 from cbc_forecast.pooled.solve import Array, Design, Family, Penalty, fit, fit_one
-from cbc_forecast.pooled.table import SHARED_TERMS, region_table
+from cbc_forecast.pooled.stand_in_checks import check_stand_ins, recorded_weather
+from cbc_forecast.pooled.table import SHARED_TERMS, RegionTable, region_table
 from cbc_forecast.pooled.validate import (
     ALONE,
     NESTED,
     STRENGTHS,
     WITHOUT_WEATHER,
+    FamilyResult,
     benjamini_hochberg,
     chance_species,
     circle_rows,
@@ -30,6 +33,7 @@ from cbc_forecast.pooled.validate import (
     number_species,
     pooled_validation,
     pooled_version,
+    stand_in_version,
 )
 
 RNG_SEED = 7
@@ -283,14 +287,28 @@ def test_the_regional_fit_finds_the_shared_cold_effect() -> None:
     assert junco[0] + junco[1] > 0.3
 
 
+def _recorded_stand_ins(table: RegionTable, code: str) -> dict[int, Array]:
+    own = table.circle == table.code_index(code)
+    return dict(zip(table.year[own].tolist(), table.shared[own], strict=True))
+
+
 def test_validation_scores_every_scored_year_and_summarizes_without_count_values() -> None:
     circles = _circles(counts=16)
     table = region_table(circles, [GOOSE, JUNCO])
     own = circle_rows(table, "ZZ00")
     chances, numbers = chance_species(table, own), number_species(table, own)
+    recorded = recorded_weather(table, "ZZ00")
 
-    result = pooled_validation(table, "ZZ00", chances, numbers, {GOOSE: "waterfowl"})
-    summary = pooled_summary(result, table, ["US-MN", "US-WI"], {GOOSE: "waterfowl"})
+    result = pooled_validation(
+        table, "ZZ00", chances, numbers, {GOOSE: "waterfowl"}, _recorded_stand_ins(table, "ZZ00")
+    )
+    summary = pooled_summary(
+        result,
+        table,
+        ["US-MN", "US-WI"],
+        {GOOSE: "waterfowl"},
+        check_stand_ins(recorded, recorded, {}),
+    )
 
     assert (result.chances.species, result.numbers.species) == ((JUNCO,), (GOOSE, JUNCO))
     assert result.chances.years == tuple(range(1960, 1975))
@@ -313,6 +331,15 @@ def test_validation_scores_every_scored_year_and_summarizes_without_count_values
             numbers_result.versions[pooled_version(strength)][row],
         )
     assert sum(summary["numbers"]["nested_strengths"].values()) == len(numbers_result.years)
+    # Stand-ins equal to what the counters recorded predict as the recorded weather does.
+    for family in (result.chances, result.numbers):
+        for strength in STRENGTHS:
+            np.testing.assert_allclose(
+                family.versions[stand_in_version(strength)],
+                family.versions[pooled_version(strength)],
+            )
+    assert summary["forecast"]["numbers"]["strength"] in STRENGTHS
+    assert summary["forecast"]["stand_ins"]["low_f"]["mean_absolute_error"] == 0.0
 
 
 def test_a_circle_history_can_leave_out_two_years() -> None:
@@ -354,7 +381,7 @@ def test_the_circle_side_never_fits_the_held_out_count() -> None:
         own = circle_rows(table, "ZZ00")
         results.append(
             pooled_validation(
-                table, "ZZ00", chance_species(table, own), number_species(table, own), {}
+                table, "ZZ00", chance_species(table, own), number_species(table, own), {}, {}
             ).numbers
         )
 
@@ -366,3 +393,75 @@ def test_the_circle_side_never_fits_the_held_out_count() -> None:
         np.testing.assert_allclose(
             results[0].versions[name][row], results[1].versions[name][row], err_msg=name
         )
+
+
+def test_the_stored_pooled_fit_predicts_as_the_circle_fit_on_every_year() -> None:
+    table = region_table(_circles(counts=16), [GOOSE, JUNCO])
+    own = circle_rows(table, "ZZ00")
+    result = pooled_validation(
+        table,
+        "ZZ00",
+        chance_species(table, own),
+        number_species(table, own),
+        {GOOSE: "waterfowl"},
+        {},
+    )
+    fold = make_fold(table, None)
+    last = int(np.flatnonzero(table.circle == 0)[-1])
+    histories = ({JUNCO: float(fold.rates[last, 1])}, {GOOSE: float(fold.log_numbers[last, 0])})
+    values = dict(zip(SHARED_TERMS, table.shared[last], strict=True))
+    weather = {t: v for t, v in values.items() if not t.startswith("log_")}
+    effort = {t: v for t, v in values.items() if t.startswith("log_")}
+
+    model = build_pooled_model(table, result, ({}, effort), histories)
+    chances, numbers = model.predict(
+        weather, round(math.exp(table.log_participants[last])), int(table.year[last])
+    )
+
+    data = circle_data(table, fold, 0, 0, Family.GAUSSIAN, is_water=True)
+    history = fold.log_numbers[table.circle == 0, 0]
+    pull = (model.numbers.strength, result.numbers.effects[0])
+    (expected,) = circle_predict(
+        data, history, ~np.isnan(history), len(data.years) - 1, Family.GAUSSIAN, [pull]
+    )
+    assert numbers[GOOSE][0] == pytest.approx(expected)
+    assert numbers[GOOSE][1] < numbers[GOOSE][0] < numbers[GOOSE][2]
+    assert 0 < chances[JUNCO] < 1
+    assert model.total.years == len(result.chances.years)
+
+
+def test_recent_histories_use_the_last_ten_counts_before_the_year() -> None:
+    found = {year: frozenset({GOOSE} if year % 2 else set()) for year in range(2000, 2020)}
+    numbers = {year: {GOOSE: 3} for year in range(2001, 2020, 2)}
+
+    rates, logs = recent_histories(found, numbers, 2015)
+
+    assert rates == {GOOSE: 0.5}
+    assert logs == {GOOSE: pytest.approx(math.log(4) / 2)}
+
+
+def _without_weather(family: FamilyResult, predicted: Array) -> FamilyResult:
+    return replace(family, versions={**family.versions, WITHOUT_WEATHER: predicted})
+
+
+def test_the_pooled_fit_ships_only_when_its_stand_in_scores_beat_without_weather() -> None:
+    table = region_table(_circles(counts=16), [GOOSE, JUNCO])
+    own = circle_rows(table, "ZZ00")
+    result = pooled_validation(
+        table, "ZZ00", chance_species(table, own), number_species(table, own), {}, {}
+    )
+    chances, numbers = result.chances, result.numbers
+
+    perfect = replace(
+        result,
+        chances=_without_weather(chances, chances.actual),
+        numbers=_without_weather(numbers, numbers.actual),
+    )
+    worst = replace(
+        result,
+        chances=_without_weather(chances, 1 - chances.actual),
+        numbers=_without_weather(numbers, numbers.actual + 5),
+    )
+    one_worse = replace(worst, numbers=perfect.numbers)
+
+    assert (ships(perfect), ships(worst), ships(one_worse)) == (False, True, False)
