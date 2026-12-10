@@ -28,6 +28,7 @@ from cbc_forecast.cbc_results.audubon import (
 from cbc_forecast.cbc_results.download import (
     AudubonDownloadError,
     CircleDownload,
+    RegionCircle,
     RegionRead,
     read_circle_place,
     read_download,
@@ -137,11 +138,14 @@ from cbc_forecast.land_cover.load import (
     circle_name,
     fetch_class_shares,
     mrlc_fetcher,
+    projected_centers,
     projected_circle,
     store_center,
     store_land_cover,
     stored_class_shares,
 )
+from cbc_forecast.land_cover.mrlc import CoverageFormatError, WcsExceptionError
+from cbc_forecast.land_cover.raster import RasterFormatError
 from cbc_forecast.model.candidates import circle_candidates
 from cbc_forecast.model.data import (
     load_counts,
@@ -170,6 +174,7 @@ from cbc_forecast.pooled.forecast_model import (
 )
 from cbc_forecast.pooled.ice import check_ice, final_ice_estimate, ice_rows
 from cbc_forecast.pooled.iemre import IemreFormatError, region_before_count
+from cbc_forecast.pooled.open_country import OpenCountry, region_open_country
 from cbc_forecast.pooled.past_weather import load_lakes_frozen, load_past_stand_ins
 from cbc_forecast.pooled.report import write_pooled_results
 from cbc_forecast.pooled.stand_in_checks import (
@@ -274,6 +279,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.model,
             args.cache_dir,
             args.add_weather,
+            args.land_cover_cache_dir if args.open_country_snow else None,
         )
     elif isinstance(settings.results, AudubonResults) and settings.results.download is not None:
         _load_audubon_download(settings.results, settings.results.download, args.cache_dir)
@@ -554,6 +560,18 @@ def _parser() -> argparse.ArgumentParser:
         default=[],
         help="a weather input to add to the fit: cloud cover, wind direction as its north and"
         " east parts, or the weakest wind; give it once per input",
+    )
+    pooled_fit.add_argument(
+        "--open-country-snow",
+        action="store_true",
+        help="test letting the snow depth effect differ with each circle's share of cropland,"
+        " pasture, and grassland, from Annual NLCD land cover; not with --model",
+    )
+    pooled_fit.add_argument(
+        "--land-cover-cache-dir",
+        type=Path,
+        default=DEFAULT_LAND_COVER_CACHE_DIR,
+        help=f"where fetched land cover rasters are kept (default {DEFAULT_LAND_COVER_CACHE_DIR})",
     )
     compare_pooled = commands.add_parser(
         "compare-pooled",
@@ -1095,12 +1113,20 @@ def _pooled_fit(
     model_path: Path | None,
     cache_dir: Path,
     added: Sequence[str],
+    land_cover_cache_dir: Path | None,
 ) -> None:
     """Writes the results, then, with `model_path`, the pooled fit into the model file when
     it beats the version without weather fed forecast stand-ins.
 
     @param added: the `ADDED_WEATHER` inputs the fit adds.
+    @param land_cover_cache_dir: where land cover rasters are kept, for a fit with the snow
+        depth by open country interaction; None for a fit without it.
     """
+    if land_cover_cache_dir is not None and model_path is not None:
+        raise SystemExit(
+            "pooled-fit: --open-country-snow is a test the forecast doesn't use; run it without"
+            " --model"
+        )
     results = settings.results
     if not isinstance(results, AudubonResults):
         raise SystemExit("pooled-fit: the circle's settings name no Audubon download")
@@ -1136,8 +1162,14 @@ def _pooled_fit(
         )
     if own is None:
         raise SystemExit(f"pooled-fit: circle {results.code} is not in {', '.join(regions)}")
+    open_country = (
+        None if land_cover_cache_dir is None else _open_country(land_cover_cache_dir, circles)
+    )
     table = region_table(
-        circles, sorted({s for count in own.counts for s in count.numbers}), pooled_terms(added)
+        circles,
+        sorted({s for count in own.counts for s in count.numbers}),
+        pooled_terms(added),
+        None if open_country is None else open_country.shares,
     )
     scored = circle_rows(table, results.code)
     recorded = recorded_weather(table, results.code)
@@ -1186,7 +1218,9 @@ def _pooled_fit(
     )
     logger.info(
         "results in %s",
-        write_pooled_results(out, result, table, regions, region.cutoffs, groups, checks),
+        write_pooled_results(
+            out, result, table, regions, region.cutoffs, groups, checks, open_country
+        ),
     )
     for name, family in (("chances", result.chances), ("numbers", result.numbers)):
         logger.info("%s, held-out scores with forecast stand-ins: %s", name, scores(family))
@@ -1218,6 +1252,29 @@ def _pooled_fit(
         model_path, replace(model_file, model=replace(model_file.model, pooled=pooled))
     )
     logger.info("model file %s %s the pooled fit", model_path, "has" if pooled else "leaves out")
+
+
+def _open_country(cache_dir: Path, circles: Sequence[RegionCircle]) -> OpenCountry:
+    logger.info("reading each circle's land cover; the first run fetches one raster per circle")
+    located = [(c.code, c.center) for c in circles if c.center is not None]
+    with psycopg.connect(database_url()) as conn:
+        projected = projected_centers(conn, [center for _, center in located])
+    try:
+        open_country = region_open_country(
+            mrlc_fetcher(cache_dir),
+            dict(zip((code for code, _ in located), projected, strict=True)),
+        )
+    except (CoverageFormatError, RasterFormatError, WcsExceptionError) as err:
+        raise SystemExit(f"pooled-fit: {err}") from err
+    if not open_country.shares:
+        raise SystemExit("pooled-fit: no circle in the regions has an open-country share")
+    logger.info(
+        "open-country shares from %d land cover for %d of %d circles",
+        open_country.year,
+        len(open_country.shares),
+        len(circles),
+    )
+    return open_country
 
 
 def _log_region(region: RegionRead, regions: Sequence[str]) -> None:

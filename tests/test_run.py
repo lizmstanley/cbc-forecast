@@ -12,6 +12,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from conftest import EXAMPLE_CIRCLE
 from test_init import DOWNLOAD, FOUND
 
 from cbc_forecast import cli
@@ -400,3 +401,18 @@ def test_a_misplaced_north_of_stops_the_command(
         cli._parser().parse_args(["pooled-fit", *arguments])
 
     assert message in capsys.readouterr().err
+
+
+def test_the_open_country_test_refuses_a_model_file_before_reading_anything() -> None:
+    with pytest.raises(SystemExit, match="--open-country-snow is a test the forecast doesn't use"):
+        cli._pooled_fit(
+            EXAMPLE_CIRCLE,
+            None,
+            ["US-MN"],
+            {},
+            Path("results"),
+            Path("models/bloomington.json"),
+            Path(".cache/iemre"),
+            [],
+            Path(".cache/mrlc"),
+        )

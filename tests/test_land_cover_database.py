@@ -10,6 +10,7 @@ from cbc_forecast.land_cover.load import (
     CircleNotLoadedError,
     ClassShare,
     LatLon,
+    projected_centers,
     projected_circle,
     store_center,
     store_land_cover,
@@ -105,3 +106,14 @@ def test_land_cover_for_a_circle_not_loaded_is_refused(conn: psycopg.Connection)
         projected_circle(conn, CIRCLE_ID + 1, CENTER)
     with pytest.raises(CircleNotLoadedError):
         store_land_cover(conn, CIRCLE_ID + 1, CENTER, SHARES)
+
+
+def test_projected_centers_match_one_circle_projections_in_order(conn: psycopg.Connection) -> None:
+    moved = LatLon(lat=45.0, lon=-93.0)
+
+    circles = projected_centers(conn, [moved, CENTER])
+
+    assert circles == [
+        pytest.approx(projected_circle(conn, CIRCLE_ID, moved)),
+        pytest.approx(projected_circle(conn, CIRCLE_ID, CENTER)),
+    ]

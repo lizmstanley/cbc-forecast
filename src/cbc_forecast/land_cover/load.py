@@ -8,6 +8,7 @@ import psycopg
 from cbc_forecast.fetch import CachedFetcher, Fetcher, PoliteDownloader, retrying
 from cbc_forecast.land_cover.mrlc import (
     Bounds,
+    Coverage,
     TruncatedDescriptionError,
     cache_file_name,
     check_exception_report,
@@ -123,21 +124,53 @@ def fetch_class_shares(fetcher: Fetcher, circle: Circle) -> tuple[ClassShare, ..
         off it.
     @raises UnknownLandCoverError: a pixel inside the circle is not an NLCD class.
     """
-    url = coverage_description_url()
-    coverage = parse_coverage_description(fetcher.get_bytes(url), url)
-    bounds = snapped_bounds(coverage, circle.x, circle.y, circle.radius_m)
+    coverage = fetch_coverage(fetcher)
     shares: list[ClassShare] = []
     for year in coverage.years:
-        url = land_cover_url(year, bounds)
-        raster = read_geotiff(fetcher.get_bytes(url), url)
-        _check_on_grid(raster, bounds, url)
-        counts = class_pixel_counts(raster, circle, url)
+        counts = year_class_counts(fetcher, coverage, circle, year)
         total = sum(counts.values())
         shares.extend(
             ClassShare(year, CLASSES[code], count, count / total)
             for code, count in sorted(counts.items())
         )
     return tuple(shares)
+
+
+def fetch_coverage(fetcher: Fetcher) -> Coverage:
+    """The years Annual NLCD covers and its grid.
+
+    @raises CoverageFormatError: the coverage description does not parse.
+    """
+    url = coverage_description_url()
+    return parse_coverage_description(fetcher.get_bytes(url), url)
+
+
+def year_class_counts(
+    fetcher: Fetcher, coverage: Coverage, circle: Circle, year: int
+) -> dict[int, int]:
+    """Pixels per NLCD class code inside the circle in one year.
+
+    @raises RasterFormatError: the GeoTIFF is not the expected grid, or is resampled off it.
+    @raises UnknownLandCoverError: a pixel inside the circle is not an NLCD class.
+    """
+    bounds = snapped_bounds(coverage, circle.x, circle.y, circle.radius_m)
+    url = land_cover_url(year, bounds)
+    raster = read_geotiff(fetcher.get_bytes(url), url)
+    _check_on_grid(raster, bounds, url)
+    return class_pixel_counts(raster, circle, url)
+
+
+def projected_centers(conn: psycopg.Connection, centers: Sequence[LatLon]) -> list[Circle]:
+    """Count circles around each center, in EPSG:5070, in the order given."""
+    rows = conn.execute(
+        "SELECT ST_X(p.center), ST_Y(p.center)"
+        " FROM unnest(%(lons)s::float8[], %(lats)s::float8[]) WITH ORDINALITY AS c(lon, lat, n),"
+        " LATERAL (SELECT ST_Transform("
+        "ST_SetSRID(ST_MakePoint(c.lon, c.lat), 4326), 5070) AS center) p"
+        " ORDER BY c.n",
+        {"lons": [c.lon for c in centers], "lats": [c.lat for c in centers]},
+    ).fetchall()
+    return [Circle(x=x, y=y, radius_m=CIRCLE_RADIUS_M) for x, y in rows]
 
 
 def store_center(conn: psycopg.Connection, circle_id: int, center: LatLon) -> None:

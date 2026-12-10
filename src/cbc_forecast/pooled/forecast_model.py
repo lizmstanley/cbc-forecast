@@ -31,6 +31,13 @@ from cbc_forecast.pooled.validate import (
 )
 
 
+class OpenCountryModelError(ValueError):
+    """The forecast has no snow depth by open country term, so a fit with it can't be stored."""
+
+    def __init__(self) -> None:
+        super().__init__("pooled model: the forecast has no snow depth by open country term")
+
+
 @dataclass(frozen=True)
 class PooledSpecies:
     """One species' pooled fit on every count of the circle.
@@ -121,7 +128,7 @@ class PooledModel:
 
         def predicted(species: PooledSpecies, family: Family) -> float:
             row = transferred_row(
-                values, mean, spread, self.open_share, species.is_water, self.terms
+                values, mean, spread, self.open_share, species.is_water, self.terms, None
             )
             local = (
                 np.array([math.log(participants), count_year, species.history])
@@ -166,11 +173,15 @@ def build_pooled_model(
     """Fits the circle on every count at each model's `forecast_strength`, toward the regional
     effects fitted on every year.
 
+
     @param stand_ins: the offsets and the recent effort the forecast adds to its weather.
     @param histories: found rates and mean log(number + 1) before the forecast year, from
         `recent_histories`.
     @param ice: by water ice term, its estimate, for the terms that beat the mean level.
+    @raises OpenCountryModelError: the table has open-country shares.
     """
+    if table.open_country is not None:
+        raise OpenCountryModelError()
     fold = make_fold(table, None)
     circle = table.code_index(result.circle)
     own = np.flatnonzero(table.circle == circle)

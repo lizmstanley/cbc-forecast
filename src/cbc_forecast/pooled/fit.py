@@ -12,17 +12,23 @@ PENALTY = 10.0
 # Weak, so a circle that found a species on every count still has a finite baseline.
 INTERCEPT_PENALTY = 0.1
 MIN_CIRCLE_COUNTS = 10
+SNOW_TERM = "snow_depth_in"
+OPEN_COUNTRY_TERM = f"{SNOW_TERM}_x_open_country"
 
 
-def transferred_terms(terms: Sequence[str], is_water: bool) -> tuple[str, ...]:
-    """The inputs whose regional effects a circle's fit shrinks toward: weather and effort,
-    and for a water species, each weather input times the circle's open-water share.
+def transferred_terms(
+    terms: Sequence[str], is_water: bool, has_open_country: bool
+) -> tuple[str, ...]:
+    """The inputs whose regional effects a circle's fit shrinks toward: weather and effort;
+    for a water species, each weather input times the circle's open-water share; and with
+    `has_open_country`, snow depth times the circle's open-country share.
 
     @param terms: the shared terms, weather first, as `pooled_terms` gives them.
     """
     weather = terms[: _weather_count(terms)]
-    interactions = tuple(f"{t}_x_open_water" for t in weather) if is_water else ()
-    return (*terms, *interactions)
+    water = tuple(f"{t}_x_open_water" for t in weather) if is_water else ()
+    country = (OPEN_COUNTRY_TERM,) if has_open_country else ()
+    return (*terms, *water, *country)
 
 
 def _weather_count(terms: Sequence[str]) -> int:
@@ -40,6 +46,8 @@ class Fold:
         the fitted rows' mean.
     @param open_share: each row's circle's share of fitted counts with moving water open or
         partly open, less the mean over circles.
+    @param country_share: each row's circle's open-country share less the mean over circles
+        with one, 0 when unknown; None when the table has no open-country shares.
     """
 
     held_out: int | None
@@ -47,6 +55,7 @@ class Fold:
     fitted: NDArray[np.bool_]
     z: Array
     open_share: Array
+    country_share: Array | None
     rates: Array
     log_numbers: Array
     mean: Array
@@ -67,6 +76,7 @@ def make_fold(table: RegionTable, held_out: int | None) -> Fold:
         fitted,
         z,
         _open_share(table, fitted),
+        _country_share(table),
         rates,
         log_numbers,
         mean,
@@ -83,6 +93,14 @@ def _open_share(table: RegionTable, fitted: NDArray[np.bool_]) -> Array:
         share = opens / counts
     share = np.nan_to_num(share, nan=float(_known_mean(share[:, None])[0]))
     return np.asarray((share - share.mean())[table.circle])
+
+
+def _country_share(table: RegionTable) -> Array | None:
+    if table.open_country is None:
+        return None
+    share = table.open_country
+    centered = np.nan_to_num(share - np.nanmean(share), nan=0.0)
+    return np.asarray(centered[table.circle])
 
 
 def _known_mean(values: Array) -> Array:
@@ -102,7 +120,9 @@ def regional_fit(
     """
     rows = _regional_rows(table, fold, species)
     if not rows.any():
-        return np.zeros(len(transferred_terms(table.terms, is_water)))
+        return np.zeros(
+            len(transferred_terms(table.terms, is_water, fold.country_share is not None))
+        )
     circles = table.circle[rows]
     group = np.cumsum(np.r_[0, circles[1:] != circles[:-1]]).astype(np.intp)
     participants = table.log_participants[rows]
@@ -279,6 +299,7 @@ def transferred_row(
     open_share: float,
     is_water: bool,
     terms: Sequence[str],
+    country_share: float | None,
 ) -> Array:
     """Shared term values as transferred terms, standardized by `mean` and `spread`; an
     unknown value (NaN) sits at the mean.
@@ -286,11 +307,11 @@ def transferred_row(
     @param values: by `terms`, as `pooled_terms` gives them.
     @param open_share: the circle's open-water share less the mean over circles, as `Fold`
         gives it.
+    @param country_share: the circle's open-country share less the mean over circles, as
+        `Fold` gives it; None without the interaction.
     """
     z = np.nan_to_num((values - mean) / spread, nan=0.0)
-    if not is_water:
-        return z
-    return np.asarray(np.r_[z, z[: _weather_count(terms)] * open_share])
+    return np.asarray(_with_interactions(z[None, :], terms, is_water, open_share, country_share)[0])
 
 
 def _local_values(data: CircleData, history: Array) -> Array:
@@ -298,10 +319,34 @@ def _local_values(data: CircleData, history: Array) -> Array:
 
 
 def _transferred(fold: Fold, rows: NDArray[np.bool_], is_water: bool) -> Array:
-    z = fold.z[rows]
-    if not is_water:
-        return z
-    return np.column_stack([z, z[:, : _weather_count(fold.terms)] * fold.open_share[rows, None]])
+    return _with_interactions(
+        fold.z[rows],
+        fold.terms,
+        is_water,
+        fold.open_share[rows],
+        None if fold.country_share is None else fold.country_share[rows],
+    )
+
+
+def _with_interactions(
+    z: Array,
+    terms: Sequence[str],
+    is_water: bool,
+    open_share: Array | float,
+    country_share: Array | float | None,
+) -> Array:
+    """Rows of standardized shared terms with the `transferred_terms` interactions after them.
+
+    @param open_share: by row, or one for every row.
+    @param country_share: the same; None without the interaction.
+    """
+    columns = [z]
+    if is_water:
+        columns.append(z[:, : _weather_count(terms)] * np.reshape(open_share, (-1, 1)))
+    if country_share is not None:
+        snow = z[:, [terms.index(SNOW_TERM)]]
+        columns.append(snow * np.reshape(country_share, (-1, 1)))
+    return np.column_stack(columns)
 
 
 def _history(fold: Fold, family: Family) -> Array:

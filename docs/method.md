@@ -620,6 +620,52 @@ Cloudy days go with more Blue Jays, juncos, cardinals, doves, Downy and Hairy Wo
 
 **The pick: run A stays.** The forecast and Bloomington's model file keep the 13 terms above. `pooled_fit.json` is run A again, with the same scores, now listing its terms.
 
+#### Snow depth by open country, tested
+
+[`pooled_fit_open_country.json`](../results/pooled_fit_open_country.json), from `cbc-forecast pooled-fit --open-country-snow`, compared with [`pooled_fit.json`](../results/pooled_fit.json) by `cbc-forecast compare-pooled` (see the [README](../README.md#learn-weather-from-nearby-circles)).
+
+Snow depth is Snow Bunting's strongest regional effect: more found with deeper snow, +0.40 in run A. Bloomington's own counts find it more often with no snow on the ground. One idea: deep snow pushes open-country birds onto plowed roadsides in farm circles, where car parties find them, while in a mostly developed circle they turn up on bare open ground in snowless years. Run A shares one snow slope across circles, so it can't see that.
+
+**Open country.** Each circle's share of cultivated crops, pasture and hay, and grassland (NLCD classes 82, 81, and 71) inside the 15-mile circle around its center in the Audubon download, from 2025 Annual NLCD land cover, the same source Bloomington's land cover comes from. One year per circle, since cover changes slowly next to the snow signal. 412 of the 416 circles in the three states have a share. The other 4 reach into Canada, outside the NLCD grid, and sit at the mean. The mean over circles is 47%. Bloomington's is 2%.
+
+**The term.** Snow depth times the circle's open-country share, measured from the mean share, for every species, as the open-water share works for waterfowl and gulls. Its effect is per standard deviation of snow depth (6 inches) per unit of share. A circle's snow effect is the snow depth effect plus that times its share less the mean, so Bloomington's is the snow depth effect minus 0.45 times the open-country effect. Everything else is run A.
+
+**The rule, set before the run.** The term ships when the fit with it, fed the forecast stand-ins at the forecast strength, scores no worse than run A on both chances and numbers over the same 50 held-out counts. It picked 100 for chances and 300 for numbers in all 50 years, as A did.
+
+**Scores on the same 50 counts.** Lower is better:
+
+| | A | A plus snow by open country |
+|---|---|---|
+| Chances, recorded weather | 0.1482 | 0.1482 |
+| Chances, stand-ins | 0.1471 | 0.1473 |
+| Numbers, recorded weather | 0.723 | 0.725 |
+| Numbers, stand-ins | 0.736 | 0.739 |
+
+| Compared | Chances: mean difference (95% range) | Numbers: mean difference (95% range) | Ships? |
+|---|---|---|---|
+| Open country minus A | +0.0002 (-0.0001 to +0.0005) | +0.0026 (+0.0004 to +0.0048) | no |
+
+It doesn't ship. Chances do slightly worse, and numbers do worse by more than the noise: the whole range sits above zero.
+
+**What the regional fit found.** The interaction is real for some species. Clear as above, adjusted over every effect in the run: 4 clear for chances (3 higher, 1 lower, of 71) and 9 for numbers (6 higher, 3 lower, of 72). The species the issue named:
+
+| Species | Model | Snow depth | Snow depth by open country | Snow effect at Bloomington |
+|---|---|---|---|---|
+| Snow Bunting | chances | +0.57 (SE 0.07) | **+1.33** (SE 0.20) | -0.03 |
+| Horned Lark | chances | +0.40 (SE 0.10) | +0.30 (SE 0.19), not clear | +0.27 |
+| Rough-legged Hawk | chances | -0.16 (SE 0.08), not clear | **+0.74** (SE 0.16) | -0.49 |
+| Rough-legged Hawk | numbers | -0.03 (SE 0.02), not clear | **+0.26** (SE 0.05) | -0.14 |
+
+Bold is clear. Run A had Snow Bunting at +0.40 and Horned Lark at +0.39 for snow depth, and Rough-legged Hawk at -0.21, clear. Snow Bunting and Horned Lark are found on too few Bloomington counts for a number model, and Lapland Longspur on too few for either, so the fit has none for them.
+
+- **Snow Bunting.** The idea holds in the region: in farm circles deep snow goes with many more Snow Buntings found, and at Bloomington's share the snow effect is about 0. That fits Bloomington's own counts better than run A's +0.40, yet the held-out chances don't improve.
+- **Rough-legged Hawk.** The same shape: in open country deep snow goes with more found and counted, and in developed circles with fewer. Run A's clear negative slope was the developed circles' side.
+- **Other species whose snow effect changes clearly.** Chances: Peregrine Falcon higher with more open country, American Herring Gull lower. Numbers: Ring-necked Pheasant, House Sparrow, Northern Cardinal, Peregrine Falcon, and Sharp-shinned Hawk higher; Canada Goose, Mallard, and American Kestrel lower.
+
+The other weather effects barely move: snow depth itself loses 1 clear lower effect for chances and 1 clear higher for numbers, and moving water frozen trades 1 clear lower for 1 clear higher in numbers. Three gull, waterfowl, or snow effects clear in A stop being clear: snow depth for Rough-legged Hawk chances, now carried by its interaction, snow depth for Hairy Woodpecker numbers, and snow falling for Black-capped Chickadee numbers.
+
+**The pick: run A stays.** The interaction describes the region well for a few open-country species, but it makes Bloomington's held-out predictions worse, so the forecast and Bloomington's model file keep the 13 terms above. `pooled-fit --open-country-snow` stays as a test and refuses `--model`.
+
 > CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
 
 ## Known limits
