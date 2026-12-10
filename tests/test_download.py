@@ -12,7 +12,9 @@ import pytest
 from cbc_forecast.cbc_results.audubon import AudubonFileError, AudubonResultsError
 from cbc_forecast.cbc_results.download import (
     AudubonDownloadError,
+    CountDayWeather,
     read_download,
+    read_region,
     read_report_files,
 )
 from cbc_forecast.cbc_results.load import AudubonCircle, EffortDetail, SpeciesCount
@@ -377,3 +379,134 @@ def test_a_count_whose_only_travel_row_names_no_way_of_travel_has_unknown_miles(
 
     detail = _effort(folder)[1][1]
     assert (detail.foot_miles, detail.car_miles) == (None, None)
+
+
+def test_a_region_loads_each_circle_in_it_with_numbers_effort_and_weather() -> None:
+    (circle,) = read_region(DOWNLOAD, {"US-MN"}, NAMES)
+
+    assert (circle.code, circle.region) == ("ZZEX", "US-MN")
+    # Count 126 found nothing; Thayer's Gull on count 124 was count week only.
+    assert [(c.count_number, c.year, dict(c.numbers)) for c in circle.counts] == [
+        (124, 2023, {"Canada Goose": 1204, "Dark-eyed Junco": 2}),
+        (125, 2024, {"Canada Goose": 880}),
+    ]
+    first, second = circle.counts
+    # The duplicate car row counts once.
+    assert (first.participants, first.foot_hours, first.car_hours) == (
+        31,
+        Decimal("20.5"),
+        Decimal("42"),
+    )
+    assert (first.feeder_hours, first.owling_hours) == (Decimal(1), Decimal(0))
+    assert first.weather == CountDayWeather(
+        low_f=-4,
+        high_f=12,
+        max_wind_mph=15,
+        snow_depth_in=Decimal("4.50"),
+        still_water="frozen",
+        moving_water="partly_open",
+        snow_falling="heavy",
+        rain_falling="none",
+        fog=False,
+    )
+    # No travel rows: hours unknown, not 0.
+    assert (second.participants, second.foot_hours, second.car_hours) == (28, None, None)
+    assert second.weather is not None
+    assert (second.weather.moving_water, second.weather.rain_falling, second.weather.fog) == (
+        None,
+        "heavy",
+        True,
+    )
+
+
+def test_a_region_reads_only_its_own_circles() -> None:
+    circles = read_region(DOWNLOAD, {"US-NE", "US-MN"}, NAMES)
+
+    assert [(c.code, c.region, len(c.counts)) for c in circles] == [
+        ("ZZEX", "US-MN", 2),
+        ("ZZOT", "US-NE", 2),
+    ]
+    assert read_region(DOWNLOAD, {"US-WI"}, NAMES) == ()
+
+
+def test_a_region_circle_with_a_species_row_that_does_not_parse_is_left_out(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = _copy(tmp_path)
+    _replace(folder, "Circle_Species_Report", "US,125,12/14/2024 0:00:00", "US,125,not a date")
+
+    with caplog.at_level(logging.WARNING):
+        circles = read_region(folder, {"US-NE", "US-MN"}, NAMES)
+
+    assert [c.code for c in circles] == ["ZZOT"]
+    assert "leaving out circle ZZEX" in caplog.text
+
+
+def _add_species_row(folder: Path, number: str) -> None:
+    path = folder / f"{PREFIX}Circle_Species_Report.csv"
+    with path.open("a", encoding="utf-8") as report:
+        report.write(
+            "8,ZZEX,Example Lake,45.0002,-93.0002,US-MN,US,125,12/14/2024 0:00:00,"
+            f"Canada Goose,Branta canadensis,{number},1,\n"
+        )
+
+
+def test_a_repeated_species_row_in_a_region_counts_once(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    _add_species_row(folder, "880")
+
+    (circle,) = read_region(folder, {"US-MN"}, NAMES)
+
+    assert circle.counts[1].numbers == {"Canada Goose": 880}
+
+
+def test_a_region_count_listing_a_species_twice_with_two_numbers_is_left_out(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = _copy(tmp_path)
+    _add_species_row(folder, "12")
+
+    with caplog.at_level(logging.WARNING):
+        (circle,) = read_region(folder, {"US-MN"}, NAMES)
+
+    # The circle keeps its other count.
+    assert [c.count_number for c in circle.counts] == [124]
+    assert "leaving out 1 counts in 1 circles that list a name twice" in caplog.text
+
+
+def test_a_blank_repeat_of_a_found_species_keeps_the_count(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    _add_species_row(folder, "")
+
+    (circle,) = read_region(folder, {"US-MN"}, NAMES)
+
+    assert circle.counts[1].numbers == {"Canada Goose": 880}
+
+
+def test_one_bad_effort_value_leaves_only_that_value_unknown(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    _replace(
+        folder, "Effort_Many_Types_Report", "foot,10.000000000000000,Miles,20.5", "foot,10,Miles,x"
+    )
+
+    (circle,) = read_region(folder, {"US-MN"}, NAMES)
+
+    first = circle.counts[0]
+    assert (first.participants, first.foot_hours, first.car_hours) == (31, None, Decimal(42))
+
+
+def test_region_weather_rows_that_differ_leave_that_count_weather_unknown(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = _copy(tmp_path)
+    path = folder / f"{PREFIX}Weather_Report.csv"
+    with path.open("a", encoding="utf-8") as report:
+        report.write(
+            "5,ZZEX,Example Lake,124,0,1,0,1,Calm,0,0,Open,Open,Clear,Clear,None,None,None,None\n"
+        )
+
+    with caplog.at_level(logging.WARNING):
+        (circle,) = read_region(folder, {"US-MN"}, NAMES)
+
+    assert [c.weather is None for c in circle.counts] == [True, False]
+    assert "circle ZZEX count 124 weather rows differ" in caplog.text

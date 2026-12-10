@@ -657,6 +657,17 @@ total_range = (prediction.total_low, prediction.expected_total, prediction.total
 
 Bird data: the MOU's published CBC results, or for a circle loaded from Audubon data, Audubon's CBC data with its credit line and citation above, plus the MOU's published CBC results when a supplement added counts from them. Weather data courtesy of the Iowa Environmental Mesonet, Iowa State University.
 
+## Learn weather from nearby circles
+
+```sh
+cbc-forecast pooled-fit --circle mnbl --region US-MN --region US-WI --region US-IA \
+  --download audubon/20250205_FullSet_AllCountries_AllYears_CBC_Data_Request
+```
+
+One circle's 50 or 60 counts can't tell a real weather effect from noise. This learns weather and effort effects from every circle in the regions you name, then checks whether a fit for your circle that leans on them predicts your circle's held-out counts better. It reads only the Audubon download, zip or unzipped folder (`--download`, or the circle's `[audubon_download]` path), and needs no database: count-day weather as the counters recorded it, field counters, and party hours on foot, by car, at feeders, and owling. Regions are the download's `subnational_code` values. Your circle has to be in one of them.
+
+Each count year is held out in turn from every circle, and in a year your circle has a count, its fit predicts that count. It writes `pooled_fit.json` to `results/` (`--out` to change it): the scores of each version on your circle's held-out counts, with the strength of the pull toward the region picked for each held-out year from the other years, and the regional effects with how clearly each is measured. The file holds only summary scores and effect sizes, never a count's own values. It takes about 15 minutes for three states. It doesn't change the forecast. See [`docs/method.md`](docs/method.md#weather-learned-from-nearby-circles) for the method and Bloomington's results.
+
 ## Forecast a count
 
 ```sh
