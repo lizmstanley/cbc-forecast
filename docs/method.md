@@ -35,6 +35,7 @@ Each circle's settings name its weather stations, river gauges, and lakes, and `
 
 - **Count day and the two weeks before:** hourly airport observations (ASOS) from Minneapolis-St. Paul, with Flying Cloud filling an hour MSP missed, from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM). A day needs at least 20 hourly readings to get a low, high, or mean wind. Freezing degree-days are the sum over the 14 days before the count of max(0, 32 °F minus the day's mean temperature).
 - **Snow depth and precipitation:** IEM's daily climate record for the Minneapolis-St. Paul area, which covers every count season. A trace loads as 0.0001, as IEM reports it.
+- **Weather detail:** the same hourly reports also carry wind direction, gusts, and present-weather codes (such as `-SN BR` for light snow and mist), from 1968 on. See [Weather one input at a time](#weather-one-input-at-a-time).
 - **Weather the counters recorded:** the Audubon download's weather report, and for the MOU's counts the weather summary in its published results, give temperature, wind, snow, ice, cloud, and precipitation as the counters saw them. The MOU's codes change style across years, so one mapping file turns each code into one stored value, and an unknown code stops the load. Placeholder rows of zeros and blanks are dropped. This record isn't a model input, since no forecast gives it, but it's used to check how well freezing degree-days track ice (below).
 - **Before a count:** the [National Weather Service](https://www.weather.gov/documentation/services-web-api) hourly forecast for the circle center supplies the count day's low, high, mean wind, and precipitation, and fills the freezing degree-day days not yet observed. For hours past the end of the NWS forecast, about a week out, the [Open-Meteo](https://open-meteo.com) 16-day forecast for the center fills in, so the forecast can run about two weeks before the count. A count day the NWS forecast doesn't fully reach takes all its forecast hours from Open-Meteo. On count day itself, the low, high, and mean wind use the hours already observed at the airport and the forecast for the rest. Snow depth is the latest observed depth before count day plus forecast snowfall to count day, with no settling or melt, so it's rough.
 
@@ -156,6 +157,40 @@ Two species get a single test each, with its direction stated here first. For ea
 - **Common Goldeneye and freezing degree-days:** after allowing for the trend and turnout, more goldeneyes are found on counts after more freezing degree-days.
 
 Regional lake ice stands for "a wider freeze-up" in the species tests because it covers nearly every count, and the upstream river ice covers only counts from 1991.
+
+### Weather one input at a time
+
+Weather is tested as one block of six inputs, and one input that matters can hide in a block where the other five add noise. So wind is also tested alone, with seven more weather details from the hourly airport reports:
+
+| Measure | What it is |
+|---|---|
+| Mean wind, tested alone | The count day's mean wind, the same value the weather block uses |
+| Count hours with snow | The share of reports from 7 AM to 5 PM with snow falling (`SN`, `SG`, `SHSN`); blowing snow alone doesn't count |
+| Count hours with rain | The same share for rain or drizzle (`RA`, `DZ`, `SHRA`) that isn't freezing |
+| Count hours with freezing rain | The same share for freezing rain or drizzle (`FZRA`, `FZDZ`) |
+| Count hours with fog | The same share for fog in any form (`FG`, `FZFG`); mist (`BR`) and fog in the vicinity don't count |
+| Strongest wind or gust | The highest gust in count hours, or sustained wind where it's higher; a report with no gust had none to report |
+| Lowest wind chill | The lowest wind chill in count hours, by the NWS formula, which applies at 50 °F and below with 3 mph of wind or more |
+| Wind from the north, 3 days before | The mean wind component from the north over the 3 days before the count, in mph; a south wind is negative |
+
+Count hours are 7 AM to 5 PM local time, when count parties are out. A count-hour measure needs 8 of those 10 hourly reports, and the wind from the north needs 60 of the 72 hours before. Each measure comes from the first hourly station with enough reports, as for the weather block.
+
+Each measure is added alone to the version without weather, for every group, and tested by the same within-decade shuffles. These tests are corrected as their own family, 8 groups times 8 measures, 64 tests, so adding them leaves the 40 weather and candidate tests as they were. With 64 tests a lone pass needs a p-value under 0.05 / 64, which 999 shuffles can't give, so each family gets enough shuffles, in steps of 1,000, that a test no shuffle beats can pass alone: 999 for the 40 tests and 1,999 for the 64. A measure that passes for a group is added like a candidate, except to a group that already takes weather, since it was tested against the version without.
+
+The effect each measure is expected to have, set down before the tests ran. A CBC measures birds found, so each one is about what counters find, not how many birds are around:
+
+| Measure | Expected effect |
+|---|---|
+| Mean wind | Stronger wind means fewer small birds found (ground feeders, finches and irruptives, woodpeckers, and other) and lower numbers of them: they keep to cover, and counters hear fewer calls |
+| Snow | More hours of snow means fewer small birds found and lower numbers |
+| Rain | More hours of rain means fewer small birds found and lower numbers |
+| Freezing rain | More hours of freezing rain means fewer small birds found and lower numbers |
+| Fog | More hours of fog means fewer waterfowl and gulls found and lower numbers, since birds out on open water can't be seen |
+| Strongest wind or gust | Stronger gusts mean fewer small birds found and lower numbers |
+| Lowest wind chill | A colder wind chill means fewer small birds found and lower numbers |
+| Wind from the north | A stronger north wind before the count means more finches and irruptives, owls, and raptors found, and fewer waterfowl |
+
+A test's real change shows whether the measure helps the predictions, not which way it pushes them. The direction comes from the measure's coefficient when it's added alone to the version without weather and fitted to every count, in [`weather_detail.json`](../results/weather_detail.json).
 
 ## Results
 
