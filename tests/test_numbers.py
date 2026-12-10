@@ -11,6 +11,7 @@ from sklearn.preprocessing import StandardScaler
 
 from cbc_forecast.forecast.number_report import write_number_results
 from cbc_forecast.forecast.numbers import StoredNumbers, fit_numbers, forecast_numbers
+from cbc_forecast.model import permutation
 from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.numbers import (
@@ -176,6 +177,18 @@ def test_group_totals_pass_for_the_measure_that_moves_them() -> None:
     assert {(FREEZING, "gulls"), (OPEN_WATER, "divers")} <= passed
     assert not any(group == "waterfowl" for _, group in passed)
     assert len(tests) == 3 * 3
+
+
+def test_group_totals_run_enough_shuffles_for_their_family(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A smaller step makes the family's shuffle count depend on its size: 9 tests need 179.
+    monkeypatch.setattr(permutation, "SHUFFLES_STEP", 20)
+
+    tests = group_total_tests(_counts(), GROUPS, [OPEN_WATER_CANDIDATE])
+
+    assert {t.shuffles for t in tests} == {179}
+    assert (OPEN_WATER, "divers") in {(t.measure, t.group) for t in tests if t.passes}
 
 
 def test_group_totals_test_a_candidate_only_for_its_own_groups() -> None:
