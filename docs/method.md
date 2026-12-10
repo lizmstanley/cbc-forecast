@@ -479,6 +479,66 @@ With the stand-ins, the pooled fit still beats the version without weather on bo
 
 The species total takes the pooled fit's own held-out check: its error on the 50 counts with the stand-ins, with each species not in the fit at its found rate over the 10 counts before.
 
+#### Michigan and Illinois, tested
+
+[`pooled_fit.json`](../results/pooled_fit.json) (run A), [`pooled_fit_b_mi.json`](../results/pooled_fit_b_mi.json), [`pooled_fit_c_mi_north_il.json`](../results/pooled_fit_c_mi_north_il.json), and [`pooled_fit_d_mi_il.json`](../results/pooled_fit_d_mi_il.json), from `cbc-forecast pooled-fit`, compared with `cbc-forecast compare-pooled` (see the [README](../README.md#learn-weather-from-nearby-circles)).
+
+More circles give the regional fit more counts to learn weather from. But Michigan's lake-effect snow and open Great Lakes may pull the shared weather effects away from what holds at Bloomington. So the fit above was run four times with nothing changed but the regions, each scored on the same 50 counts:
+
+| Run | Regions | Circles | Counts |
+|---|---|---|---|
+| A | Minnesota, Wisconsin, Iowa | 187 | 6,557 |
+| B | A plus Michigan | 264 | 9,156 |
+| C | B plus the Illinois circles north of 40.7° N | 297 | 10,309 |
+| D | B plus all of Illinois | 333 | 11,446 |
+
+Michigan adds 77 circles and 2,599 counts. All of Illinois adds 69 circles and 2,290 counts; north of 40.7° N, 33 circles and 1,153 counts, after the cutoff left out 83 of the download's 163 Illinois circles. Circles count here as above, with at least 10 fitted counts. Each run picked the same strengths, 100 for chances and 300 for numbers, in all 50 years.
+
+**The rule, set before the runs.** The comparison is on what ships: the pooled fit fed forecast stand-ins at the forecast strength. For each held-out year, the run's score minus run A's; the mean of those 50 differences; and its 95% range from 10,000 resamplings of the 50 years, with a fixed seed. A run beats A when its range for numbers stays below zero and its chances score is no worse than A's. The smallest region set that beats A is picked, and D only if it beats C the same way.
+
+**Scores on the same 50 counts.** Lower is better:
+
+| | A | B | C | D |
+|---|---|---|---|---|
+| Chances, recorded weather | 0.1482 | 0.1477 | 0.1476 | 0.1474 |
+| Chances, stand-ins | 0.1471 | 0.1466 | 0.1465 | 0.1466 |
+| Numbers, recorded weather | 0.723 | 0.721 | 0.720 | 0.720 |
+| Numbers, stand-ins | 0.739 | 0.737 | 0.736 | 0.738 |
+
+**Year by year, with the stand-ins:**
+
+| Compared | Chances: mean difference (95% range) | Numbers: mean difference (95% range) | Beats? |
+|---|---|---|---|
+| B minus A | -0.0004 (-0.0010 to +0.0001) | -0.0023 (-0.0069 to +0.0021) | no |
+| C minus A | -0.0005 (-0.0012 to +0.0001) | -0.0028 (-0.0080 to +0.0020) | no |
+| D minus A | -0.0004 (-0.0012 to +0.0002) | -0.0014 (-0.0081 to +0.0051) | no |
+| D minus C | +0.0001 (-0.0001 to +0.0003) | +0.0013 (-0.0006 to +0.0037) | no |
+
+Every added set scores a little better than A on both, but no numbers range stays below zero. The gains are a few thousandths, against year-to-year swings that span zero. With the stand-ins, all of Illinois does slightly worse than its northern half: chances 0.1466 against 0.1465, numbers 0.738 against 0.736.
+
+**Clear regional effects.** Clear as above, adjusted over the same 1,148 effects for chances and 1,116 for numbers in every run. More counts make more effects clear: 131 for chances in A, 200 in B, 207 in C, and 224 in D; 267 for numbers in A, then 324, 335, and 358. For the weather inputs, clear lower and clear higher:
+
+| Input | Chances A | B | C | D | Numbers A | B | C | D |
+|---|---|---|---|---|---|---|---|---|
+| Moving water frozen | 12, 0 | 14, 0 | 13, 0 | 15, 0 | 12, 1 | 16, 1 | 13, 1 | 17, 1 |
+| Still water frozen | 5, 2 | 11, 7 | 11, 6 | 11, 7 | 10, 7 | 13, 9 | 12, 12 | 13, 12 |
+| Snow depth | 8, 2 | 7, 4 | 10, 5 | 11, 4 | 14, 6 | 13, 8 | 15, 7 | 15, 8 |
+| Strongest wind | 3, 0 | 7, 0 | 9, 1 | 8, 0 | 20, 1 | 28, 1 | 31, 1 | 31, 1 |
+| Rain falling | 2, 0 | 5, 0 | 8, 0 | 8, 0 | 13, 0 | 17, 0 | 18, 0 | 20, 0 |
+| Snow falling | 2, 0 | 2, 0 | 3, 0 | 3, 0 | 8, 4 | 13, 5 | 11, 5 | 12, 5 |
+| Fog | 1, 0 | 3, 0 | 3, 0 | 5, 0 | 6, 0 | 10, 0 | 8, 0 | 8, 0 |
+| High temperature | 1, 3 | 0, 4 | 0, 2 | 1, 2 | 2, 9 | 4, 6 | 5, 5 | 5, 10 |
+| Low temperature | 0, 1 | 3, 2 | 2, 2 | 3, 2 | 2, 2 | 1, 3 | 1, 3 | 2, 4 |
+
+**Gull, waterfowl, and snow effects that changed.** Each gull or waterfowl weather effect, and each snow depth or snow falling effect, clear in A, checked in the other runs. None is clear with the opposite sign in any run. Some stop being clear: 14 from A to B, 20 from A to C, 14 from A to D. From A to B:
+
+- Chances: snow depth for Merlin and Rough-legged Hawk, snow falling for Peregrine Falcon, moving water frozen for Northern Pintail.
+- Numbers: snow depth for Belted Kingfisher, Glaucous Gull, and Merlin; snow depth times open water for Canada Goose; snow falling for Purple Finch and Red-winged Blackbird; still water frozen, and moving water frozen times open water, for Snow Goose; the low for Iceland Gull; rain for Mallard.
+
+Far more effects become clear than stop. So Michigan doesn't turn Bloomington's gull and waterfowl slopes around, but it does move some of them enough to lose them.
+
+**The pick: Minnesota, Wisconsin, and Iowa stay.** No added set beats A by the rule above, so the forecast keeps run A, and Bloomington's model file and the numbers above stay as they were. C comes closest, but a gain of 0.003 in numbers with a range from -0.008 to +0.002 can't be told from noise on 50 counts.
+
 > CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
 
 ## Known limits

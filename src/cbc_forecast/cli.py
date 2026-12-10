@@ -1,5 +1,6 @@
 import argparse
 import http.client
+import json
 import logging
 import math
 import os
@@ -153,6 +154,14 @@ from cbc_forecast.model.report import load_species_groups, write_results
 from cbc_forecast.model.species_tests import species_tests
 from cbc_forecast.model.weather_detail import WEATHER_DETAILS
 from cbc_forecast.north_snow import load as north_snow
+from cbc_forecast.pooled.compare import (
+    MismatchedCircleError,
+    MismatchedSpeciesError,
+    MismatchedYearsError,
+    PooledFileError,
+    compare_files,
+    report_lines,
+)
 from cbc_forecast.pooled.forecast_model import (
     build_pooled_model,
     recent_histories,
@@ -227,6 +236,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "try":
         _try(args)
+        return 0
+    if args.command == "compare-pooled":
+        _compare_pooled(args.base, args.run)
         return 0
     settings = _circle_settings(args.circle)
     if args.command == "load-weather":
@@ -514,6 +526,13 @@ def _parser() -> argparse.ArgumentParser:
         help="the model file fit-model wrote; the pooled fit is added to it when it beats the"
         " version without weather fed forecast weather",
     )
+    compare_pooled = commands.add_parser(
+        "compare-pooled",
+        help="compare two pooled_fit.json files year by year on the pooled fit fed forecast"
+        " stand-ins, with a bootstrap range over the held-out years",
+    )
+    compare_pooled.add_argument("base", type=Path, help="the pooled_fit.json to compare against")
+    compare_pooled.add_argument("run", type=Path, help="the pooled_fit.json to compare")
     forecast = commands.add_parser(
         "forecast",
         parents=[circle_option, count_options],
@@ -1020,6 +1039,22 @@ def _fit_model(settings: CircleSettings, out: Path, model_path: Path) -> None:
         len(numbers.selection.added),
     )
     logger.info("results in %s; model file %s, for counts after %d", out, model_path, for_year - 1)
+
+
+def _compare_pooled(base: Path, run: Path) -> None:
+    try:
+        comparison = compare_files(base, run, load_species_groups())
+    except (OSError, json.JSONDecodeError) as err:
+        raise SystemExit(f"compare-pooled: {err}") from err
+    except (
+        PooledFileError,
+        MismatchedCircleError,
+        MismatchedYearsError,
+        MismatchedSpeciesError,
+    ) as err:
+        raise SystemExit(str(err)) from err
+    for line in report_lines(comparison):
+        logger.info("%s", line)
 
 
 def _pooled_fit(
