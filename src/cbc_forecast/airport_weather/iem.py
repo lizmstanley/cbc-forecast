@@ -8,7 +8,8 @@ from zoneinfo import ZoneInfo
 IEM_URL = "https://mesonet.agron.iastate.edu/cgi-bin/request/"
 DAYS_BEFORE = 14
 MISSING = "M"
-HOURLY_COLUMNS = ["station", "valid", "tmpf", "sknt"]
+HOURLY_DATA = ["tmpf", "sknt", "drct", "gust", "wxcodes"]
+HOURLY_COLUMNS = ["station", "valid", *HOURLY_DATA]
 DAILY_COLUMNS = ["station", "station_name", "day", "doy", "snowd", "precip"]
 
 
@@ -47,6 +48,9 @@ class HourlyObservation:
     observed_at: datetime
     temperature_f: float | None
     wind_speed_kt: float | None
+    wind_direction_deg: float | None
+    gust_kt: float | None
+    present_weather: str | None
 
 
 @dataclass(frozen=True)
@@ -62,8 +66,7 @@ def hourly_url(station: str, window: Window) -> str:
     query = urlencode(
         [
             ("station", station),
-            ("data", "tmpf"),
-            ("data", "sknt"),
+            *(("data", name) for name in HOURLY_DATA),
             ("sts", _utc_text(window.starts_at)),
             ("ets", _utc_text(window.ends_at)),
             ("tz", "Etc/UTC"),
@@ -109,6 +112,9 @@ def parse_hourly(
             observed_at=_utc_timestamp(row["valid"], url),
             temperature_f=_reading(row["tmpf"], url),
             wind_speed_kt=_reading(row["sknt"], url),
+            wind_direction_deg=_reading(row["drct"], url),
+            gust_kt=_reading(row["gust"], url),
+            present_weather=None if row["wxcodes"] == MISSING else row["wxcodes"],
         )
         for row in _rows(body, url, HOURLY_COLUMNS, (station,))
     )

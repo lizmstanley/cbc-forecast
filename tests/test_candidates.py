@@ -102,6 +102,25 @@ def test_a_candidate_needs_a_value_on_half_the_counts_with_inputs(
     assert has_enough_values(gaps + no_inputs, OPEN_WATER) is is_enough
 
 
+def test_weather_details_are_kept_apart_from_the_candidates_and_their_report(
+    tmp_path: Path,
+) -> None:
+    counts = _counts()
+    detail = Candidate(OPEN_WATER, "open water")
+    empty = Candidate("empty", "a detail with no readings")
+    groups = {"Common Goldeneye": "waterfowl", "Gadwall": "dabblers", "Mallard": "dabblers"}
+
+    models = fit_models(counts, [], groups, [detail, empty])
+    write_candidate_results(tmp_path, models, counts, groups)
+
+    assert (models.tested, models.untested, models.tested_details) == ((), (), (detail,))
+    assert {t.measure for t in models.tests if t.is_weather_detail} == {OPEN_WATER}
+    summary = json.loads((tmp_path / "candidates.json").read_text(encoding="utf-8"))
+    assert (summary["tested"], summary["untested"]) == ({}, {})
+    rows = (tmp_path / "measure_tests.csv").read_text(encoding="utf-8").splitlines()
+    assert [row.split(",")[0] for row in rows[1:]] == ["weather", "weather"]
+
+
 def test_a_measure_that_predicts_a_group_is_added_to_it_and_reported(tmp_path: Path) -> None:
     counts = _counts()
     empty = Candidate("empty", "a measure with no readings")

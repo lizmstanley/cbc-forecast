@@ -162,7 +162,7 @@ def test_mou_circle_loaded_without_marks_says_to_load_again(conn: psycopg.Connec
 def test_migrate_applies_each_migration_once(conn: psycopg.Connection) -> None:
     assert migrate(conn) == []
     row = conn.execute("SELECT max(version) FROM public.schema_migration").fetchone()
-    assert row == (15,)
+    assert row == (16,)
 
 
 def test_audubon_circle_keeps_its_id_and_rows_across_reloads(conn: psycopg.Connection) -> None:

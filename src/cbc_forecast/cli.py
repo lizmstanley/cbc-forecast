@@ -87,6 +87,7 @@ from cbc_forecast.forecast.data import (
     last_count_year,
     load_circle,
 )
+from cbc_forecast.forecast.detail_report import write_weather_detail_results
 from cbc_forecast.forecast.ebird import KEY_VARIABLE, keyed_downloader
 from cbc_forecast.forecast.files import write_forecast
 from cbc_forecast.forecast.freeze_report import write_regional_freeze
@@ -129,6 +130,7 @@ from cbc_forecast.model.data import (
 )
 from cbc_forecast.model.report import load_species_groups, write_results
 from cbc_forecast.model.species_tests import species_tests
+from cbc_forecast.model.weather_detail import WEATHER_DETAILS
 from cbc_forecast.north_snow import load as north_snow
 from cbc_forecast.rivers.load import fetch_window as fetch_river_window
 from cbc_forecast.rivers.load import store_windows as store_river_windows
@@ -754,11 +756,11 @@ def _fit_model(settings: CircleSettings, out: Path, model_path: Path) -> None:
     ) as err:
         raise SystemExit(str(err)) from err
     logger.info(
-        "fitting and validating both model versions and testing weather and each candidate"
-        " measure by species group; this takes several minutes"
+        "fitting and validating both model versions and testing weather, each candidate"
+        " measure, and each weather detail by species group; this takes about an hour"
     )
     groups = load_species_groups()
-    models = fit_models(counts, circle_candidates(settings), groups)
+    models = fit_models(counts, circle_candidates(settings), groups, WEATHER_DETAILS)
     model, validation = models.weather, models.validation
     write_results(
         out,
@@ -772,6 +774,7 @@ def _fit_model(settings: CircleSettings, out: Path, model_path: Path) -> None:
     write_candidate_results(out, models, counts, groups)
     write_number_results(out, models.numbers, counts, groups)
     write_regional_freeze(out, models, counts, groups, species_tests(counts))
+    write_weather_detail_results(out, models, WEATHER_DETAILS, counts, groups)
     write_model_file(
         model_path,
         ModelFile(
@@ -811,14 +814,15 @@ def _fit_model(settings: CircleSettings, out: Path, model_path: Path) -> None:
         len(validation.species),
         sorted({groups[s] for s in models.selection.helped}) or "none",
     )
-    for candidate in models.tested:
+    for candidate in (*models.tested, *models.tested_details):
         logger.info(
             "%s: added for %d of %d species",
             candidate.name,
             sum(name == candidate.name for name in models.selection.added.values()),
             len(validation.species),
         )
-    for candidate in models.untested:
+    untested = (*models.untested, *(d for d in WEATHER_DETAILS if d not in models.tested_details))
+    for candidate in untested:
         logger.info("%s: too few counts with a value to test", candidate.name)
     numbers = models.numbers
     logger.info(

@@ -68,7 +68,7 @@ MODEL = ForecastModel(
         {"Mallard": 0.5},
         {"Mallard": 0.69},
     ),
-    group_totals=(MeasureTest(WEATHER, "waterfowl", 2, -0.1, 0.0, 1.0, 0.001, 0.01, True),),
+    group_totals=(MeasureTest(WEATHER, "waterfowl", 2, -0.1, 0.0, 1.0, 0.001, 999, 0.01, True),),
     labels={LAKES.name: LAKES.label},
     added=(AddedCandidate(LAKES, 1, 0), AddedCandidate(OWLING, 0, 1)),
     history_average=1.6,
@@ -123,7 +123,7 @@ def _written(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        pytest.param(lambda d: d.update(format=2), "not format 3", id="format"),
+        pytest.param(lambda d: d.update(format=3), "not format 4", id="format"),
         pytest.param(lambda d: d.pop("circle"), "has sections", id="section"),
         pytest.param(lambda d: d["circle"].pop("lat"), "circle has fields", id="field"),
         pytest.param(

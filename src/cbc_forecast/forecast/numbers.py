@@ -57,16 +57,21 @@ class NumberModels:
 
 
 def fit_numbers(
-    counts: Sequence[CountYear], candidates: Sequence[Candidate], groups: Mapping[str, str]
+    counts: Sequence[CountYear],
+    candidates: Sequence[Candidate],
+    groups: Mapping[str, str],
+    details: Sequence[Candidate] = (),
 ) -> NumberModels:
-    """Tests weather and each candidate on numbers by species group, picks each species'
-    version the way the chances are picked, and fits the picked versions to every count.
+    """Tests weather, each candidate, and each weather detail on numbers by species group, picks
+    each species' version the way the chances are picked, and fits the picked versions to every
+    count.
 
     @param candidates: candidate measures with enough values to test.
+    @param details: weather details with enough values to test.
     @throws UngroupedSpeciesError: a species has no group.
     """
     species = number_species(counts)
-    held_out = number_tests(counts, species, groups, candidates)
+    held_out = number_tests(counts, species, groups, candidates, details)
     selection = select(held_out.tests, groups, species)
     low, high = error_range(held_out.actual - held_out.selected(selection.added))
     models: dict[str, tuple[NumberModel, ...]] = {}

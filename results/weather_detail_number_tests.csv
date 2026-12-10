@@ -1,0 +1,65 @@
+measure,group,species,squared_error_change,shuffled_median,share_of_shuffles_beaten,p_value,adjusted_p_value,passes,used
+wind_alone_mph,finches and irruptives,7,0.0129,0.0301,0.751,0.249,0.797,False,False
+wind_alone_mph,ground feeders,17,0.0098,0.0099,0.501,0.499,0.860,False,False
+wind_alone_mph,gulls,4,0.0581,0.0555,0.466,0.534,0.860,False,False
+wind_alone_mph,other,14,0.0008,0.0050,0.916,0.085,0.423,False,False
+wind_alone_mph,owls,4,-0.0029,0.0032,0.934,0.067,0.423,False,False
+wind_alone_mph,raptors,11,0.0027,0.0034,0.646,0.354,0.860,False,False
+wind_alone_mph,waterfowl,18,0.0118,0.0122,0.526,0.474,0.860,False,False
+wind_alone_mph,woodpeckers,5,-0.0048,0.0028,0.962,0.038,0.423,False,False
+snow_hours_share,finches and irruptives,7,0.0506,0.0305,0.117,0.883,0.942,False,False
+snow_hours_share,ground feeders,17,0.0123,0.0100,0.310,0.690,0.860,False,False
+snow_hours_share,gulls,4,-0.0327,0.0558,0.946,0.054,0.423,False,False
+snow_hours_share,other,14,0.0032,0.0046,0.678,0.322,0.860,False,False
+snow_hours_share,owls,4,-0.0039,0.0037,0.956,0.044,0.423,False,False
+snow_hours_share,raptors,11,0.0059,0.0035,0.076,0.924,0.950,False,False
+snow_hours_share,waterfowl,18,0.0138,0.0128,0.428,0.573,0.860,False,False
+snow_hours_share,woodpeckers,5,0.0036,0.0033,0.430,0.570,0.860,False,False
+rain_hours_share,finches and irruptives,7,0.0094,0.0464,0.825,0.175,0.700,False,False
+rain_hours_share,ground feeders,17,0.0221,0.0197,0.386,0.615,0.860,False,False
+rain_hours_share,gulls,4,0.0753,0.0462,0.163,0.838,0.924,False,False
+rain_hours_share,other,14,0.0063,0.0082,0.670,0.331,0.860,False,False
+rain_hours_share,owls,4,0.0184,0.0045,0.020,0.980,0.980,False,False
+rain_hours_share,raptors,11,0.0027,0.0040,0.690,0.310,0.860,False,False
+rain_hours_share,waterfowl,18,0.0165,0.0125,0.289,0.712,0.860,False,False
+rain_hours_share,woodpeckers,5,0.0021,0.0031,0.655,0.345,0.860,False,False
+freezing_rain_hours_share,finches and irruptives,7,0.0519,0.0399,0.362,0.638,0.860,False,False
+freezing_rain_hours_share,ground feeders,17,0.0018,0.0072,0.807,0.194,0.709,False,False
+freezing_rain_hours_share,gulls,4,0.0171,0.0391,0.571,0.429,0.860,False,False
+freezing_rain_hours_share,other,14,0.0124,0.0055,0.098,0.902,0.947,False,False
+freezing_rain_hours_share,owls,4,0.0098,0.0036,0.130,0.870,0.942,False,False
+freezing_rain_hours_share,raptors,11,0.0045,0.0044,0.497,0.503,0.860,False,False
+freezing_rain_hours_share,waterfowl,18,0.0207,0.0154,0.357,0.643,0.860,False,False
+freezing_rain_hours_share,woodpeckers,5,0.0065,0.0035,0.228,0.772,0.898,False,False
+fog_hours_share,finches and irruptives,7,0.0571,0.0375,0.202,0.798,0.912,False,False
+fog_hours_share,ground feeders,17,0.0121,0.0107,0.408,0.592,0.860,False,False
+fog_hours_share,gulls,4,0.0668,0.0551,0.413,0.587,0.860,False,False
+fog_hours_share,other,14,0.0046,0.0047,0.504,0.496,0.860,False,False
+fog_hours_share,owls,4,0.0007,0.0029,0.756,0.244,0.797,False,False
+fog_hours_share,raptors,11,0.0045,0.0034,0.288,0.713,0.860,False,False
+fog_hours_share,waterfowl,18,0.0094,0.0108,0.580,0.420,0.860,False,False
+fog_hours_share,woodpeckers,5,-0.0024,0.0033,0.964,0.036,0.423,False,False
+strongest_wind_mph,finches and irruptives,7,0.0363,0.0281,0.246,0.754,0.894,False,False
+strongest_wind_mph,ground feeders,17,0.0116,0.0117,0.510,0.490,0.860,False,False
+strongest_wind_mph,gulls,4,0.1166,0.1189,0.527,0.473,0.860,False,False
+strongest_wind_mph,other,14,0.0042,0.0073,0.871,0.129,0.550,False,False
+strongest_wind_mph,owls,4,-0.0006,0.0038,0.801,0.200,0.709,False,False
+strongest_wind_mph,raptors,11,0.0039,0.0032,0.340,0.660,0.860,False,False
+strongest_wind_mph,waterfowl,18,0.0154,0.0117,0.310,0.691,0.860,False,False
+strongest_wind_mph,woodpeckers,5,0.0013,0.0041,0.881,0.119,0.544,False,False
+lowest_wind_chill_f,finches and irruptives,7,0.0412,0.0329,0.321,0.679,0.860,False,False
+lowest_wind_chill_f,ground feeders,17,0.0032,0.0111,0.919,0.082,0.423,False,False
+lowest_wind_chill_f,gulls,4,-0.2015,0.0529,0.997,0.003,0.096,False,False
+lowest_wind_chill_f,other,14,0.0008,0.0056,0.927,0.073,0.423,False,False
+lowest_wind_chill_f,owls,4,-0.0006,0.0043,0.915,0.086,0.423,False,False
+lowest_wind_chill_f,raptors,11,0.0040,0.0035,0.400,0.601,0.860,False,False
+lowest_wind_chill_f,waterfowl,18,-0.0141,0.0138,0.999,0.001,0.064,False,False
+lowest_wind_chill_f,woodpeckers,5,-0.0025,0.0029,0.943,0.057,0.423,False,False
+north_wind_before_mph,finches and irruptives,7,0.0500,0.0331,0.178,0.823,0.924,False,False
+north_wind_before_mph,ground feeders,17,0.0122,0.0106,0.365,0.635,0.860,False,False
+north_wind_before_mph,gulls,4,0.0710,0.0580,0.333,0.667,0.860,False,False
+north_wind_before_mph,other,14,0.0087,0.0056,0.065,0.935,0.950,False,False
+north_wind_before_mph,owls,4,0.0038,0.0041,0.535,0.465,0.860,False,False
+north_wind_before_mph,raptors,11,0.0042,0.0035,0.346,0.654,0.860,False,False
+north_wind_before_mph,waterfowl,18,0.0159,0.0142,0.380,0.621,0.860,False,False
+north_wind_before_mph,woodpeckers,5,-0.0014,0.0033,0.914,0.086,0.423,False,False

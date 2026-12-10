@@ -1,3 +1,4 @@
+import math
 import os
 import zlib
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -22,6 +23,7 @@ WEATHER = "weather"
 # Enough that a pair no shuffle beats has p = 0.001, under the 0.05 / 40 the first
 # Benjamini-Hochberg step asks of Bloomington's 40 tests.
 SHUFFLES = 999
+SHUFFLES_STEP = 1000
 FALSE_DISCOVERY_RATE = 0.05
 CUTOFF_TOLERANCE = 1e-12
 BLOCK_YEARS = 10
@@ -57,9 +59,12 @@ class MeasureTest:
     @param shuffled_median: the median change over the shuffles.
     @param share_beaten: the share of shuffles whose change is above `change`.
     @param p_value: (1 + shuffles at or below `change`) / (1 + shuffles).
+    @param shuffles: how many shuffles the test ran.
     @param adjusted_p_value: `p_value` adjusted by Benjamini-Hochberg over every test.
     @param passes: whether the forecast may use the measure for the group: better with it, and
         past the false discovery rate cutoff.
+    @param is_weather_detail: whether the measure is a weather detail, tested alone against the
+        version without weather in its own family of tests.
     """
 
     measure: str
@@ -69,8 +74,10 @@ class MeasureTest:
     shuffled_median: float
     share_beaten: float
     p_value: float
+    shuffles: int
     adjusted_p_value: float = 1.0
     passes: bool = False
+    is_weather_detail: bool = False
 
 
 @dataclass(frozen=True)
@@ -105,8 +112,9 @@ class Tested:
 
     @param chosen: the weather version for targets whose group passed weather, else the version
         without.
-    @param added: by candidate, `chosen` with the candidate added; a held-out year without its
-        value keeps `chosen`.
+    @param added: by candidate, `chosen` with the candidate added; by weather detail, the
+        version without weather with the detail added. A held-out year without the value keeps
+        the version it was added to.
     """
 
     tests: tuple[MeasureTest, ...]
@@ -122,14 +130,16 @@ def measure_tests(
     species: Sequence[str],
     groups: Mapping[str, str],
     candidates: Sequence[Candidate],
+    details: Sequence[Candidate] = (),
 ) -> tuple[MeasureTest, ...]:
-    """Tests weather and each candidate on the chances, as `run_tests` says.
+    """Tests weather, each candidate, and each weather detail on the chances, as `run_tests`
+    says.
 
     Fits match `Model`'s leave-one-year-out fits.
 
     @throws UngroupedSpeciesError: a species has no group.
     """
-    return run_tests(counts, species, groups, candidates, found_flag, _chances).tests
+    return run_tests(counts, species, groups, candidates, found_flag, _chances, details).tests
 
 
 def run_tests(
@@ -139,6 +149,7 @@ def run_tests(
     candidates: Sequence[Candidate],
     outcome: Outcome,
     predict: Predict,
+    details: Sequence[Candidate] = (),
 ) -> Tested:
     """Tests weather, as one block, for each species group, then each candidate added to each
     group's version: the weather version where weather passed, else the version without.
@@ -146,6 +157,10 @@ def run_tests(
     Every test is corrected for the others by Benjamini-Hochberg. Weather is decided first, with
     each candidate test counted as p = 1, since the candidate tests build on its answer; a
     weather pass there also passes the full correction.
+
+    Each weather detail is then tested alone, added to the version without weather for every
+    group, and the detail tests are corrected as their own family, so they leave the weather
+    and candidate tests as they are.
 
     Each measure's shuffles repeat run to run.
 
@@ -155,6 +170,7 @@ def run_tests(
         its own groups.
     @param outcome: what is predicted for a count and species.
     @param predict: held-out predictions from the fold table and inputs.
+    @param details: weather details with enough values to test.
     @throws UngroupedSpeciesError: a species has no group.
     """
     ungrouped = [s for s in species if s not in groups]
@@ -186,7 +202,7 @@ def run_tests(
     for name, scope in scopes.items():
         if not scope:
             continue
-        values = np.array([c.candidates.get(name, np.nan) for c in fitted])
+        values = _values(fitted, name)
         in_scope = np.isin(member_of, scope)
 
         def with_candidate(
@@ -204,7 +220,43 @@ def run_tests(
 
         tests += group_tests(name, table, member_of, scope, base, with_candidate, blocks)
         added[name] = with_candidate(np.arange(len(fitted)))
-    return Tested(all_corrected(tests, weather_groups), table, with_weather, without, base, added)
+    detail_tests: tuple[MeasureTest, ...] = ()
+    detail_shuffles = shuffles_for(len(names) * len(details))
+    for detail in details:
+        values = _values(fitted, detail.name)
+
+        def alone(order: NDArray[np.intp], values: Array = values) -> Array:
+            moved = values[order]
+            predictions = predict(table, features[:, weather:], everyone, moved)
+            return np.where(np.isnan(moved[table.held])[:, None], without, predictions)
+
+        detail_tests += group_tests(
+            detail.name, table, member_of, names, without, alone, blocks, detail_shuffles
+        )
+        added[detail.name] = alone(np.arange(len(fitted)))
+    details_corrected = tuple(
+        replace(t, is_weather_detail=True) for t in corrected(detail_tests, len(detail_tests))
+    )
+    return Tested(
+        all_corrected(tests, weather_groups) + details_corrected,
+        table,
+        with_weather,
+        without,
+        base,
+        added,
+    )
+
+
+def shuffles_for(family: int) -> int:
+    """Shuffles in steps of `SHUFFLES_STEP`, less the real run, enough that a test no shuffle
+    beats, p = 1 / (1 + shuffles), can pass the first Benjamini-Hochberg step alone:
+    999 for up to 50 tests, 1999 for up to 100."""
+    steps = max(1, math.ceil(family / FALSE_DISCOVERY_RATE / SHUFFLES_STEP))
+    return steps * SHUFFLES_STEP - 1
+
+
+def _values(fitted: Sequence[CountYear], name: str) -> Array:
+    return np.array([c.candidates.get(name, np.nan) for c in fitted])
 
 
 def tested_groups(candidate: Candidate, present: Collection[str]) -> list[str]:
@@ -287,15 +339,17 @@ def group_tests(
     before: Array,
     with_measure: Shuffled,
     blocks: Sequence[NDArray[np.intp]],
+    shuffles: int = SHUFFLES,
 ) -> tuple[MeasureTest, ...]:
     """@param member_of: each target's group.
     @param names: the groups to test.
     @param with_measure: held-out predictions with the measure's values in the given order of
         the counts with inputs.
     @param blocks: the positions of the counts with inputs that a shuffle mixes together.
+    @param shuffles: how many shuffles to run; `shuffles_for` gives a family's.
     @returns: the tests, uncorrected and not passed."""
     rng = np.random.default_rng(zlib.crc32(measure.encode()))
-    orders = [block_order(rng, blocks) for _ in range(SHUFFLES)]
+    orders = [block_order(rng, blocks) for _ in range(shuffles)]
 
     def changes(order: NDArray[np.intp]) -> Array:
         return _group_changes(table, member_of, names, before, with_measure(order))
@@ -312,7 +366,8 @@ def group_tests(
             change=float(real[i]),
             shuffled_median=float(np.median(shuffled[:, i])),
             share_beaten=float(np.mean(shuffled[:, i] > real[i])),
-            p_value=float((1 + np.sum(shuffled[:, i] <= real[i])) / (1 + SHUFFLES)),
+            p_value=float((1 + np.sum(shuffled[:, i] <= real[i])) / (1 + shuffles)),
+            shuffles=shuffles,
         )
         for i, group in enumerate(names)
     )

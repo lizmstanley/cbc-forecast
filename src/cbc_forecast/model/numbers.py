@@ -235,16 +235,17 @@ def number_tests(
     species: Sequence[str],
     groups: Mapping[str, str],
     candidates: Sequence[Candidate],
+    details: Sequence[Candidate] = (),
 ) -> NumberTests:
-    """Tests weather and each candidate on numbers by species group, by the rules the chances
-    are tested by.
+    """Tests weather, each candidate, and each weather detail on numbers by species group, by
+    the rules the chances are tested by.
 
     Fits match `NumberModel`'s leave-one-year-out fits.
 
     @param species: `number_species(counts)`.
     @throws UngroupedSpeciesError: a species has no group.
     """
-    tested = run_tests(counts, species, groups, candidates, log_number, _numbers)
+    tested = run_tests(counts, species, groups, candidates, log_number, _numbers, details)
     return _held_out(tested, species, counts)
 
 

@@ -2,7 +2,7 @@
 
 The CBC Forecast predicts, before a Christmas Bird Count, which species the count will find, how many of each it will see, and how many species it will find in all. It covers the full count circle, 15 miles across, the same area the count's results cover. It runs for any count circle, from that circle's Audubon CBC raw data download. Bloomington, Minnesota is the example run: its forecast is the one on [bloomingtoncbc.org's forecast page](https://bloomingtoncbc.org/cbc-forecast/). This document is for a technical reader who wants to check how that works: where the data comes from and how it's cleaned, what the two models are, how they're validated, which inputs earned a place and which didn't, and where the method is weak.
 
-Every number below is Bloomington's, over the 58 counts from 1968 to 2025 that the models score. They come from a fit on the MOU's published CBC results for Bloomington, made before the Audubon download became the base data, so a refit on the download gives somewhat different numbers. The files behind them are in [`results/`](../results/), and `uv run cbc-forecast fit-model` writes them again from the database (see the [README](../README.md#fit-the-weather-model) for setup and commands).
+Every number below is Bloomington's, over the 58 counts from 1968 to 2025 that the models score. They come from a fit on the MOU's published CBC results for Bloomington, made before the Audubon download became the base data, so a refit on the download gives somewhat different numbers. The weather detail results instead come from a fit on the download (see [Weather one input at a time](#weather-one-input-at-a-time-1)). The files behind them are in [`results/`](../results/), and `uv run cbc-forecast fit-model` writes them again from the database (see the [README](../README.md#fit-the-weather-model) for setup and commands).
 
 ## Data sources and cleaning
 
@@ -35,6 +35,7 @@ Each circle's settings name its weather stations, river gauges, and lakes, and `
 
 - **Count day and the two weeks before:** hourly airport observations (ASOS) from Minneapolis-St. Paul, with Flying Cloud filling an hour MSP missed, from the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) (IEM). A day needs at least 20 hourly readings to get a low, high, or mean wind. Freezing degree-days are the sum over the 14 days before the count of max(0, 32 °F minus the day's mean temperature).
 - **Snow depth and precipitation:** IEM's daily climate record for the Minneapolis-St. Paul area, which covers every count season. A trace loads as 0.0001, as IEM reports it.
+- **Weather detail:** the same hourly reports also carry wind direction, gusts, and present-weather codes (such as `-SN BR` for light snow and mist): direction and present weather for every count, gusts from 1967 on. Before that, the strongest wind is the sustained wind. See [Weather one input at a time](#weather-one-input-at-a-time).
 - **Weather the counters recorded:** the Audubon download's weather report, and for the MOU's counts the weather summary in its published results, give temperature, wind, snow, ice, cloud, and precipitation as the counters saw them. The MOU's codes change style across years, so one mapping file turns each code into one stored value, and an unknown code stops the load. Placeholder rows of zeros and blanks are dropped. This record isn't a model input, since no forecast gives it, but it's used to check how well freezing degree-days track ice (below).
 - **Before a count:** the [National Weather Service](https://www.weather.gov/documentation/services-web-api) hourly forecast for the circle center supplies the count day's low, high, mean wind, and precipitation, and fills the freezing degree-day days not yet observed. For hours past the end of the NWS forecast, about a week out, the [Open-Meteo](https://open-meteo.com) 16-day forecast for the center fills in, so the forecast can run about two weeks before the count. A count day the NWS forecast doesn't fully reach takes all its forecast hours from Open-Meteo. On count day itself, the low, high, and mean wind use the hours already observed at the airport and the forecast for the rest. Snow depth is the latest observed depth before count day plus forecast snowfall to count day, with no settling or melt, so it's rough.
 
@@ -157,6 +158,40 @@ Two species get a single test each, with its direction stated here first. For ea
 
 Regional lake ice stands for "a wider freeze-up" in the species tests because it covers nearly every count, and the upstream river ice covers only counts from 1991.
 
+### Weather one input at a time
+
+Weather is tested as one block of six inputs, and one input that matters can hide in a block where the other five add noise. So wind is also tested alone, with seven more weather details from the hourly airport reports:
+
+| Measure | What it is |
+|---|---|
+| Mean wind, tested alone | The count day's mean wind, the same value the weather block uses |
+| Count hours with snow | The share of reports from 7 AM to 5 PM with snow falling (`SN`, `SG`, `SHSN`); blowing snow alone doesn't count |
+| Count hours with rain | The same share for rain or drizzle (`RA`, `DZ`, `SHRA`) that isn't freezing |
+| Count hours with freezing rain | The same share for freezing rain or drizzle (`FZRA`, `FZDZ`) |
+| Count hours with fog | The same share for fog in any form (`FG`, `FZFG`); mist (`BR`) and fog in the vicinity don't count |
+| Strongest wind or gust | The highest gust in count hours, or sustained wind where it's higher; a report with no gust had none to report |
+| Lowest wind chill | The lowest wind chill in count hours, by the NWS formula, which applies at 50 °F and below with 3 mph of wind or more |
+| Wind from the north, 3 days before | The mean wind component from the north over the 3 days before the count, in mph; a south wind is negative |
+
+Count hours are 7 AM to 5 PM local time, when count parties are out. A count-hour measure needs 8 of those 10 hourly reports, and the wind from the north needs 60 of the 72 hours before. Each measure comes from the first hourly station with enough reports, as for the weather block.
+
+Each measure is added alone to the version without weather, for every group, and tested by the same within-decade shuffles. These tests are corrected as their own family, 8 groups times 8 measures, 64 tests, so adding them leaves the weather and candidate tests as they were. With 64 tests a lone pass needs a p-value under 0.05 / 64, which 999 shuffles can't give, so the family gets enough shuffles, in steps of 1,000, that a test no shuffle beats can pass alone: 1,999 for its 64 tests. A measure that passes for a group is added like a candidate, except to a group that already takes weather, since it was tested against the version without.
+
+The effect each measure is expected to have, set down before the tests ran. A CBC measures birds found, so each one is about what counters find, not how many birds are around:
+
+| Measure | Expected effect |
+|---|---|
+| Mean wind | Stronger wind means fewer small birds found (ground feeders, finches and irruptives, woodpeckers, and other) and lower numbers of them: they keep to cover, and counters hear fewer calls |
+| Snow | More hours of snow means fewer small birds found and lower numbers |
+| Rain | More hours of rain means fewer small birds found and lower numbers |
+| Freezing rain | More hours of freezing rain means fewer small birds found and lower numbers |
+| Fog | More hours of fog means fewer waterfowl and gulls found and lower numbers, since birds out on open water can't be seen |
+| Strongest wind or gust | Stronger gusts mean fewer small birds found and lower numbers |
+| Lowest wind chill | A colder wind chill means fewer small birds found and lower numbers |
+| Wind from the north | A stronger north wind before the count means more finches and irruptives, owls, and raptors found, and fewer waterfowl |
+
+A test's real change shows whether the measure helps the predictions, not which way it pushes them. The direction comes from the measure's coefficient when it's added alone to the version without weather and fitted to every count, in [`weather_detail.json`](../results/weather_detail.json).
+
 ## Results
 
 ### Found or not
@@ -248,6 +283,40 @@ So a wider freeze-up across the region does change how many water birds this cir
 
 > CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
 
+### Weather one input at a time
+
+[`weather_detail.json`](../results/weather_detail.json), [`weather_detail_tests.csv`](../results/weather_detail_tests.csv), [`weather_detail_number_tests.csv`](../results/weather_detail_number_tests.csv):
+
+These come from a fit on Bloomington's Audubon CBC data, with the 2025 count added from the MOU's published CBC results: 60 counts (1945, then 1967 to 2025), 59 of them scored, since the first has no counts before it. Every detail has a value on all 60. Snow fell in count hours on 27 counts, fog on 12, rain on 7, and freezing rain on 4.
+
+CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere. The 2025 count is from the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)), as a supplement.
+
+No detail passes for any group, on chances or on numbers. Each family is 64 tests with 1,999 shuffles. Wind tested alone, outside the weather block, doesn't pass either, so the block isn't hiding a wind effect large enough for 59 counts to show.
+
+The closest are the lowest wind chill for waterfowl and gull numbers:
+
+| Tested on | Measure | Group | Species | Real change | Median shuffled change | p-value | Adjusted p-value |
+|---|---|---|---|---|---|---|---|
+| Species numbers | Lowest wind chill | waterfowl | 18 | −0.014 | +0.014 | 0.001 | 0.064 |
+| Species numbers | Lowest wind chill | gulls | 4 | −0.202 | +0.053 | 0.003 | 0.096 |
+
+Both point the same way: a warmer wind chill, more counted (15 of 18 waterfowl and all 4 gulls have a positive coefficient). That matches the lower gull numbers found on counts after a cold stretch, which freezing degree-days already show, seen here through count-day cold.
+
+Against the expected effects, with the direction from each detail's coefficient fitted to every count:
+
+| Measure | Expected | Found |
+|---|---|---|
+| Mean wind | Fewer small birds | As expected: lower chances and numbers for all four small-bird groups (ground feeders, finches and irruptives, woodpeckers, other). Closest test: woodpecker numbers, p = 0.038, adjusted 0.42 |
+| Snow | Fewer small birds | Mostly as expected: lower for ground feeders, woodpeckers, and other; finches and irruptives a little higher |
+| Rain | Fewer small birds | Mixed: lower chances for finches and other, higher for woodpeckers, near 0 for ground feeders. 7 counts had rain |
+| Freezing rain | Fewer small birds | Lower chances for all four small-bird groups. 4 counts had it, too few to read much into |
+| Fog | Fewer waterfowl and gulls | As expected: lower chances for 16 of 21 waterfowl and all 4 gulls |
+| Strongest wind or gust | Fewer small birds | As expected: lower chances and numbers for all four small-bird groups |
+| Lowest wind chill | Colder means fewer small birds | Mostly as expected: a warmer wind chill raises chances for ground feeders, woodpeckers, and other; finches and irruptives the reverse |
+| Wind from the north | More finches, owls, and raptors; fewer waterfowl | Not as expected: lower chances for finches and irruptives (6 of 8 species) and raptors (7 of 10), near 0 for owls; waterfowl a little lower, as expected |
+
+Most details lean the expected way, but none by enough to beat the shuffles. With 59 counts, the tests catch only large group effects, so a fail here doesn't show the weather has no effect on what counters find.
+
 ### Freezing degree-days as a stand-in for ice
 
 - Against the ice the counters recorded ([`freeze_by_lake_ice.csv`](../results/freeze_by_lake_ice.csv)), freezing degree-days only roughly track it. Open water shows up as a low value, but partly open, partly frozen, and frozen counts all averaged 160 to 175, so the frozen levels overlap too much to read ice from it.
@@ -255,12 +324,13 @@ So a wider freeze-up across the region does change how many water birds this cir
 
 ## Known limits
 
-- **Small sample.** 58 scored counts and 40 tests per family (48 for group totals). 69 species are found in too few or too many years to model, and the tests can only catch large group effects. A pass at adjusted p near 0.05 is a lead, and a fail doesn't show a measure has no effect.
+- **Small sample.** 58 scored counts and 40 tests per family (48 for group totals, 64 for each weather detail family, on 59 scored counts from the Audubon fit). 69 species are found in too few or too many years to model, and the tests can only catch large group effects. A pass at adjusted p near 0.05 is a lead, and a fail doesn't show a measure has no effect.
 - **Selection on the same years.** The penalty strengths, the measures each group takes, and the ranges all come from the same 58 held-out years they're scored on. Scores run a little optimistic, and the species total's 80% range is probably a little narrow.
 - **Found or not versus how many.** The chance model only sees whether a species was found. A species found nearly every year gets its found rate as its chance, so weather can reach it only through its number. Gulls show the gap: weather fails for gull chances and passes for gull numbers.
 - **Open water is always in the circle.** The Minnesota River runs through the circle and meets the Mississippi inside it at Fort Snelling, and the rivers stay open when the lakes freeze. So even a count with every tracked lake frozen has some open water in the circle. Lake ice and freezing degree-days measure how much open water is gone, never whether it's all gone, and the "last open water" effect that would push waterfowl and gulls together can't be tested cleanly here.
 - **Effort beyond turnout is tested only on the Audubon load.** The fit behind these numbers loaded the MOU's published results, which give no party hours, so there a count with the same turnout but more hours in the field looks the same to the models. The Audubon load tests party hours and five more effort measures, and none passes for chances or species numbers on Bloomington's 58 counts with values. The forecast's participant number and effort are 5-count means unless the compiler gives them.
 - **The MOU's participant counts are read from a chart.** For the MOU's counts, the per-year count comes from the line on its published species charts, corrected for years the weather summary lists twice. Years with placeholder entries or uneven values keep an estimate and are flagged as approximate.
+- **The forecast doesn't compute the weather details yet.** None passes for any group now. One that passed later would have no value before a count, and its group would take the version without it, even where a candidate also passed and lost to it.
 - **Scores use what was observed.** Validation feeds each past year its observed weather and recorded turnout. A real forecast uses the NWS forecast and a 5-count turnout mean, so its errors run larger by however far those inputs miss.
 - **Forecasts more than a week out are much less reliable.** Past the NWS range the weather inputs come from Open-Meteo's longer-range forecast, and the output says so with how many days out the count is.
 - **Snow depth before a count is rough.** The forecast adds forecast snowfall to the latest observed depth, with no settling or melt.

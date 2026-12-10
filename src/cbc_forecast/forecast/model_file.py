@@ -17,7 +17,7 @@ from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.fit import ChanceVersion
 from cbc_forecast.model.permutation import MeasureTest
 
-FORMAT = 3
+FORMAT = 4
 
 
 class ModelYearError(ValueError):
