@@ -307,7 +307,7 @@ The loader finds each file's header row (title lines above it are skipped) and r
 
 - **Participants and party hours.** Participants are `NUM. PARTICIPANTS` or `FIELD_COUNTERS`, the field observers, without feeder watchers. Party hours are `NUM. HOURS`, or the sum of the effort report's `HOURS` over each way parties traveled. With only the raw data species report, both are blank, and a 0 loads as blank.
 - **Checks.** The load stops and says why when a file is passed twice, the files hold more than one circle, effort for a count comes from more than one file, or the files mix the count report with raw data reports. It also stops when the files are for a different circle code than the settings name.
-- **Not loaded.** Weather: `load-weather` reads the MOU's pages, so it stops for an Audubon circle. For `load-land-cover`, set `[center]` in the settings to the circle's `LATITUDE` and `LONGITUDE` from the file.
+- **Not loaded.** Count-day weather: the portal's report files don't include it. Use the full download, whose weather report `load-cbc` loads. For `load-land-cover`, set `[center]` in the settings to the circle's `LATITUDE` and `LONGITUDE` from the file.
 
 #### Both
 
@@ -334,6 +334,9 @@ They also carry the citation Audubon asks for, with links to [audubon.org](https
 ```sh
 cbc-forecast load-weather
 ```
+
+> [!NOTE]
+> With Audubon's full download, skip this step. `load-cbc` already loads the count-day weather from the download's weather report. `load-weather` is only for a circle loaded from the MOU's published CBC results, and it stops for an Audubon circle.
 
 This loads the weather the counters recorded on each count day, from the weather summary in the MOU's published CBC results: low and high temperature (°F), low and high wind speed (mph) with direction, snow depth (inches), lake and stream ice, and cloud cover and precipitation for morning and afternoon. It takes the same `--circle` and `--cache-dir` options as `load-cbc` and fetches the same polite way. Run `load-cbc` first: each weather row belongs to a loaded count, and the command stops and says so when a count with weather has no results loaded. Reloading CBC results removes the circle's weather, so run `load-weather` again after `load-cbc`.
 
@@ -492,7 +495,7 @@ Lake ice data: Minnesota Department of Natural Resources, State Climatology Offi
 cbc-forecast fit-model
 ```
 
-This fits, for each species, the chance it is found on count day and the number seen, and checks how well that predicts a year it never saw. It reads the database, so run `load-cbc`, `load-weather`, and `load-airport-weather` first, and `load-north-snow`, `load-lake-ice`, and `load-rivers` for the candidate measures below; a circle whose settings leave one out skips that measure. Results and figures go to [`results/`](results/) (`--out` to change it), and a rerun on the same data writes the same files. It also writes the model file the daily forecast reads, `models/<circle>.json` (`--model` to change it; see [From the model file](#from-the-model-file)). That needs the circle's center, so run `load-land-cover` first. Fitting, validating, and testing the measures takes about an hour.
+This fits, for each species, the chance it is found on count day and the number seen, and checks how well that predicts a year it never saw. It reads the database, so run `load-cbc`, `load-weather` (MOU circles only), and `load-airport-weather` first, and `load-north-snow`, `load-lake-ice`, and `load-rivers` for the candidate measures below; a circle whose settings leave one out skips that measure. Results and figures go to [`results/`](results/) (`--out` to change it), and a rerun on the same data writes the same files. It also writes the model file the daily forecast reads, `models/<circle>.json` (`--model` to change it; see [From the model file](#from-the-model-file)). That needs the circle's center, so run `load-land-cover` first. Fitting, validating, and testing the measures takes about an hour.
 
 **Inputs.** Only what is known before count day, so the forecast can feed the same model: the count day's low and high temperature, mean wind, precipitation, and snow depth, the freezing degree-days over the 14 days before, the number of participants, and the count year. Airport weather comes from MSP, with FCM filling a value only where MSP has none. The weather counters record (ice, cloud, precipitation codes) is not an input, since no forecast gives it.
 
@@ -660,7 +663,7 @@ Bird data: the MOU's published CBC results, or for a circle loaded from Audubon 
 cbc-forecast forecast --date 2026-12-19
 ```
 
-This writes the CBC Forecast for that count date to `forecasts/2026-12-19.json`, `forecasts/2026-12-19.md`, and `forecasts/2026-12-19.html`: how this year's weather compares with past counts, this winter's finch irruption outlook, how many counters to expect and what 10 more would add, what's worth noting, the likely species (70% or more), possible species (30% to 70%), long shots (5% to 30%), each with its typical number seen and an 80% range, and the expected species total with an 80% range and the 10-count average next to it. Species under 5% are left out of the markdown but kept in the JSON. Run `load-cbc`, `load-weather`, `load-airport-weather`, `load-north-snow`, `load-lake-ice`, `load-rivers`, and `load-land-cover` first; the circle's center comes from `load-land-cover`, and the command stops and says so when it's missing. Fitting and validating both model versions and testing the measures takes about an hour. The command doesn't commit anything, so `forecasts/` goes into git only when you add it.
+This writes the CBC Forecast for that count date to `forecasts/2026-12-19.json`, `forecasts/2026-12-19.md`, and `forecasts/2026-12-19.html`: how this year's weather compares with past counts, this winter's finch irruption outlook, how many counters to expect and what 10 more would add, what's worth noting, the likely species (70% or more), possible species (30% to 70%), long shots (5% to 30%), each with its typical number seen and an 80% range, and the expected species total with an 80% range and the 10-count average next to it. Species under 5% are left out of the markdown but kept in the JSON. Run `load-cbc`, `load-weather` (MOU circles only), `load-airport-weather`, `load-north-snow`, `load-lake-ice`, `load-rivers`, and `load-land-cover` first; the circle's center comes from `load-land-cover`, and the command stops and says so when it's missing. Fitting and validating both model versions and testing the measures takes about an hour. The command doesn't commit anything, so `forecasts/` goes into git only when you add it.
 
 The HTML file is a page to read in a browser, with the same sections a forecast web page would show: the expected species total and range, count-day weather, this year's weather against past counts, turnout, worth noting, the species tables (collapsed until you open them), how it works, and the sources with each credit line. It is one self-contained file: no scripts, nothing fetched when you open it, so it works offline and needs nothing installed. It follows your system's dark mode and fits a phone screen. Pass `--open` to open it in your default browser once it's written.
 
