@@ -93,8 +93,9 @@ def select(
     tests: Sequence[MeasureTest], groups: Mapping[str, str], modeled: Collection[str]
 ) -> Selection:
     """Gives the weather version to each species whose group passed the weather test, and adds
-    to each the candidate with the lowest change in squared error among those its group passed,
-    ties going to the first name.
+    to each the candidate or weather detail with the lowest change in squared error among those
+    its group passed, ties going to the first name. A weather detail was tested against the
+    version without weather, so it isn't added to a group that takes weather.
 
     @param tests: the tests for the modeled species, on chances or on numbers.
     """
@@ -102,8 +103,9 @@ def select(
     weather = {t.group for t in passed if t.measure == WEATHER}
     best: dict[str, str] = {}
     for t in sorted(passed, key=lambda t: (t.change, t.measure)):
-        if t.measure != WEATHER:
-            best.setdefault(t.group, t.measure)
+        if t.measure == WEATHER or (t.is_weather_detail and t.group in weather):
+            continue
+        best.setdefault(t.group, t.measure)
     helped = {s for s in modeled if groups[s] in weather}
     added = {s: best[groups[s]] for s in sorted(modeled) if groups[s] in best}
     return Selection(frozenset(helped), frozenset(modeled), added)

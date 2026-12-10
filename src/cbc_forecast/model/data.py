@@ -8,6 +8,7 @@ from sklearn.metrics import roc_auc_score
 
 from cbc_forecast.circle import CircleSettings
 from cbc_forecast.model.candidates import load_past_values
+from cbc_forecast.model.weather_detail import WIND_ALONE, load_detail_values
 
 # One row per count: each measure from the circle's first hourly station that has it. Snow
 # depth and precipitation come from the daily record, the same for every station.
@@ -129,8 +130,8 @@ WEATHER_TERMS = FEATURES[:6]
 class CountYear:
     """One count's species found on count day, and its inputs when its weather is complete.
 
-    @param candidates: each candidate measure's value, by name; a measure with no reading is
-        absent.
+    @param candidates: each candidate measure's and weather detail's value, by name; a measure
+        with no reading is absent.
     @param numbers: the number seen on count day of each species found; any other is 0.
     """
 
@@ -169,22 +170,24 @@ def load_counts(
     conn: psycopg.Connection, circle_id: int, circle: CircleSettings
 ) -> tuple[CountYear, ...]:
     """Counts with a date and participants, in year order, with the species found on count day
-    and their numbers."""
+    and their numbers, and each candidate's and weather detail's value."""
     found = load_found_species(conn, circle_id)
     numbers = load_numbers_seen(conn, circle_id)
     candidates = load_past_values(conn, circle_id, circle)
+    details = load_detail_values(conn, circle_id, circle)
     counts = []
     for year, low, high, wind, precip, snow, freeze, participants in conn.execute(
         COUNT_INPUTS, _query_params(circle_id, circle)
     ):
         weather = (low, high, wind, precip, snow, freeze)
         inputs = None if None in weather else Inputs(*weather, participants, year)
+        wind_alone = {} if wind is None else {WIND_ALONE: wind}
         counts.append(
             CountYear(
                 year,
                 found.get(year, frozenset()),
                 inputs,
-                candidates.get(year, {}),
+                candidates.get(year, {}) | details.get(year, {}) | wind_alone,
                 numbers.get(year, {}),
             )
         )

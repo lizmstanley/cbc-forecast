@@ -1,0 +1,823 @@
+{
+  "coefficients": {
+    "fog_hours_share": {
+      "chances": {
+        "finches and irruptives": {
+          "mean": -0.0102,
+          "negative": 3,
+          "positive": 5
+        },
+        "ground feeders": {
+          "mean": -0.0211,
+          "negative": 7,
+          "positive": 7
+        },
+        "gulls": {
+          "mean": -0.0944,
+          "negative": 4,
+          "positive": 0
+        },
+        "other": {
+          "mean": -0.0331,
+          "negative": 6,
+          "positive": 5
+        },
+        "owls": {
+          "mean": 0.019,
+          "negative": 3,
+          "positive": 2
+        },
+        "raptors": {
+          "mean": -0.0562,
+          "negative": 5,
+          "positive": 5
+        },
+        "waterfowl": {
+          "mean": -0.0866,
+          "negative": 16,
+          "positive": 5
+        },
+        "woodpeckers": {
+          "mean": 0.0315,
+          "negative": 1,
+          "positive": 2
+        }
+      },
+      "numbers": {
+        "finches and irruptives": {
+          "mean": 0.043,
+          "negative": 2,
+          "positive": 5
+        },
+        "ground feeders": {
+          "mean": -0.018,
+          "negative": 10,
+          "positive": 7
+        },
+        "gulls": {
+          "mean": -0.0651,
+          "negative": 4,
+          "positive": 0
+        },
+        "other": {
+          "mean": 0.0058,
+          "negative": 8,
+          "positive": 6
+        },
+        "owls": {
+          "mean": 0.0246,
+          "negative": 2,
+          "positive": 2
+        },
+        "raptors": {
+          "mean": -0.0071,
+          "negative": 7,
+          "positive": 4
+        },
+        "waterfowl": {
+          "mean": -0.0123,
+          "negative": 14,
+          "positive": 4
+        },
+        "woodpeckers": {
+          "mean": 0.0443,
+          "negative": 1,
+          "positive": 4
+        }
+      }
+    },
+    "freezing_rain_hours_share": {
+      "chances": {
+        "finches and irruptives": {
+          "mean": -0.0472,
+          "negative": 5,
+          "positive": 3
+        },
+        "ground feeders": {
+          "mean": -0.0715,
+          "negative": 9,
+          "positive": 5
+        },
+        "gulls": {
+          "mean": -0.1692,
+          "negative": 4,
+          "positive": 0
+        },
+        "other": {
+          "mean": -0.0273,
+          "negative": 6,
+          "positive": 5
+        },
+        "owls": {
+          "mean": -0.015,
+          "negative": 3,
+          "positive": 2
+        },
+        "raptors": {
+          "mean": -0.0376,
+          "negative": 7,
+          "positive": 3
+        },
+        "waterfowl": {
+          "mean": -0.0187,
+          "negative": 12,
+          "positive": 9
+        },
+        "woodpeckers": {
+          "mean": -0.0217,
+          "negative": 2,
+          "positive": 1
+        }
+      },
+      "numbers": {
+        "finches and irruptives": {
+          "mean": -0.0006,
+          "negative": 4,
+          "positive": 3
+        },
+        "ground feeders": {
+          "mean": -0.0396,
+          "negative": 10,
+          "positive": 7
+        },
+        "gulls": {
+          "mean": -0.1208,
+          "negative": 4,
+          "positive": 0
+        },
+        "other": {
+          "mean": 0.0065,
+          "negative": 7,
+          "positive": 7
+        },
+        "owls": {
+          "mean": -0.0026,
+          "negative": 3,
+          "positive": 1
+        },
+        "raptors": {
+          "mean": -0.0055,
+          "negative": 7,
+          "positive": 4
+        },
+        "waterfowl": {
+          "mean": 0.0032,
+          "negative": 11,
+          "positive": 7
+        },
+        "woodpeckers": {
+          "mean": 0.0166,
+          "negative": 1,
+          "positive": 4
+        }
+      }
+    },
+    "lowest_wind_chill_f": {
+      "chances": {
+        "finches and irruptives": {
+          "mean": -0.0279,
+          "negative": 5,
+          "positive": 3
+        },
+        "ground feeders": {
+          "mean": 0.076,
+          "negative": 5,
+          "positive": 9
+        },
+        "gulls": {
+          "mean": 0.2365,
+          "negative": 0,
+          "positive": 4
+        },
+        "other": {
+          "mean": 0.069,
+          "negative": 4,
+          "positive": 7
+        },
+        "owls": {
+          "mean": -0.0981,
+          "negative": 4,
+          "positive": 1
+        },
+        "raptors": {
+          "mean": 0.0002,
+          "negative": 3,
+          "positive": 7
+        },
+        "waterfowl": {
+          "mean": 0.1081,
+          "negative": 5,
+          "positive": 16
+        },
+        "woodpeckers": {
+          "mean": 0.1495,
+          "negative": 0,
+          "positive": 3
+        }
+      },
+      "numbers": {
+        "finches and irruptives": {
+          "mean": -0.0472,
+          "negative": 4,
+          "positive": 3
+        },
+        "ground feeders": {
+          "mean": 0.0506,
+          "negative": 6,
+          "positive": 11
+        },
+        "gulls": {
+          "mean": 0.3182,
+          "negative": 0,
+          "positive": 4
+        },
+        "other": {
+          "mean": 0.0498,
+          "negative": 4,
+          "positive": 10
+        },
+        "owls": {
+          "mean": 0.0086,
+          "negative": 3,
+          "positive": 1
+        },
+        "raptors": {
+          "mean": 0.0067,
+          "negative": 5,
+          "positive": 6
+        },
+        "waterfowl": {
+          "mean": 0.1154,
+          "negative": 3,
+          "positive": 15
+        },
+        "woodpeckers": {
+          "mean": 0.051,
+          "negative": 1,
+          "positive": 4
+        }
+      }
+    },
+    "north_wind_before_mph": {
+      "chances": {
+        "finches and irruptives": {
+          "mean": -0.07,
+          "negative": 6,
+          "positive": 2
+        },
+        "ground feeders": {
+          "mean": 0.0105,
+          "negative": 7,
+          "positive": 7
+        },
+        "gulls": {
+          "mean": -0.0052,
+          "negative": 2,
+          "positive": 2
+        },
+        "other": {
+          "mean": -0.1117,
+          "negative": 10,
+          "positive": 1
+        },
+        "owls": {
+          "mean": -0.0017,
+          "negative": 3,
+          "positive": 2
+        },
+        "raptors": {
+          "mean": -0.0615,
+          "negative": 7,
+          "positive": 3
+        },
+        "waterfowl": {
+          "mean": -0.0232,
+          "negative": 11,
+          "positive": 10
+        },
+        "woodpeckers": {
+          "mean": -0.1578,
+          "negative": 3,
+          "positive": 0
+        }
+      },
+      "numbers": {
+        "finches and irruptives": {
+          "mean": -0.0329,
+          "negative": 5,
+          "positive": 2
+        },
+        "ground feeders": {
+          "mean": -0.0104,
+          "negative": 10,
+          "positive": 7
+        },
+        "gulls": {
+          "mean": -0.069,
+          "negative": 2,
+          "positive": 2
+        },
+        "other": {
+          "mean": -0.0157,
+          "negative": 10,
+          "positive": 4
+        },
+        "owls": {
+          "mean": 0.007,
+          "negative": 1,
+          "positive": 3
+        },
+        "raptors": {
+          "mean": -0.0081,
+          "negative": 8,
+          "positive": 3
+        },
+        "waterfowl": {
+          "mean": 0.0034,
+          "negative": 10,
+          "positive": 8
+        },
+        "woodpeckers": {
+          "mean": -0.0588,
+          "negative": 5,
+          "positive": 0
+        }
+      }
+    },
+    "rain_hours_share": {
+      "chances": {
+        "finches and irruptives": {
+          "mean": -0.0216,
+          "negative": 5,
+          "positive": 3
+        },
+        "ground feeders": {
+          "mean": 0.0064,
+          "negative": 7,
+          "positive": 7
+        },
+        "gulls": {
+          "mean": -0.1079,
+          "negative": 3,
+          "positive": 1
+        },
+        "other": {
+          "mean": -0.0551,
+          "negative": 8,
+          "positive": 3
+        },
+        "owls": {
+          "mean": -0.1239,
+          "negative": 5,
+          "positive": 0
+        },
+        "raptors": {
+          "mean": -0.0571,
+          "negative": 6,
+          "positive": 4
+        },
+        "waterfowl": {
+          "mean": -0.0213,
+          "negative": 10,
+          "positive": 11
+        },
+        "woodpeckers": {
+          "mean": 0.0168,
+          "negative": 2,
+          "positive": 1
+        }
+      },
+      "numbers": {
+        "finches and irruptives": {
+          "mean": 0.0063,
+          "negative": 4,
+          "positive": 3
+        },
+        "ground feeders": {
+          "mean": -0.0008,
+          "negative": 11,
+          "positive": 6
+        },
+        "gulls": {
+          "mean": -0.0343,
+          "negative": 2,
+          "positive": 2
+        },
+        "other": {
+          "mean": -0.0011,
+          "negative": 7,
+          "positive": 7
+        },
+        "owls": {
+          "mean": -0.0061,
+          "negative": 2,
+          "positive": 2
+        },
+        "raptors": {
+          "mean": -0.0189,
+          "negative": 7,
+          "positive": 4
+        },
+        "waterfowl": {
+          "mean": 0.0219,
+          "negative": 7,
+          "positive": 11
+        },
+        "woodpeckers": {
+          "mean": 0.0153,
+          "negative": 2,
+          "positive": 3
+        }
+      }
+    },
+    "snow_hours_share": {
+      "chances": {
+        "finches and irruptives": {
+          "mean": 0.0213,
+          "negative": 4,
+          "positive": 4
+        },
+        "ground feeders": {
+          "mean": -0.0399,
+          "negative": 8,
+          "positive": 6
+        },
+        "gulls": {
+          "mean": -0.1174,
+          "negative": 4,
+          "positive": 0
+        },
+        "other": {
+          "mean": -0.0808,
+          "negative": 9,
+          "positive": 2
+        },
+        "owls": {
+          "mean": 0.0326,
+          "negative": 2,
+          "positive": 3
+        },
+        "raptors": {
+          "mean": -0.0679,
+          "negative": 7,
+          "positive": 3
+        },
+        "waterfowl": {
+          "mean": -0.1203,
+          "negative": 17,
+          "positive": 4
+        },
+        "woodpeckers": {
+          "mean": -0.107,
+          "negative": 2,
+          "positive": 1
+        }
+      },
+      "numbers": {
+        "finches and irruptives": {
+          "mean": 0.0111,
+          "negative": 4,
+          "positive": 3
+        },
+        "ground feeders": {
+          "mean": -0.0348,
+          "negative": 12,
+          "positive": 5
+        },
+        "gulls": {
+          "mean": -0.2075,
+          "negative": 4,
+          "positive": 0
+        },
+        "other": {
+          "mean": -0.0077,
+          "negative": 9,
+          "positive": 5
+        },
+        "owls": {
+          "mean": -0.0304,
+          "negative": 2,
+          "positive": 2
+        },
+        "raptors": {
+          "mean": -0.0244,
+          "negative": 9,
+          "positive": 2
+        },
+        "waterfowl": {
+          "mean": -0.046,
+          "negative": 14,
+          "positive": 4
+        },
+        "woodpeckers": {
+          "mean": -0.0215,
+          "negative": 4,
+          "positive": 1
+        }
+      }
+    },
+    "strongest_wind_mph": {
+      "chances": {
+        "finches and irruptives": {
+          "mean": -0.0548,
+          "negative": 5,
+          "positive": 3
+        },
+        "ground feeders": {
+          "mean": -0.0336,
+          "negative": 8,
+          "positive": 6
+        },
+        "gulls": {
+          "mean": -0.0945,
+          "negative": 3,
+          "positive": 1
+        },
+        "other": {
+          "mean": -0.0628,
+          "negative": 7,
+          "positive": 4
+        },
+        "owls": {
+          "mean": -0.117,
+          "negative": 5,
+          "positive": 0
+        },
+        "raptors": {
+          "mean": -0.0624,
+          "negative": 6,
+          "positive": 4
+        },
+        "waterfowl": {
+          "mean": -0.0209,
+          "negative": 12,
+          "positive": 9
+        },
+        "woodpeckers": {
+          "mean": -0.1048,
+          "negative": 2,
+          "positive": 1
+        }
+      },
+      "numbers": {
+        "finches and irruptives": {
+          "mean": -0.0285,
+          "negative": 2,
+          "positive": 5
+        },
+        "ground feeders": {
+          "mean": -0.0198,
+          "negative": 10,
+          "positive": 7
+        },
+        "gulls": {
+          "mean": -0.0432,
+          "negative": 3,
+          "positive": 1
+        },
+        "other": {
+          "mean": -0.0303,
+          "negative": 9,
+          "positive": 5
+        },
+        "owls": {
+          "mean": -0.0777,
+          "negative": 4,
+          "positive": 0
+        },
+        "raptors": {
+          "mean": -0.028,
+          "negative": 9,
+          "positive": 2
+        },
+        "waterfowl": {
+          "mean": -0.006,
+          "negative": 10,
+          "positive": 8
+        },
+        "woodpeckers": {
+          "mean": -0.0601,
+          "negative": 5,
+          "positive": 0
+        }
+      }
+    },
+    "wind_alone_mph": {
+      "chances": {
+        "finches and irruptives": {
+          "mean": -0.0288,
+          "negative": 6,
+          "positive": 2
+        },
+        "ground feeders": {
+          "mean": -0.038,
+          "negative": 8,
+          "positive": 6
+        },
+        "gulls": {
+          "mean": -0.0865,
+          "negative": 4,
+          "positive": 0
+        },
+        "other": {
+          "mean": -0.088,
+          "negative": 9,
+          "positive": 2
+        },
+        "owls": {
+          "mean": -0.138,
+          "negative": 4,
+          "positive": 1
+        },
+        "raptors": {
+          "mean": -0.0662,
+          "negative": 7,
+          "positive": 3
+        },
+        "waterfowl": {
+          "mean": 0.0104,
+          "negative": 10,
+          "positive": 11
+        },
+        "woodpeckers": {
+          "mean": -0.2039,
+          "negative": 3,
+          "positive": 0
+        }
+      },
+      "numbers": {
+        "finches and irruptives": {
+          "mean": -0.0553,
+          "negative": 3,
+          "positive": 4
+        },
+        "ground feeders": {
+          "mean": -0.0335,
+          "negative": 9,
+          "positive": 8
+        },
+        "gulls": {
+          "mean": -0.0621,
+          "negative": 3,
+          "positive": 1
+        },
+        "other": {
+          "mean": -0.0503,
+          "negative": 12,
+          "positive": 2
+        },
+        "owls": {
+          "mean": -0.0904,
+          "negative": 4,
+          "positive": 0
+        },
+        "raptors": {
+          "mean": -0.0194,
+          "negative": 9,
+          "positive": 2
+        },
+        "waterfowl": {
+          "mean": -0.0062,
+          "negative": 8,
+          "positive": 10
+        },
+        "woodpeckers": {
+          "mean": -0.0865,
+          "negative": 5,
+          "positive": 0
+        }
+      }
+    }
+  },
+  "details": {
+    "fog_hours_share": {
+      "chances": {
+        "groups_passed": [],
+        "groups_used": []
+      },
+      "counts": 60,
+      "counts_above_zero": 12,
+      "counts_with_value": 60,
+      "label": "count hours with fog",
+      "mean": 0.1383,
+      "numbers": {
+        "groups_passed": [],
+        "groups_used": []
+      }
+    },
+    "freezing_rain_hours_share": {
+      "chances": {
+        "groups_passed": [],
+        "groups_used": []
+      },
+      "counts": 60,
+      "counts_above_zero": 4,
+      "counts_with_value": 60,
+      "label": "count hours with freezing rain",
+      "mean": 0.025,
+      "numbers": {
+        "groups_passed": [],
+        "groups_used": []
+      }
+    },
+    "lowest_wind_chill_f": {
+      "chances": {
+        "groups_passed": [],
+        "groups_used": []
+      },
+      "counts": 60,
+      "counts_above_zero": 37,
+      "counts_with_value": 60,
+      "label": "lowest wind chill",
+      "mean": 5.0467,
+      "numbers": {
+        "groups_passed": [],
+        "groups_used": []
+      }
+    },
+    "north_wind_before_mph": {
+      "chances": {
+        "groups_passed": [],
+        "groups_used": []
+      },
+      "counts": 60,
+      "counts_above_zero": 23,
+      "counts_with_value": 60,
+      "label": "wind from the north, 3 days before",
+      "mean": -0.7114,
+      "numbers": {
+        "groups_passed": [],
+        "groups_used": []
+      }
+    },
+    "rain_hours_share": {
+      "chances": {
+        "groups_passed": [],
+        "groups_used": []
+      },
+      "counts": 60,
+      "counts_above_zero": 7,
+      "counts_with_value": 60,
+      "label": "count hours with rain",
+      "mean": 0.0446,
+      "numbers": {
+        "groups_passed": [],
+        "groups_used": []
+      }
+    },
+    "snow_hours_share": {
+      "chances": {
+        "groups_passed": [],
+        "groups_used": []
+      },
+      "counts": 60,
+      "counts_above_zero": 27,
+      "counts_with_value": 60,
+      "label": "count hours with snow",
+      "mean": 0.2067,
+      "numbers": {
+        "groups_passed": [],
+        "groups_used": []
+      }
+    },
+    "strongest_wind_mph": {
+      "chances": {
+        "groups_passed": [],
+        "groups_used": []
+      },
+      "counts": 60,
+      "counts_above_zero": 60,
+      "counts_with_value": 60,
+      "label": "strongest wind or gust",
+      "mean": 15.9191,
+      "numbers": {
+        "groups_passed": [],
+        "groups_used": []
+      }
+    },
+    "wind_alone_mph": {
+      "chances": {
+        "groups_passed": [],
+        "groups_used": []
+      },
+      "counts": 60,
+      "counts_above_zero": 60,
+      "counts_with_value": 60,
+      "label": "mean wind, tested alone",
+      "mean": 9.872,
+      "numbers": {
+        "groups_passed": [],
+        "groups_used": []
+      }
+    }
+  },
+  "false_discovery_rate": 0.05,
+  "shuffles": {
+    "chances": 1999,
+    "numbers": 1999
+  },
+  "tests": {
+    "chances": 64,
+    "numbers": 64
+  }
+}

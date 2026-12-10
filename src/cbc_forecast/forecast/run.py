@@ -46,6 +46,7 @@ from cbc_forecast.model.candidates import (
 )
 from cbc_forecast.model.data import load_counts, load_found_species
 from cbc_forecast.model.report import load_species_groups
+from cbc_forecast.model.weather_detail import WEATHER_DETAILS
 from cbc_forecast.rivers.load import latest_discharge, past_discharges
 
 logger = logging.getLogger(__name__)
@@ -96,8 +97,8 @@ def run_forecast(
 
     def fit(year: int) -> ForecastModel:
         logger.info(
-            "fitting and validating both model versions and testing weather and each candidate"
-            " measure by species group; this takes several minutes"
+            "fitting and validating both model versions and testing weather, each candidate"
+            " measure, and each weather detail by species group; this takes about an hour"
         )
         return fit_forecast_model(conn, circle_id, circle, settings, groups, year)
 
@@ -117,7 +118,7 @@ def fit_forecast_model(
     @raises NoMouStatusesError: an MOU circle was loaded without status marks.
     """
     counts = load_counts(conn, circle_id, settings)
-    models = fit_models(counts, circle_candidates(settings), groups)
+    models = fit_models(counts, circle_candidates(settings), groups, WEATHER_DETAILS)
     records = load_count_records(conn, circle_id, circle, settings, count_year)
     return store_models(models, counts, groups, records, count_year)
 

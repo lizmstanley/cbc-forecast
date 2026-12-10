@@ -14,7 +14,7 @@ from cbc_forecast.forecast.data import load_observed
 
 CIRCLE_ID = 900
 COUNT_DATE = date(2024, 12, 14)
-HOURLY_HEADER = "station,valid,tmpf,sknt"
+HOURLY_HEADER = "station,valid,tmpf,sknt,drct,gust,wxcodes"
 DAILY_HEADER = "station,station_name,day,doy,snowd,precip"
 STATIONS = AirportStations(hourly=("MSP", "FCM"), daily="MNTMSP", daily_network="MNCLIMATE")
 COUNT_ROWS = (
@@ -61,7 +61,7 @@ def _hours(
     for hour, (temperature, wind) in enumerate(zip(temperatures, winds, strict=True)):
         local = datetime.combine(day, time(hour, 53), tzinfo=CENTRAL)
         valid = local.astimezone(UTC).strftime("%Y-%m-%d %H:%M")
-        rows.append(f"{station},{valid},{temperature},{'M' if wind is None else wind}")
+        rows.append(f"{station},{valid},{temperature},{'M' if wind is None else wind},M,M,M")
     return rows
 
 

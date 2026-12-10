@@ -48,10 +48,12 @@ class Models:
     @param with_candidates: per added candidate, its versions fitted for the species it was
         added to.
     @param before_candidates: the selection with no candidate added.
-    @param tests: weather's and each tested candidate's test, by species group.
+    @param tests: weather's, each tested candidate's, and each tested weather detail's test, by
+        species group.
     @param tested: the candidates with enough values to test, in the order given.
     @param untested: the candidates without.
     @param numbers: the number models, tested and picked the same way.
+    @param tested_details: the weather details with enough values to test, in the order given.
     """
 
     weather: Model
@@ -66,6 +68,7 @@ class Models:
     tested: tuple[Candidate, ...]
     untested: tuple[Candidate, ...]
     numbers: NumberModels
+    tested_details: tuple[Candidate, ...]
 
 
 @dataclass(frozen=True)
@@ -75,19 +78,25 @@ class Participants:
 
 
 def fit_models(
-    counts: Sequence[CountYear], candidates: Sequence[Candidate], groups: Mapping[str, str]
+    counts: Sequence[CountYear],
+    candidates: Sequence[Candidate],
+    groups: Mapping[str, str],
+    details: Sequence[Candidate] = (),
 ) -> Models:
-    """Fits both versions and runs leave-one-year-out validation, then tests weather and each
-    candidate by species group against shuffles of its values. Takes several minutes.
+    """Fits both versions and runs leave-one-year-out validation, then tests weather, each
+    candidate, and each weather detail by species group against shuffles of its values. Takes
+    about an hour on Bloomington's counts.
 
     @param groups: species group by species.
+    @param details: weather details, each tested alone against the version without weather.
     @throws UngroupedSpeciesError: a modeled species has no group.
     """
     weather = Model(counts)
     held_out = leave_one_year_out(counts)
     validation = score(held_out, weather.modeled)
     tested = tuple(c for c in candidates if has_enough_values(counts, c.name))
-    tests = measure_tests(counts, weather.modeled, groups, tested)
+    tested_details = tuple(c for c in details if has_enough_values(counts, c.name))
+    tests = measure_tests(counts, weather.modeled, groups, tested, tested_details)
     before = select([t for t in tests if t.measure == WEATHER], groups, weather.modeled)
     selection = select(tests, groups, weather.modeled)
     for name in sorted(set(selection.added.values())):
@@ -107,7 +116,8 @@ def fit_models(
         tests,
         tested,
         tuple(c for c in candidates if c not in tested),
-        fit_numbers(counts, tested, groups),
+        fit_numbers(counts, tested, groups, tested_details),
+        tested_details,
     )
 
 
@@ -181,14 +191,16 @@ def store_models(
         ),
         numbers=StoredNumbers.of(numbers, count_year),
         group_totals=numbers.group_totals,
-        labels={c.name: c.label for c in (*models.tested, *models.untested)},
+        labels={
+            c.name: c.label for c in (*models.tested, *models.untested, *models.tested_details)
+        },
         added=tuple(
             AddedCandidate(
                 c,
                 sum(name == c.name for name in models.selection.added.values()),
                 sum(name == c.name for name in numbers.selection.added.values()),
             )
-            for c in models.tested
+            for c in (*models.tested, *models.tested_details)
             if c.name in models.with_candidates or c.name in numbers.with_candidates
         ),
         history_average=fmean(len(c.found) for c in models.weather.history(count_year)),

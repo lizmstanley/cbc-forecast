@@ -6,13 +6,12 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from cbc_forecast.model import fit
+from cbc_forecast.model import fit, permutation
 from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.fit import REGULARIZATION_C, Model
 from cbc_forecast.model.permutation import (
     BLOCK_YEARS,
-    SHUFFLES,
     WEATHER,
     MeasureTest,
     adjusted_p_values,
@@ -21,6 +20,7 @@ from cbc_forecast.model.permutation import (
     corrected,
     fit_predict,
     measure_tests,
+    shuffles_for,
     weather_passes,
     year_blocks,
 )
@@ -34,6 +34,7 @@ from cbc_forecast.model.validate import (
 )
 
 YEARS = 50
+SHUFFLES = 999
 WATER = "open_water"
 NOISE = "noise"
 WATER_CANDIDATE = Candidate(WATER, "open water")
@@ -180,6 +181,56 @@ def test_measures_pass_only_for_the_groups_they_predict() -> None:
     assert goldeneye.change < goldeneye.shuffled_median
 
 
+def test_real_detail_changes_match_leave_one_year_out_without_weather(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(fit, "_fit_species", _tight_fit)
+    counts = _counts()
+    species = Model(counts).modeled
+    held_out = leave_one_year_out(counts)
+
+    tests = measure_tests(counts, species, GROUPS, [], [WATER_CANDIDATE])
+
+    with_water = add_candidate(held_out, counts, WATER, set(), set(species))
+    water = {t.group: t for t in tests if t.measure == WATER}
+    for s in species:
+        expected = _change(with_water, s, "without", WATER)
+        assert water[GROUPS[s]].change == pytest.approx(expected, abs=1e-8)
+
+
+def test_weather_details_are_their_own_family_and_leave_the_other_tests_as_they_are(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A smaller step makes the family's shuffle count depend on its size: 3 tests need 59.
+    monkeypatch.setattr(permutation, "SHUFFLES_STEP", 20)
+    counts = _counts()
+    species = Model(counts).modeled
+    before = measure_tests(counts, species, GROUPS, [NOISE_CANDIDATE])
+
+    tests = measure_tests(counts, species, GROUPS, [NOISE_CANDIDATE], [WATER_CANDIDATE])
+
+    assert tests[: len(before)] == before
+    details = tests[len(before) :]
+    assert [(t.measure, t.is_weather_detail, t.shuffles) for t in details] == [
+        (WATER, True, 59)
+    ] * 3
+    assert [t.group for t in details if t.passes] == ["waterfowl"]
+    water = next(t for t in details if t.passes)
+    # Corrected over the 3 detail tests only, not the 9 others.
+    assert water.adjusted_p_value == pytest.approx(3 / (1 + 59))
+
+
+@pytest.mark.parametrize(
+    ("family", "shuffles"),
+    [(1, 999), (40, 999), (50, 999), (51, 1999), (64, 1999), (101, 2999)],
+)
+def test_shuffles_let_a_test_no_shuffle_beats_pass_its_family_alone(
+    family: int, shuffles: int
+) -> None:
+    assert shuffles_for(family) == shuffles
+    assert 1 / (1 + shuffles) <= 0.05 / family
+
+
 def test_the_shuffles_repeat_run_to_run() -> None:
     counts = _counts()
     species = Model(counts).modeled
@@ -255,7 +306,7 @@ def test_tests_left_out_of_the_family_count_as_p_of_1() -> None:
 def test_a_measure_passes_only_when_it_improves_and_its_adjusted_p_value_is_under_5_percent(
     change: float, p_value: float, family: int, passes: bool
 ) -> None:
-    test = MeasureTest(WEATHER, "owls", 2, change, 0.001, 1 - p_value, p_value)
+    test = MeasureTest(WEATHER, "owls", 2, change, 0.001, 1 - p_value, p_value, 999)
 
     assert corrected([test], family)[0].passes is passes
 
@@ -289,7 +340,7 @@ def test_a_shuffle_moves_each_count_only_within_its_block() -> None:
 
 
 def _passing_test(measure: str, group: str, p_value: float) -> MeasureTest:
-    return MeasureTest(measure, group, 2, -0.001, 0.001, 1 - p_value, p_value)
+    return MeasureTest(measure, group, 2, -0.001, 0.001, 1 - p_value, p_value, 999)
 
 
 def test_an_adjusted_p_value_that_ties_the_cutoff_passes() -> None:

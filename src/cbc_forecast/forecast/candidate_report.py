@@ -11,7 +11,6 @@ from cbc_forecast.model.data import CountYear
 from cbc_forecast.model.permutation import (
     BLOCK_YEARS,
     FALSE_DISCOVERY_RATE,
-    SHUFFLES,
     WEATHER,
     MeasureTest,
 )
@@ -29,7 +28,7 @@ def write_candidate_results(
     write_tests(
         out / "measure_tests.csv",
         "brier_change",
-        models.tests,
+        weather_and_candidates(models.tests),
         lambda t: is_used(t, models.selection, groups),
     )
     (out / "candidates.json").write_text(
@@ -64,6 +63,11 @@ def write_tests(
         )
 
 
+def weather_and_candidates(tests: Sequence[MeasureTest]) -> tuple[MeasureTest, ...]:
+    """The tests in the family of weather and the candidates, without the weather details."""
+    return tuple(t for t in tests if not t.is_weather_detail)
+
+
 def is_used(test: MeasureTest, selection: Selection, groups: Mapping[str, str]) -> bool:
     """Whether the forecast uses the measure for the test's group."""
     members = [s for s in selection.modeled if groups[s] == test.group]
@@ -94,7 +98,7 @@ def _summary(
     before, after = models.before_candidates, models.selection
     return {
         "min_value_share": MIN_CANDIDATE_SHARE,
-        "shuffles": SHUFFLES,
+        "shuffles": weather_and_candidates(models.tests)[0].shuffles,
         "false_discovery_rate": FALSE_DISCOVERY_RATE,
         "block_years": BLOCK_YEARS,
         "weather": used_by(WEATHER) | {"species": len(after.helped)},

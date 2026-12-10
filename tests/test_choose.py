@@ -30,7 +30,9 @@ def _held_out(year: int, found: int, weather: float, without: float) -> HeldOutY
 
 def _test(measure: str, group: str, change: float, p_value: float) -> MeasureTest:
     """A test alone in its family, so its adjusted p-value is its p-value."""
-    return corrected([MeasureTest(measure, group, 2, change, 0.001, 1 - p_value, p_value)], 1)[0]
+    return corrected([MeasureTest(measure, group, 2, change, 0.001, 1 - p_value, p_value, 999)], 1)[
+        0
+    ]
 
 
 def test_weather_is_used_for_every_species_of_a_group_that_beat_chance() -> None:
@@ -122,3 +124,19 @@ def test_the_range_follows_an_added_candidates_chance() -> None:
 
     # Predicted total is 2.0 each year, so errors run -2 to 8 in steps of 1.
     assert (check.error_low, check.error_high) == pytest.approx((-1.0, 7.0))
+
+
+def test_a_weather_detail_is_added_only_to_groups_that_do_not_take_weather() -> None:
+    gust = "strongest_wind_mph"
+    tests = [
+        _test(WEATHER, "owls", -0.002, 0.01),
+        *(
+            replace(_test(gust, group, -0.003, 0.01), is_weather_detail=True)
+            for group in ("owls", "waterfowl")
+        ),
+    ]
+
+    selection = select(tests, GROUPS, ["Snowy Owl", "Smew"])
+
+    assert selection.helped == {"Snowy Owl"}
+    assert selection.added == {"Smew": gust}

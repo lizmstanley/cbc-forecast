@@ -285,10 +285,10 @@ def test_the_numbers_finding_compares_a_groups_median_total_in_this_years_third(
         _numbers_count(2005, 500, {"Mallard": 5000}),
     ]
     tests = (
-        MeasureTest(FREEZING, "waterfowl", 2, -0.1, 0.0, 1.0, 0.001, 0.01, True),
-        MeasureTest(LAKES_FROZEN, "waterfowl", 2, -0.1, 0.0, 1.0, 0.001, 0.01, True),
-        MeasureTest(WEATHER, "waterfowl", 2, -0.1, 0.0, 1.0, 0.2, 0.4, False),
-        MeasureTest(FREEZING, "gulls", 1, -0.1, 0.0, 1.0, 0.001, 0.01, True),
+        MeasureTest(FREEZING, "waterfowl", 2, -0.1, 0.0, 1.0, 0.001, 999, 0.01, True),
+        MeasureTest(LAKES_FROZEN, "waterfowl", 2, -0.1, 0.0, 1.0, 0.001, 999, 0.01, True),
+        MeasureTest(WEATHER, "waterfowl", 2, -0.1, 0.0, 1.0, 0.2, 999, 0.4, False),
+        MeasureTest(FREEZING, "gulls", 1, -0.1, 0.0, 1.0, 0.001, 999, 0.01, True),
     )
 
     finding = _numbers("waterfowl", 0, past, tests, {LAKES_FROZEN: "share of lakes frozen"})

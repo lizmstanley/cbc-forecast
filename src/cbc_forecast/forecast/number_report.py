@@ -5,7 +5,12 @@ from pathlib import Path
 
 import numpy as np
 
-from cbc_forecast.forecast.candidate_report import DIGITS, is_used, write_tests
+from cbc_forecast.forecast.candidate_report import (
+    DIGITS,
+    is_used,
+    weather_and_candidates,
+    write_tests,
+)
 from cbc_forecast.forecast.numbers import NumberModels
 from cbc_forecast.model.data import CountYear
 from cbc_forecast.model.fit import HISTORY_YEARS
@@ -18,7 +23,6 @@ from cbc_forecast.model.numbers import (
 from cbc_forecast.model.permutation import (
     BLOCK_YEARS,
     FALSE_DISCOVERY_RATE,
-    SHUFFLES,
     WEATHER,
     Array,
 )
@@ -52,7 +56,7 @@ def write_number_results(
     write_tests(
         out / "number_tests.csv",
         "squared_error_change",
-        held.tests,
+        weather_and_candidates(held.tests),
         lambda t: is_used(t, selection, groups),
     )
     write_tests(out / "group_total_tests.csv", "squared_error_change", numbers.group_totals, None)
@@ -82,20 +86,21 @@ def _coverage(numbers: NumberModels) -> Array:
 def _summary(
     numbers: NumberModels, scores: Mapping[str, Array], coverage: Array
 ) -> dict[str, object]:
+    tests = weather_and_candidates(numbers.held_out.tests)
     held = numbers.held_out
     selection = numbers.selection
 
     def passed(measure: str) -> list[str]:
-        return sorted(t.group for t in held.tests if t.measure == measure and t.passes)
+        return sorted(t.group for t in tests if t.measure == measure and t.passes)
 
-    measures = sorted({t.measure for t in held.tests} - {WEATHER})
+    measures = sorted({t.measure for t in tests} - {WEATHER})
     return {
         "scale": "log(number + 1)",
         "ridge_alpha": RIDGE_ALPHA,
         "min_years_seen": MIN_YEARS_COUNTED,
         "history_years": HISTORY_YEARS,
         "interval": NUMBER_INTERVAL,
-        "shuffles": SHUFFLES,
+        "shuffles": tests[0].shuffles,
         "false_discovery_rate": FALSE_DISCOVERY_RATE,
         "block_years": BLOCK_YEARS,
         "years_scored": len(held.years),
