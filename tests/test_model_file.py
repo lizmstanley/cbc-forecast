@@ -41,6 +41,7 @@ from cbc_forecast.model.permutation import WEATHER, MeasureTest
 
 RESULTS = "audubon:MNBL"
 LAKES = Candidate("lakes_frozen_share", "share of lakes frozen")
+OWLING = Candidate("owling_hours", "owling hours", frozenset({"owls"}))
 # Values whose shortest decimal form is long, so a lossy write would change them.
 FIT = LogisticFit((0.1, 2 / 3), (1 / 7, 1.0), (-0.30000000000000004, 1e-17), 0.7)
 VERSION = ChanceVersion(False, LAKES.name, 0.42, {"Mallard": 1.0}, {"Snowy Owl": FIT})
@@ -69,7 +70,7 @@ MODEL = ForecastModel(
     ),
     group_totals=(MeasureTest(WEATHER, "waterfowl", 2, -0.1, 0.0, 1.0, 0.001, 0.01, True),),
     labels={LAKES.name: LAKES.label},
-    added=(AddedCandidate(LAKES, 1, 0),),
+    added=(AddedCandidate(LAKES, 1, 0), AddedCandidate(OWLING, 0, 1)),
     history_average=1.6,
     counters=Counters(14, 40, 46, 43.0, None),
     past=PastCounts(
@@ -80,6 +81,7 @@ MODEL = ForecastModel(
     found=FoundHistory(14, PastTotal(2012, 3), PastTotal(2023, 1), {"Mallard": 14}),
     past_discharges={"USGS-05330000": (2000.0, 4000.0)},
     mou_statuses={"Smew": MouStatus.RARE},
+    recent_effort={"party_hours": 101.5, "owling_hours": 0.0},
 )
 CIRCLE = Circle(
     "Example Lake",
@@ -121,7 +123,7 @@ def _written(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        pytest.param(lambda d: d.update(format=1), "not format 2", id="format"),
+        pytest.param(lambda d: d.update(format=2), "not format 3", id="format"),
         pytest.param(lambda d: d.pop("circle"), "has sections", id="section"),
         pytest.param(lambda d: d["circle"].pop("lat"), "circle has fields", id="field"),
         pytest.param(

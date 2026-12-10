@@ -87,7 +87,7 @@ def fit_models(
     held_out = leave_one_year_out(counts)
     validation = score(held_out, weather.modeled)
     tested = tuple(c for c in candidates if has_enough_values(counts, c.name))
-    tests = measure_tests(counts, weather.modeled, groups, [c.name for c in tested])
+    tests = measure_tests(counts, weather.modeled, groups, tested)
     before = select([t for t in tests if t.measure == WEATHER], groups, weather.modeled)
     selection = select(tests, groups, weather.modeled)
     for name in sorted(set(selection.added.values())):
@@ -107,7 +107,7 @@ def fit_models(
         tests,
         tested,
         tuple(c for c in candidates if c not in tested),
-        fit_numbers(counts, [c.name for c in tested], groups),
+        fit_numbers(counts, tested, groups),
     )
 
 
@@ -137,6 +137,8 @@ class CountRecords:
     @param past_discharges: each gauge's discharge on count days before the year, by site.
     @param mou_statuses: each species' latest MOU mark before the year; empty when the circle's
         results have none.
+    @param recent_effort: each effort measure's mean over the last 5 counts before the year
+        with a value, by name.
     """
 
     last_count_year: int
@@ -144,6 +146,7 @@ class CountRecords:
     recent_participants: int | None
     past_discharges: Mapping[str, tuple[float, ...]]
     mou_statuses: Mapping[str, MouStatus]
+    recent_effort: Mapping[str, float]
 
 
 def store_models(
@@ -200,6 +203,7 @@ def store_models(
         found=FoundHistory.of({y: f for y, f in records.found.items() if y < count_year}),
         past_discharges=records.past_discharges,
         mou_statuses=records.mou_statuses,
+        recent_effort=records.recent_effort,
     )
 
 

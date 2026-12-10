@@ -110,6 +110,21 @@ class SpeciesCount:
 
 
 @dataclass(frozen=True)
+class EffortDetail:
+    """How parties spent count day beyond party hours; each value is None when the source
+    doesn't give it.
+
+    @param owling_hours: hours spent looking or listening for owls, at night.
+    """
+
+    foot_miles: Decimal | None = None
+    car_miles: Decimal | None = None
+    feeder_hours: Decimal | None = None
+    owling_hours: Decimal | None = None
+    owling_miles: Decimal | None = None
+
+
+@dataclass(frozen=True)
 class CountRecord:
     source: ResultsSource
     count_number: int
@@ -118,6 +133,7 @@ class CountRecord:
     participants: int | None
     party_hours: Decimal | None
     species: tuple[SpeciesCount, ...]
+    effort: EffortDetail = EffortDetail()
 
 
 @dataclass(frozen=True)
@@ -292,8 +308,8 @@ def store_circle(conn: psycopg.Connection, results: CircleResults) -> int:
         cur.executemany(
             "INSERT INTO public.cbc_count"
             " (circle_id, source, count_number, count_year, count_date, participants,"
-            "  party_hours)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            "  party_hours, foot_miles, car_miles, feeder_hours, owling_hours, owling_miles)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             [
                 (
                     circle_id,
@@ -303,6 +319,11 @@ def store_circle(conn: psycopg.Connection, results: CircleResults) -> int:
                     c.count_date,
                     c.participants,
                     c.party_hours,
+                    c.effort.foot_miles,
+                    c.effort.car_miles,
+                    c.effort.feeder_hours,
+                    c.effort.owling_hours,
+                    c.effort.owling_miles,
                 )
                 for c in results.counts
             ],

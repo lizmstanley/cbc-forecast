@@ -15,7 +15,7 @@ from cbc_forecast.cbc_results.download import (
     read_download,
     read_report_files,
 )
-from cbc_forecast.cbc_results.load import AudubonCircle, SpeciesCount
+from cbc_forecast.cbc_results.load import AudubonCircle, EffortDetail, SpeciesCount
 from cbc_forecast.cbc_results.names import load_current_names
 from cbc_forecast.count_weather.page import Measurements
 from cbc_forecast.land_cover.load import LatLon
@@ -276,3 +276,104 @@ def test_a_report_missing_a_column_names_it(tmp_path: Path) -> None:
 
     with pytest.raises(AudubonFileError, match=r"header lacks columns \['HOURS'\]"):
         read_download(folder, "ZZEX", NAMES)
+
+
+def _effort(folder: Path) -> list[tuple[int, EffortDetail]]:
+    return [(c.count_number, c.effort) for c in read_download(folder, "ZZEX", NAMES).results.counts]
+
+
+def test_effort_detail_comes_from_both_effort_reports() -> None:
+    # Count 124's repeated car row counts once; count 125 has no travel rows, so its miles are
+    # unknown, while its summary's zeros load as zeros.
+    assert _effort(DOWNLOAD) == [
+        (124, EffortDetail(Decimal("10"), Decimal("100"), Decimal(1), Decimal(0), Decimal(0))),
+        (125, EffortDetail(None, None, Decimal(0), Decimal(0), Decimal(0))),
+    ]
+
+
+def test_kilometers_load_as_miles(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    _replace(
+        folder,
+        "Effort_Many_Types_Report",
+        "foot,10.000000000000000,Miles",
+        "foot,10.000000000000000,Kilometers",
+    )
+
+    assert _effort(folder)[0][1].foot_miles == Decimal("6.21")
+
+
+def test_a_unit_named_for_the_way_parties_traveled_leaves_its_miles_unknown(
+    tmp_path: Path,
+) -> None:
+    folder = _copy(tmp_path)
+    _replace(folder, "Effort_Many_Types_Report", "car,100.000000000000000,Miles", "car,100,car")
+
+    detail = _effort(folder)[0][1]
+    assert (detail.foot_miles, detail.car_miles) == (Decimal("10"), None)
+
+
+def test_a_count_whose_parties_traveled_but_not_by_car_has_no_car_miles(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    for row in (2, 3):
+        _replace(
+            folder,
+            "Effort_Many_Types_Report",
+            f"{row},ZZEX,Example Lake,124,US,car,100.000000000000000,Miles,42.000000000000000\n",
+            "",
+        )
+
+    assert _effort(folder)[0][1].car_miles == Decimal(0)
+
+
+def test_summary_rows_that_differ_on_feeder_hours_leave_them_unknown_and_log_it(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = _copy(tmp_path)
+    _replace(
+        folder,
+        "Effort_Summary_Report",
+        "1,ZZEX,Example Lake,124,US,31,2,10,10,1.000000000000000",
+        "1,ZZEX,Example Lake,124,US,31,2,10,10,3.000000000000000",
+    )
+
+    with caplog.at_level(logging.WARNING):
+        detail = _effort(folder)[0][1]
+
+    assert (detail.feeder_hours, detail.owling_hours) == (None, Decimal(0))
+    assert "count 124 effort summary rows give feeder hrs" in caplog.text
+
+
+def test_negative_effort_detail_loads_as_unknown_and_logs_it(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = _copy(tmp_path)
+    _replace(
+        folder,
+        "Effort_Summary_Report",
+        "3,ZZEX,Example Lake,125,US,28,0,0,0,0.000000000000000",
+        "3,ZZEX,Example Lake,125,US,28,0,0,0,-1",
+    )
+    _replace(folder, "Effort_Many_Types_Report", "foot,10.000000000000000", "foot,-10")
+
+    with caplog.at_level(logging.WARNING):
+        effort = _effort(folder)
+
+    # The count still loads, with only the impossible values unknown.
+    assert [(n, e.foot_miles, e.car_miles, e.feeder_hours) for n, e in effort] == [
+        (124, None, Decimal("100"), Decimal(1)),
+        (125, None, None, None),
+    ]
+    assert "count 125 effort summary rows give feeder hrs ['-1']" in caplog.text
+
+
+def test_a_count_whose_only_travel_row_names_no_way_of_travel_has_unknown_miles(
+    tmp_path: Path,
+) -> None:
+    folder = _copy(tmp_path)
+    path = folder / f"{PREFIX}Effort_Many_Types_Report.csv"
+    with path.open("a", encoding="utf-8") as report:
+        report.write("6,ZZEX,Example Lake,125,US,,,,\n")
+
+    detail = _effort(folder)[1][1]
+    assert (detail.foot_miles, detail.car_miles) == (None, None)

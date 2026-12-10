@@ -3,6 +3,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from cbc_forecast.forecast.choose import ChanceSource, Selection, select
+from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import CountYear, Inputs
 from cbc_forecast.model.numbers import (
     NumberModel,
@@ -56,7 +57,7 @@ class NumberModels:
 
 
 def fit_numbers(
-    counts: Sequence[CountYear], candidates: Sequence[str], groups: Mapping[str, str]
+    counts: Sequence[CountYear], candidates: Sequence[Candidate], groups: Mapping[str, str]
 ) -> NumberModels:
     """Tests weather and each candidate on numbers by species group, picks each species'
     version the way the chances are picked, and fits the picked versions to every count.

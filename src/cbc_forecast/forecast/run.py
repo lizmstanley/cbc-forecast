@@ -39,7 +39,11 @@ from cbc_forecast.forecast.model_file import ForecastModel
 from cbc_forecast.forecast.nws import fetch_hourly_forecast, local_day
 from cbc_forecast.forecast.outlook import load_outlook
 from cbc_forecast.forecast.report import Forecast
-from cbc_forecast.model.candidates import circle_candidates, load_forecast_values
+from cbc_forecast.model.candidates import (
+    circle_candidates,
+    load_forecast_values,
+    load_recent_effort,
+)
 from cbc_forecast.model.data import load_counts, load_found_species
 from cbc_forecast.model.report import load_species_groups
 from cbc_forecast.rivers.load import latest_discharge, past_discharges
@@ -134,6 +138,7 @@ def load_count_records(
         recent_participants(conn, circle_id, count_year),
         past_discharges(conn, circle_id, settings.rivers or (), count_year),
         load_mou_statuses(conn, circle_id, circle.results_source, count_year),
+        load_recent_effort(conn, circle_id, count_year),
     )
 
 
@@ -152,6 +157,7 @@ def run_model_forecast(
 
     @param fit: the model for a count year; called once the weather is in hand.
     @param participants: None for the mean of the last 5 counts.
+    @param settings: its `expected_effort` replaces the recent mean of each measure it gives.
     @raises CountDatePastError: the count was before today.
     @raises TooFarAheadError: the NWS forecast, extended by Open-Meteo's, does not reach the
         end of the count day.
@@ -209,7 +215,8 @@ def run_model_forecast(
         sightings,
         load_outlook(year),
         latest_discharge(conn, settings.rivers or (), window, model.past_discharges),
-        load_forecast_values(conn, settings, window.first_day, count_date),
+        load_forecast_values(conn, settings, window.first_day, count_date)
+        | {**model.recent_effort, **settings.expected_effort},
     )
 
 

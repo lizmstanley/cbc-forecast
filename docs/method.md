@@ -8,7 +8,7 @@ Every number below is Bloomington's, over the 58 counts from 1968 to 2025 that t
 
 ### Bird counts
 
-The base data is the user's own Audubon CBC raw data download, requested on [Audubon's CBC data page](https://www.audubon.org/community-science/christmas-bird-count/explore-christmas-bird-count-data). The forecast reads one circle's rows from it: for each count, the count date, each species with the number seen (a species seen only in count week is marked so), the circle's center, the weather the counters recorded, and effort. Effort is the field counters and the party hours, summed over each kind of travel. The models use the counters; party hours are loaded but not yet tested as an input.
+The base data is the user's own Audubon CBC raw data download, requested on [Audubon's CBC data page](https://www.audubon.org/community-science/christmas-bird-count/explore-christmas-bird-count-data). The forecast reads one circle's rows from it: for each count, the count date, each species with the number seen (a species seen only in count week is marked so), the circle's center, the weather the counters recorded, and effort. Effort is the field counters, the party hours summed over each kind of travel, the miles on foot and by car, and the hours and miles at feeders and owling. The models use the counters, and the other measures are tested as inputs under [Effort on count day](#effort-on-count-day).
 
 Supplements only add counts newer than the download's last count; a count the download has always comes from the download. For Bloomington, the supplement is the MOU's published CBC results ([Minnesota Ornithologists' Union](https://moumn.org/CBC/)). A circle can also add its compiler's own report files for a count Audubon hasn't published yet.
 
@@ -25,7 +25,7 @@ Cleaning the MOU's published results:
 
 ### Participants
 
-From the Audubon download, participants are its field counters. The MOU's published results give no party hours and no turnout table, so for the MOU's counts the participant count per year comes from the species charts on the circle's results: each chart has a second line for the number of participants. That's read from the chart's own axis labels, starting with the species seen in the most years and adding species until every year has a value. Two charts that disagree on a year stop the load.
+From the Audubon download, participants are its field counters, and the download adds party hours and five more effort measures, tested below under [Effort on count day](#effort-on-count-day). The MOU's published results give no party hours and no turnout table, so for the MOU's counts the participant count per year comes from the species charts on the circle's results: each chart has a second line for the number of participants. That's read from the chart's own axis labels, starting with the species seen in the most years and adding species until every year has a value. Two charts that disagree on a year stop the load.
 
 The chart adds one participant value for each time the MOU's weather summary lists a count, so a year listed twice shows double. The loader divides each year's value by the number of real entries for that year: Bloomington's 2018 chart shows 142 for two identical entries, which loads as 71. All-zero placeholder entries add an amount no public page shows, so a year with placeholders, with entries that differ, or with a value that doesn't divide evenly keeps its best estimate and is listed as approximate. A year no chart covers loads with no participant count, and the models leave that count out.
 
@@ -47,6 +47,25 @@ Three more measures were loaded to test as inputs:
 - **River discharge:** daily mean discharge from U.S. Geological Survey gauges on the Minnesota River near Jordan and the Mississippi River at St. Paul, as log10 of ft³/s. Water temperature was loaded too, but neither gauge has measured it since 1999, so it covers only 11 and 12 counts and isn't tested.
 
 Each measure is taken from the day before the count, so it's known before count day.
+
+### Effort on count day
+
+A CBC measures birds found, so how hard and how the counters looked changes what a count finds as much as the birds do. For a circle loaded from an Audubon download, each count's effort comes from the download's two effort reports, and six measures are tested as inputs on top of participants. Each is tested only for the species groups it could plausibly reach, and each states its expected direction here, before its test ran:
+
+| Measure | From | Tested for | Expected direction |
+|---|---|---|---|
+| Party hours | the sum of `hours` over each way parties traveled | every group | More hours, higher chances and numbers. Participants already carry most of it, so the added effect should be small. |
+| Miles on foot | the sum of `distance` over the `foot` rows, kilometers turned into miles | every group | More miles, higher chances and numbers, most for small land birds found by walking: ground feeders, woodpeckers, and other. |
+| Miles by car | the same over the `car` rows | every group | More miles, higher chances and numbers, most for birds seen from a road: raptors, waterfowl, and gulls. |
+| Feeder hours | `feeder_hrs` | ground feeders, finches and irruptives, woodpeckers | More hours, higher chances and numbers. |
+| Owling hours | `nocturnal_hrs` | owls | More hours, higher owl chances and numbers. |
+| Owling miles | `nocturnal_distance`, taken as miles | owls | The same. |
+
+Each also runs in the group total tests for the same groups, and the species total check covers whatever is added. More effort of any kind should raise the expected species total.
+
+A count with travel rows but none for a way of travel has 0 miles for it. A travel row whose unit is neither miles nor kilometers leaves that way's miles unknown for the count, as does a count with no travel rows. Feeder and owling hours of 0 load as 0, since the report gives 0, not a blank, so a count that did no owling can't be told from one that didn't record it. Summary rows for one count that disagree on a value, or give a negative one, leave it unknown, and so does a negative distance.
+
+Bloomington has 59 counts from the download. Party hours, foot miles, and car miles are known for 58 of them, feeder hours for all 59, and owling hours for 58, but only 3 counts record any owling. So the owl tests have almost nothing to work with, and a fail there says little.
 
 ## The models
 
@@ -165,6 +184,21 @@ The tests that pass. A group with two passing candidates takes the one with the 
 - Neither river's discharge passes for anything.
 - The 80% number range holds the actual number in 77% of held-out years, checked by leaving each year's own error out of the percentiles. A little short of 80%.
 
+### Effort on count day, tested
+
+These tests ran on the Audubon load of Bloomington: 59 counts from the download plus the 2025 count from the MOU's published results, 60 counts in all, 59 of them scored. The effort values come from the download, so the 2025 count has none and takes the fitted mean, as any count missing a value does. Party hours, foot miles, car miles, owling hours, and owling miles are known for 58 counts, and feeder hours for 59. With the effort measures added, the chance and number families each have 69 tests: weather for 8 groups, the 4 earlier candidates for 8 groups, party hours, foot miles, and car miles for 8 groups, feeder hours for 3, and owling hours and miles for 1 each. The group total family has 77. The MOU load's numbers above aren't changed by this; a refit on the Audubon load gives somewhat different ones.
+
+The result, against each expectation stated under [Effort on count day](#effort-on-count-day) above:
+
+- **Chances.** No effort measure passes for any group. The closest is party hours for gulls (4 species): real change −0.0124, beating 99.6% of shuffles (p = 0.005), but 0.138 adjusted. Car miles for gulls (adjusted 0.241) and raptors (0.404) come next. Feeder hours don't help the feeder groups' chances (ground feeders adjusted 0.460, the other two worse with them), and neither owling measure helps owls (adjusted 0.768 and 0.662).
+- **Species numbers.** No effort measure passes. Car miles come closest, for gulls, raptors, and waterfowl, each at adjusted 0.100, with real changes of −0.268, −0.004, and −0.026; party hours for waterfowl and for finches and irruptives are next (0.121 and 0.106). These are the groups the car expectation named, and party hours point the same way, but none clears the cutoff. Foot miles come as close only for waterfowl (adjusted 0.103), not the land birds the expectation named. Feeder hours make finch and woodpecker numbers worse, and owling hours for owls reach adjusted 0.236.
+- **Group totals.** Two effort tests pass: party hours for the woodpecker total (real change −0.0064, p = 0.002, adjusted 0.038) and car miles for the owl total (−0.0155, p = 0.004, adjusted 0.044). Both go the expected way: in a least-squares fit of log(1 + total) on participants, year, and the measure over the 58 counts with a value, one standard deviation more party hours goes with a woodpecker total about 13% higher, and one more of car miles with an owl total about 24% higher. Car miles for owls isn't the measure the expectations named for owls, and party hours for woodpeckers is a small effect; both are leads to check, not findings.
+- **Species total.** No effort measure was added to any species' chances, so the species total's held-out mean error stays at 6.66, the same as before the effort tests.
+
+So on this circle, effort beyond turnout doesn't measurably change which species a count finds. Participants already carry much of it: across the counts, participants correlate with party hours at 0.65, foot miles at 0.76, and car miles at 0.57, and once participants are in the model, the extra effort changes the held-out scores by amounts the shuffles match. What it may change is how many birds a count finds of the birds seen from roads, which is where the near misses fall. Owling has the least to show, with only 3 of 58 counts recording any.
+
+> CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
+
 ### Freezing degree-days as a stand-in for ice
 
 - Against the ice the counters recorded ([`freeze_by_lake_ice.csv`](../results/freeze_by_lake_ice.csv)), freezing degree-days only roughly track it. Open water shows up as a low value, but partly open, partly frozen, and frozen counts all averaged 160 to 175, so the frozen levels overlap too much to read ice from it.
@@ -176,7 +210,7 @@ The tests that pass. A group with two passing candidates takes the one with the 
 - **Selection on the same years.** The penalty strengths, the measures each group takes, and the ranges all come from the same 58 held-out years they're scored on. Scores run a little optimistic, and the species total's 80% range is probably a little narrow.
 - **Found or not versus how many.** The chance model only sees whether a species was found. A species found nearly every year gets its found rate as its chance, so weather can reach it only through its number. Gulls show the gap: weather fails for gull chances and passes for gull numbers.
 - **Open water is always in the circle.** The Minnesota River runs through the circle and meets the Mississippi inside it at Fort Snelling, and the rivers stay open when the lakes freeze. So even a count with every tracked lake frozen has some open water in the circle. Lake ice and freezing degree-days measure how much open water is gone, never whether it's all gone, and the "last open water" effect that would push waterfowl and gulls together can't be tested cleanly here.
-- **Turnout is the only effort measure the models use.** The Audubon download gives party hours, but the fit behind these numbers loaded the MOU's published results, which have none, and party hours aren't yet tested as an input. So a count with the same turnout but more hours in the field looks the same to the models. The forecast's participant number is a 5-count mean unless the compiler gives one.
+- **Effort beyond turnout is tested only on the Audubon load.** The fit behind these numbers loaded the MOU's published results, which give no party hours, so there a count with the same turnout but more hours in the field looks the same to the models. The Audubon load tests party hours and five more effort measures, and none passes for chances or species numbers on Bloomington's 58 counts with values. The forecast's participant number and effort are 5-count means unless the compiler gives them.
 - **The MOU's participant counts are read from a chart.** For the MOU's counts, the per-year count comes from the line on its published species charts, corrected for years the weather summary lists twice. Years with placeholder entries or uneven values keep an estimate and are flagged as approximate.
 - **Scores use what was observed.** Validation feeds each past year its observed weather and recorded turnout. A real forecast uses the NWS forecast and a 5-count turnout mean, so its errors run larger by however far those inputs miss.
 - **Forecasts more than a week out are much less reliable.** Past the NWS range the weather inputs come from Open-Meteo's longer-range forecast, and the output says so with how many days out the count is.

@@ -1,3 +1,4 @@
+import argparse
 import logging
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -16,7 +17,7 @@ from cbc_forecast.circle import (
     circle_settings_path,
     load_circle_settings,
 )
-from cbc_forecast.cli import main
+from cbc_forecast.cli import _expected_effort, _with_given_effort, main
 from cbc_forecast.lake_ice.load import TrackedLake
 from cbc_forecast.land_cover.load import LatLon
 from cbc_forecast.rivers.usgs import Gauge
@@ -75,6 +76,33 @@ def test_settings_load_every_field(tmp_path: Path) -> None:
     assert settings.north_snow is None
     assert settings.lake_ice is None
     assert settings.rivers is None
+    assert settings.expected_effort == {}
+
+
+def test_expected_effort_loads_each_measure_given(tmp_path: Path) -> None:
+    text = VALID + "\n[expected_effort]\nparty_hours = 120\nowling_hours = 2.5\n"
+
+    settings = load_circle_settings(_settings_file(tmp_path, text))
+
+    assert settings.expected_effort == {"party_hours": 120.0, "owling_hours": 2.5}
+
+
+@pytest.mark.parametrize(
+    ("effort", "detail"),
+    [
+        pytest.param("boat_miles = 3", "expected_effort.boat_miles is not one of", id="unknown"),
+        pytest.param("foot_miles = -1", "expected_effort.foot_miles must be 0 or more", id="neg"),
+        pytest.param("foot_miles = nan", "expected_effort.foot_miles must be 0 or more", id="nan"),
+        pytest.param('car_miles = "40"', "expected_effort.car_miles must be a number", id="text"),
+    ],
+)
+def test_an_invalid_expected_effort_names_the_field(
+    tmp_path: Path, effort: str, detail: str
+) -> None:
+    path = _settings_file(tmp_path, VALID + f"\n[expected_effort]\n{effort}\n")
+
+    with pytest.raises(CircleSettingsError, match=detail):
+        load_circle_settings(path)
 
 
 def test_river_gauges_load_when_the_table_is_present(tmp_path: Path) -> None:
@@ -393,3 +421,33 @@ def test_load_weather_stops_for_an_audubon_circle(
 
     with pytest.raises(SystemExit, match="reads the MOU's published weather summary"):
         main(["load-weather", "--circle", "example"])
+
+
+def test_the_effort_option_reads_a_measure_and_value() -> None:
+    assert _expected_effort("owling_hours=2.5") == ("owling_hours", 2.5)
+
+
+@pytest.mark.parametrize(
+    ("text", "detail"),
+    [
+        pytest.param("boat_miles=3", "MEASURE one of party_hours", id="unknown"),
+        pytest.param("party_hours", "MEASURE one of party_hours", id="no value"),
+        pytest.param("party_hours=many", "party_hours must be a number", id="text"),
+        pytest.param("party_hours=-1", "party_hours must be 0 or more", id="negative"),
+        pytest.param("party_hours=inf", "party_hours must be 0 or more", id="infinite"),
+    ],
+)
+def test_an_invalid_effort_option_names_the_problem(text: str, detail: str) -> None:
+    with pytest.raises(argparse.ArgumentTypeError, match=detail):
+        _expected_effort(text)
+
+
+def test_the_effort_option_replaces_the_settings_value_for_the_measures_it_names(
+    tmp_path: Path,
+) -> None:
+    text = VALID + "\n[expected_effort]\nparty_hours = 120\nfeeder_hours = 6\n"
+    settings = load_circle_settings(_settings_file(tmp_path, text))
+
+    given = _with_given_effort(settings, [("party_hours", 150.0), ("car_miles", 40.0)])
+
+    assert given.expected_effort == {"party_hours": 150.0, "feeder_hours": 6.0, "car_miles": 40.0}

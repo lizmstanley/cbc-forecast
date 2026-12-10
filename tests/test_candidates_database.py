@@ -1,13 +1,15 @@
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import date
+from pathlib import Path
 
 import psycopg
 import pytest
 from conftest import EXAMPLE_CIRCLE
 
-from cbc_forecast.circle import LakeIceSettings, NorthSnowStations
+from cbc_forecast.circle import AudubonResults, LakeIceSettings, NorthSnowStations
 from cbc_forecast.db import database_url, migrate
+from cbc_forecast.effort import EFFORT_MEASURES, FEEDER_HOURS, PARTY_HOURS
 from cbc_forecast.lake_ice.load import TrackedLake
 from cbc_forecast.model.candidates import (
     LAKES_FROZEN,
@@ -15,6 +17,7 @@ from cbc_forecast.model.candidates import (
     circle_candidates,
     load_forecast_values,
     load_past_values,
+    load_recent_effort,
 )
 from cbc_forecast.rivers.usgs import Gauge
 
@@ -31,6 +34,10 @@ CIRCLE = replace(
         Gauge("USGS-05330000", "Minnesota River", "Minnesota River near Jordan, MN"),
         Gauge("USGS-05331000", "Mississippi River", "Mississippi River at St. Paul, MN"),
     ),
+)
+AUDUBON_CIRCLE = replace(
+    CIRCLE,
+    results=AudubonResults(code="ZZEX", download=Path("download.zip"), files=(), supplements=()),
 )
 
 
@@ -172,3 +179,70 @@ def test_a_circle_has_the_candidates_its_settings_name() -> None:
         ST_PAUL,
     ]
     assert circle_candidates(replace(CIRCLE, north_snow=None, lake_ice=None, rivers=None)) == ()
+
+
+def test_a_circle_from_audubon_data_also_tests_each_effort_measure_for_its_groups() -> None:
+    effort = circle_candidates(AUDUBON_CIRCLE)[4:]
+
+    assert [c.name for c in effort] == list(EFFORT_MEASURES)
+    assert {c.name: c.groups for c in effort} == {
+        "party_hours": None,
+        "foot_miles": None,
+        "car_miles": None,
+        "feeder_hours": frozenset({"ground feeders", "finches and irruptives", "woodpeckers"}),
+        "owling_hours": frozenset({"owls"}),
+        "owling_miles": frozenset({"owls"}),
+    }
+
+
+def test_past_values_include_each_counts_known_effort(conn: psycopg.Connection) -> None:
+    conn.execute(
+        "UPDATE public.cbc_count SET party_hours = 80.5, foot_miles = 0, car_miles = 120,"
+        " feeder_hours = 6, owling_hours = 2, owling_miles = 3"
+        " WHERE circle_id = %s AND count_year = 2023",
+        (CIRCLE_ID,),
+    )
+    conn.execute(
+        "UPDATE public.cbc_count SET car_miles = 90 WHERE circle_id = %s AND count_year = 2022",
+        (CIRCLE_ID,),
+    )
+
+    values = load_past_values(conn, CIRCLE_ID, AUDUBON_CIRCLE)
+
+    # A 0 is a value; a null is left out.
+    assert values[2023] == {
+        PARTY_HOURS: 80.5,
+        "foot_miles": 0.0,
+        "car_miles": 120.0,
+        FEEDER_HOURS: 6.0,
+        "owling_hours": 2.0,
+        "owling_miles": 3.0,
+    }
+    assert values[2022] == {"car_miles": 90.0}
+    # An MOU circle has no effort measures, so its effort values are left out.
+    assert load_past_values(conn, CIRCLE_ID, CIRCLE)[2023] == {}
+
+
+def test_recent_effort_is_the_mean_of_the_last_5_counts_before_the_year_with_a_value(
+    conn: psycopg.Connection,
+) -> None:
+    conn.execute(
+        "INSERT INTO public.cbc_count (circle_id, count_number, count_year, count_date)"
+        " SELECT %s, year - 1899, year, make_date(year, 12, 16) FROM generate_series(2018, 2021)"
+        " AS year",
+        (CIRCLE_ID,),
+    )
+    # 2023 has no party hours, and 2025 is the forecast year, so neither counts.
+    conn.execute(
+        "UPDATE public.cbc_count SET party_hours = count_year - 2000"
+        " WHERE circle_id = %s AND count_year NOT IN (2023)",
+        (CIRCLE_ID,),
+    )
+    conn.execute(
+        "UPDATE public.cbc_count SET feeder_hours = 3 WHERE circle_id = %s AND count_year = 2024",
+        (CIRCLE_ID,),
+    )
+
+    recent = load_recent_effort(conn, CIRCLE_ID, 2025)
+
+    assert recent == {PARTY_HOURS: pytest.approx((24 + 22 + 21 + 20 + 19) / 5), FEEDER_HOURS: 3.0}

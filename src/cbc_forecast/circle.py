@@ -1,3 +1,4 @@
+import math
 import re
 import tomllib
 from collections.abc import Mapping
@@ -5,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from cbc_forecast.effort import EFFORT_MEASURES
 from cbc_forecast.lake_ice.dnr import LAKE_ID
 from cbc_forecast.lake_ice.load import TrackedLake
 from cbc_forecast.land_cover.load import LatLon
@@ -119,6 +121,8 @@ class CircleSettings:
     @param north_snow: None when the circle has no snow depth stations up north.
     @param lake_ice: None when the circle has no lake ice source.
     @param rivers: USGS stream gauges in or near the circle; None when the circle has none.
+    @param expected_effort: this year's expected effort by measure, from `[expected_effort]`;
+        a measure left out takes its recent mean.
     """
 
     results: MouResults | AudubonResults
@@ -128,6 +132,7 @@ class CircleSettings:
     north_snow: NorthSnowStations | None
     lake_ice: LakeIceSettings | None
     rivers: tuple[Gauge, ...] | None
+    expected_effort: Mapping[str, float]
 
 
 def circle_settings_path(name: str, circles_dir: Path = CIRCLES_DIR) -> Path:
@@ -156,6 +161,11 @@ def load_circle_settings(path: Path) -> CircleSettings:
         north_snow=_north_snow(fields.section("north_snow")) if "north_snow" in document else None,
         lake_ice=_lake_ice(fields.section("lake_ice")) if "lake_ice" in document else None,
         rivers=_rivers(fields.section("rivers")) if "rivers" in document else None,
+        expected_effort=(
+            _expected_effort(fields.section("expected_effort"))
+            if "expected_effort" in document
+            else {}
+        ),
     )
 
 
@@ -184,6 +194,9 @@ class _Fields:
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise self.error(key, f"must be a number, got {value!r}")
         return float(value)
+
+    def keys(self) -> list[str]:
+        return list(self._table)
 
     def text(self, key: str, pattern: re.Pattern[str] | None = None) -> str:
         value = self._get(key)
@@ -318,6 +331,17 @@ def _lake_ice(fields: _Fields) -> LakeIceSettings:
     if len(set(ids)) != len(ids):
         raise fields.error("lakes", f"lists a lake twice: {ids}")
     return LakeIceSettings(source=fields.choice("source", LAKE_ICE_SOURCES), lakes=lakes)
+
+
+def _expected_effort(fields: _Fields) -> dict[str, float]:
+    unknown = sorted(set(fields.keys()) - set(EFFORT_MEASURES))
+    if unknown:
+        raise fields.error(unknown[0], f"is not one of {', '.join(EFFORT_MEASURES)}")
+    values = {name: fields.number(name) for name in fields.keys()}
+    for name, value in values.items():
+        if not math.isfinite(value) or value < 0:
+            raise fields.error(name, f"must be 0 or more, got {value!r}")
+    return values
 
 
 def _rivers(fields: _Fields) -> tuple[Gauge, ...]:
