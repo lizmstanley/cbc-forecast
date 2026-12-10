@@ -322,6 +322,87 @@ Most details lean the expected way, but none by enough to beat the shuffles. Wit
 - Against the ice the counters recorded ([`freeze_by_lake_ice.csv`](../results/freeze_by_lake_ice.csv)), freezing degree-days only roughly track it. Open water shows up as a low value, but partly open, partly frozen, and frozen counts all averaged 160 to 175, so the frozen levels overlap too much to read ice from it.
 - Against DNR's ice-in dates ([`freeze_by_dnr_lake_ice.csv`](../results/freeze_by_dnr_lake_ice.csv)), they do much better: a count with the lake frozen had more freezing degree-days than one with it open 96% of the time. But of 304 lake and count pairs, only 26 were open, from 8 count years, so the open side rests on few counts.
 
+### Weather learned from nearby circles
+
+[`pooled_fit.json`](../results/pooled_fit.json), from `cbc-forecast pooled-fit` (see the [README](../README.md#learn-weather-from-nearby-circles)).
+
+About 50 counts can't separate a real weather effect from noise, which is why weather makes Bloomington's chances worse above. Every other circle in the Audubon download has count-day weather and effort too. So this fit learns the weather and effort effects from many circles, then fits Bloomington leaning on them, and scores that on Bloomington's held-out counts. It doesn't change the forecast.
+
+**Circles and counts.** Every circle in Minnesota, Wisconsin, and Iowa with at least 10 fitted counts: 187 circles and 6,557 counts from 1950 to 2024 (62 circles and 2,104 counts in Minnesota, 87 and 3,202 in Wisconsin, 38 and 1,251 in Iowa). A count is fitted when the download gives its field counters, low and high temperature, strongest wind, and snow depth, and the circle has a count before it. 29 counts in 13 circles are left out because each lists the same reported name twice with different numbers, which can't be added up safely. The rest of those circles stay in. The count goes whole, since dropping only that species would read as not found. Each species is fitted on the circles that found it in the years kept, a median of 129 circles and 4,930 counts for chances, and 170 circles and about 6,190 counts for numbers. Bloomington is scored on 50 of its 59 counts in the download, 1967 to 2024: 8 have no weather row, and the first has no count before it. So it scores 71 chance species and 72 number species, against 75 and 80 on the 58 counts above.
+
+**Inputs.** Everything comes from the download; no other weather or other measure is loaded for any circle:
+
+- weather the counters recorded: low and high temperature, strongest wind, snow depth, how frozen still water and moving water were (open, partly open, partly frozen, frozen), the heaviest snow and the heaviest rain falling (none, light, heavy), and fog
+- effort: log(1 + party hours) on foot, by car, at feeders, and owling
+- each circle's own baseline and its own effect of log(participants), since circles differ in habitat and in how turnout plays out
+- the count year, and the circle's own 10-count history of the species, as in the models above
+- for waterfowl and gulls, each weather input times the circle's open-water share (its share of counts with moving water open or partly open, which the download gives), so a circle with rivers that stay open can have its own freeze slope
+
+A water, rain, snow-falling, fog, or effort-hours value a count lacks takes the mean of the fitted counts, as a candidate measure does.
+
+**The fit.** Two steps per species and model, with the same penalties as the models above on standardized inputs (C = 0.1 for chances, ridge strength 10 for numbers):
+
+1. The regional fit: logistic regression for found or not, ridge on log(number + 1), over every circle's counts, with one weather and effort effect shared by all.
+2. Bloomington's fit: the same inputs on its own counts, with its weather and effort effects shrunk toward the regional ones instead of toward 0. Participants, year, and history shrink toward 0 as before.
+
+Each count year is held out in turn from every circle, the regional fit is refit without it, and Bloomington's count in that year is predicted. Its history, the inputs' standardization, and the open-water shares leave that year out too.
+
+**How strongly Bloomington leans on the region.** The strength of the pull toward the regional effects is picked for each held-out year without looking at that year. For held-out year Y, each strength in 1, 3, 10, 30, 100, and 300 is scored by a second leave-one-year-out over Bloomington's other 49 counts, each predicted with both it and Y left out, and Y is predicted with the strength that scored best. The regional effects with two years out are estimated from the one-year-out fits (each year's pull on them, added up), so Y still reaches the pick, but only through its second-order effect on the regional fit. The pick was the same in all 50 years: 100 for chances and 300 for numbers.
+
+**Scores on the same 50 counts.** History, the version without weather (participants, year, and history), Bloomington alone with the download's weather and effort shrunk toward 0, and the pooled fit:
+
+| | History | Without weather | Bloomington alone | Pooled, strength picked per year |
+|---|---|---|---|---|
+| 71 chance species, mean Brier score | 0.161 | 0.150 | 0.151 | 0.148 |
+| 45 found on 5 to 25 counts, mean Brier score | 0.169 | 0.158 | 0.158 | 0.156 |
+| 72 number species, mean squared error of log(number + 1) | 0.928 | 0.754 | 0.795 | 0.723 |
+
+The pooled fit beats the version without weather on both: chances 0.148 against 0.150, numbers 0.723 against 0.754. Bloomington alone, with the same weather and effort inputs but no region to lean on, does worse than leaving them out (0.151 and 0.795), so the gain comes from the region, not from the download's weather fields.
+
+For context, the pooled fit at each fixed strength. Picking one of these after seeing them would run optimistic, which is why the headline uses the per-year pick:
+
+| Fixed strength | 1 | 3 | 10 | 30 | 100 | 300 |
+|---|---|---|---|---|---|---|
+| Chances, mean Brier score | 0.173 | 0.160 | 0.151 | 0.149 | 0.148 | 0.148 |
+| Numbers, mean squared error | 0.944 | 0.875 | 0.799 | 0.749 | 0.727 | 0.723 |
+
+At 10, the same strength as the other penalties, Bloomington's fit still follows its own counts and scores like Bloomington alone. The pull has to be strong before the region helps.
+
+The current model's scores above are 0.149 with weather and 0.146 without for chances, and 0.738 without weather and 0.701 for the versions the tests pick for numbers. Those come from the MOU load with airport weather and the freeze before the count, on 58 counts and more species, so they don't compare one to one with these. The comparison that holds is against the version without weather on the same 50 counts.
+
+- **By group.** With the strength picked per year, numbers improve for gulls (2.15 against 2.49), waterfowl (0.83 against 0.87), ground feeders (0.559 against 0.573), owls, woodpeckers, and the rest, and get slightly worse for raptors (0.253 against 0.250) and finches and irruptives (1.941 against 1.939). Chances improve most for gulls (0.154 against 0.160), the one group where weather came closest to passing above, and get slightly worse for finches and irruptives (0.158 against 0.157).
+- **Borderline species.** The 45 species found on 5 to 25 counts gain about as much as the rest: 0.156 against 0.158.
+
+So weather learned from 187 circles stops weather from hurting Bloomington's predictions, as long as Bloomington's own fit is held close to it. The gain over leaving weather out is small for chances and larger for numbers.
+
+**Which regional effects are clear.** Each effect is per standard deviation of its input (14 °F for the low, 13 °F for the high, 7 mph of wind, 6 inches of snow, about one level of water ice), in log-odds of being found or in log(number + 1). An open-water effect is per standard deviation of its weather input and per unit of the circle's open-water share, measured from the mean share. Each standard error comes from refitting with each count year left out in turn (a jackknife), since all the circles counted in one year share its weather. An effect is clear when its Benjamini-Hochberg adjusted p-value over every effect in the model is at most 0.05: 1,148 effects for chances, 1,116 for numbers. Each effect describes what the counters found, not how many birds were there.
+
+| Input | Chances: clear lower, clear higher (of 71) | Numbers: clear lower, clear higher (of 72) |
+|---|---|---|
+| Moving water frozen | 12, 0 | 12, 1 |
+| Still water frozen | 5, 2 | 10, 7 |
+| Snow depth | 8, 2 | 14, 6 |
+| Strongest wind | 3, 0 | 20, 1 |
+| Rain falling | 2, 0 | 13, 0 |
+| Snow falling | 2, 0 | 8, 4 |
+| Fog | 1, 0 | 6, 0 |
+| High temperature | 1, 3 | 2, 9 |
+| Low temperature | 0, 1 | 2, 2 |
+| Party hours by car | 0, 37 | 0, 43 |
+| Party hours on foot | 0, 27 | 0, 49 |
+| Owling hours | 0, 16 | 0, 35 |
+| Feeder hours | 1, 8 | 2, 19 |
+
+- **Frozen water and water birds.** When moving water froze, fewer waterfowl and gulls were found: lower chances for 8 waterfowl, both common gulls, Great Blue Heron, and Eastern Screech-Owl, and lower numbers for 6 waterfowl and both gulls. Frozen still water lowers the numbers of 8 waterfowl and Ring-billed Gull too, and goes with more ground feeders and House Finches counted.
+- **Snow depth.** Deep snow goes with fewer gulls, waterfowl, and open-country raptors (Northern Harrier, Rough-legged Hawk, American Kestrel, Merlin) found, and more Horned Larks, Snow Buntings, pheasants, doves, cardinals, and Blue Jays.
+- **Wind and rain.** Wind lowers the numbers of 20 species, mostly small birds, woodpeckers, and owls, and the chances of finding 3 owls. Rain lowers the numbers of 13, mostly raptors, woodpeckers, and small birds.
+- **Effort.** More party hours by car and on foot raise the chances and numbers of most species, after each circle's own participants effect. The tests on Bloomington alone found no effort measure beyond participants that passed for its chances or species numbers.
+- **Open water.** Of 225 open-water effects for chances and 180 for numbers, 2 are clear, both for numbers: on circles with more open water, Canada Goose numbers drop more with snow depth, and Snow Goose numbers drop more when moving water freezes. So the data don't show river circles keeping their water birds through a freeze differently from lake circles.
+
+The species behind each clear effect are in `pooled_fit.json`.
+
+> CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
+
 ## Known limits
 
 - **Small sample.** 58 scored counts and 40 tests per family (48 for group totals, 64 for each weather detail family, on 59 scored counts from the Audubon fit). 69 species are found in too few or too many years to model, and the tests can only catch large group effects. A pass at adjusted p near 0.05 is a lead, and a fail doesn't show a measure has no effect.
@@ -338,4 +419,5 @@ Most details lean the expected way, but none by enough to beat the shuffles. Wit
 - **River ice is read from a data flag.** USGS marks a winter daily value `ESTIMATED` when ice affects the gauge, and upstream river ice counts those marks. The mark can also come from other estimates, it starts with the 1991 winter, and it comes only once a value is approved, which takes months. So the measure covers 35 of the 60 counts and has no value before a count; a forecast never uses it.
 - **Regional freeze-up is tested on one load.** Its results come from the Audubon load. The fit behind the other results files loaded the MOU's published results and doesn't include it.
 - **No seed crops in the model.** Redpolls, siskins, crossbills, and grosbeaks swing with northern seed crops, which the model doesn't see. The forecast shows the Finch Research Network's Winter Finch Forecast next to them but doesn't change any chance with it.
-- **One circle's results.** Everything here is fitted and tested on Bloomington. Another circle loads from its own Audubon download and runs the same way, but these results don't carry over to it.
+- **One circle's results.** Everything here is fitted and tested on Bloomington, except the regional effects under [Weather learned from nearby circles](#weather-learned-from-nearby-circles), which come from 187 circles. Another circle loads from its own Audubon download and runs the same way, but these results don't carry over to it.
+- **The pooled fit can't forecast yet.** It learns from the weather the counters recorded: water ice, snow depth, snow and rain falling, fog. A live forecast from it needs forecast weather that matches those fields, and no source for them is loaded. Water ice is the hardest of them: no forecast gives it.

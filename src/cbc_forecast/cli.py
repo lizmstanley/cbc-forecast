@@ -29,6 +29,7 @@ from cbc_forecast.cbc_results.download import (
     CircleDownload,
     read_circle_place,
     read_download,
+    read_region,
     read_report_files,
 )
 from cbc_forecast.cbc_results.load import (
@@ -135,6 +136,14 @@ from cbc_forecast.model.report import load_species_groups, write_results
 from cbc_forecast.model.species_tests import species_tests
 from cbc_forecast.model.weather_detail import WEATHER_DETAILS
 from cbc_forecast.north_snow import load as north_snow
+from cbc_forecast.pooled.report import write_pooled_results
+from cbc_forecast.pooled.table import region_table
+from cbc_forecast.pooled.validate import (
+    chance_species,
+    circle_rows,
+    number_species,
+    pooled_validation,
+)
 from cbc_forecast.rivers.load import fetch_window as fetch_river_window
 from cbc_forecast.rivers.load import store_windows as store_river_windows
 from cbc_forecast.rivers.usgs import UsgsFormatError, cache_file_name, is_final
@@ -188,6 +197,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         _fit_model(settings, args.out, args.model or DEFAULT_MODEL_DIR / f"{args.circle.stem}.json")
     elif args.command == "forecast":
         _forecast(settings, args)
+    elif args.command == "pooled-fit":
+        _pooled_fit(settings, args.download, args.region, args.out)
     elif isinstance(settings.results, AudubonResults) and settings.results.download is not None:
         _load_audubon_download(settings.results, settings.results.download, args.cache_dir)
     elif isinstance(settings.results, AudubonResults):
@@ -412,6 +423,31 @@ def _parser() -> argparse.ArgumentParser:
         "--model",
         type=Path,
         help=f"where the model file is written (default {DEFAULT_MODEL_DIR}/<circle>.json)",
+    )
+    pooled_fit = commands.add_parser(
+        "pooled-fit",
+        parents=[circle_option],
+        help="learn weather and effort effects from every circle in the regions, from the"
+        " Audubon download alone, and score the circle's held-out counts against its own fit",
+    )
+    pooled_fit.add_argument(
+        "--region",
+        action="append",
+        required=True,
+        help="a subnational code whose circles the regional fit learns from, such as US-MN;"
+        " give it once per region",
+    )
+    pooled_fit.add_argument(
+        "--download",
+        type=Path,
+        help="the Audubon download, a zip or its unzipped folder (default: the circle's"
+        " [audubon_download] path)",
+    )
+    pooled_fit.add_argument(
+        "--out",
+        type=Path,
+        default=DEFAULT_RESULTS_DIR,
+        help=f"where pooled_fit.json is written (default {DEFAULT_RESULTS_DIR})",
     )
     forecast = commands.add_parser(
         "forecast",
@@ -863,6 +899,37 @@ def _fit_model(settings: CircleSettings, out: Path, model_path: Path) -> None:
         len(numbers.selection.added),
     )
     logger.info("results in %s; model file %s, for counts after %d", out, model_path, for_year - 1)
+
+
+def _pooled_fit(
+    settings: CircleSettings, download: Path | None, regions: Sequence[str], out: Path
+) -> None:
+    results = settings.results
+    if not isinstance(results, AudubonResults):
+        raise SystemExit("pooled-fit: the circle's settings name no Audubon download")
+    path = download or results.download
+    if path is None:
+        raise SystemExit("pooled-fit: pass --download, or name the download in the settings")
+    logger.info("reading the circles in %s from %s", ", ".join(regions), path)
+    try:
+        circles = read_region(path, set(regions), load_current_names())
+    except (AudubonDownloadError, AudubonFileError) as err:
+        raise SystemExit(str(err)) from err
+    own = next((c for c in circles if c.code == results.code), None)
+    if own is None:
+        raise SystemExit(f"pooled-fit: circle {results.code} is not in {', '.join(regions)}")
+    table = region_table(circles, sorted({s for count in own.counts for s in count.numbers}))
+    scored = circle_rows(table, results.code)
+    logger.info("holding out each count year from every circle and refitting; this takes minutes")
+    groups = load_species_groups()
+    result = pooled_validation(
+        table,
+        results.code,
+        chance_species(table, scored),
+        number_species(table, scored),
+        groups,
+    )
+    logger.info("results in %s", write_pooled_results(out, result, table, regions, groups))
 
 
 def _audubon_code(text: str) -> str:

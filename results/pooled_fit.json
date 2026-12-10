@@ -1,0 +1,3514 @@
+{
+  "chances": {
+    "borderline": {
+      "found_on_counts": [
+        5,
+        25
+      ],
+      "scores": {
+        "alone": 0.1579,
+        "history": 0.1689,
+        "pooled_1": 0.1782,
+        "pooled_10": 0.158,
+        "pooled_100": 0.1563,
+        "pooled_3": 0.1656,
+        "pooled_30": 0.1561,
+        "pooled_300": 0.1567,
+        "pooled_nested": 0.1563,
+        "without_weather": 0.1579
+      },
+      "species": 45
+    },
+    "clear_effects": [
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.2926,
+        "species": "American Black Duck",
+        "standard_error": 0.0627,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0279,
+        "effect": 0.1772,
+        "species": "American Black Duck",
+        "standard_error": 0.0596,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.01,
+        "effect": 0.2791,
+        "species": "American Coot",
+        "standard_error": 0.0827,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0171,
+        "effect": 0.2734,
+        "species": "American Goshawk",
+        "standard_error": 0.0867,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0102,
+        "effect": 0.3847,
+        "species": "American Herring Gull",
+        "standard_error": 0.1146,
+        "term": "low_f"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": -0.58,
+        "species": "American Herring Gull",
+        "standard_error": 0.1172,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0085,
+        "effect": -0.2865,
+        "species": "American Herring Gull",
+        "standard_error": 0.0831,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.014,
+        "effect": 0.2741,
+        "species": "American Herring Gull",
+        "standard_error": 0.0847,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0187,
+        "effect": 0.2905,
+        "species": "American Herring Gull",
+        "standard_error": 0.0932,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0081,
+        "effect": 0.3502,
+        "species": "American Kestrel",
+        "standard_error": 0.1011,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0187,
+        "effect": -0.1842,
+        "species": "American Kestrel",
+        "standard_error": 0.059,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": 0.3668,
+        "species": "American Kestrel",
+        "standard_error": 0.0876,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0029,
+        "effect": 0.2292,
+        "species": "American Kestrel",
+        "standard_error": 0.0603,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0271,
+        "effect": 0.3311,
+        "species": "American Wigeon",
+        "standard_error": 0.1108,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": -0.2167,
+        "species": "Barred Owl",
+        "standard_error": 0.045,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0006,
+        "effect": 0.2407,
+        "species": "Barred Owl",
+        "standard_error": 0.056,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0099,
+        "effect": 0.2624,
+        "species": "Barred Owl",
+        "standard_error": 0.0776,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.001,
+        "effect": 0.1753,
+        "species": "Barred Owl",
+        "standard_error": 0.0424,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.4149,
+        "species": "Barred Owl",
+        "standard_error": 0.0552,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0258,
+        "effect": -0.1414,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0471,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.5715,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0658,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0019,
+        "effect": 0.1866,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0476,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.018,
+        "effect": 0.3283,
+        "species": "Brown Thrasher",
+        "standard_error": 0.1047,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0027,
+        "effect": 0.3321,
+        "species": "Brown-headed Cowbird",
+        "standard_error": 0.0869,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0159,
+        "effect": -0.2254,
+        "species": "Bufflehead",
+        "standard_error": 0.0705,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0106,
+        "effect": -0.2634,
+        "species": "Bufflehead",
+        "standard_error": 0.0789,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0166,
+        "effect": 0.2047,
+        "species": "Bufflehead",
+        "standard_error": 0.0645,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0184,
+        "effect": 0.2665,
+        "species": "Canvasback",
+        "standard_error": 0.0852,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0128,
+        "effect": 0.3631,
+        "species": "Carolina Wren",
+        "standard_error": 0.1109,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.4531,
+        "species": "Cedar Waxwing",
+        "standard_error": 0.0662,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0101,
+        "effect": 0.2581,
+        "species": "Cedar Waxwing",
+        "standard_error": 0.0767,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0019,
+        "effect": 0.1895,
+        "species": "Cedar Waxwing",
+        "standard_error": 0.0482,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0132,
+        "effect": -0.217,
+        "species": "Common Goldeneye",
+        "standard_error": 0.0665,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2922,
+        "species": "Common Grackle",
+        "standard_error": 0.0578,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0323,
+        "effect": 0.2261,
+        "species": "Common Grackle",
+        "standard_error": 0.0775,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0048,
+        "effect": 0.1904,
+        "species": "Common Grackle",
+        "standard_error": 0.0524,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0166,
+        "effect": 0.2261,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0713,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0352,
+        "effect": 0.2323,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0805,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0053,
+        "effect": 0.1894,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0526,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0035,
+        "effect": -0.29,
+        "species": "Double-crested Cormorant",
+        "standard_error": 0.0776,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.01,
+        "effect": 0.268,
+        "species": "Eastern Bluebird",
+        "standard_error": 0.0795,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": 0.3401,
+        "species": "Eastern Bluebird",
+        "standard_error": 0.0807,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0049,
+        "effect": -0.1695,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0468,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0493,
+        "effect": -0.1864,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0673,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.2996,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0648,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0061,
+        "effect": 0.1963,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0552,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.8968,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.087,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0326,
+        "effect": 0.2717,
+        "species": "Fox Sparrow",
+        "standard_error": 0.0933,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0048,
+        "effect": -0.1999,
+        "species": "Gadwall",
+        "standard_error": 0.055,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.3659,
+        "species": "Gadwall",
+        "standard_error": 0.0765,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0022,
+        "effect": -0.2858,
+        "species": "Golden-crowned Kinglet",
+        "standard_error": 0.0737,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.3736,
+        "species": "Golden-crowned Kinglet",
+        "standard_error": 0.0662,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.2253,
+        "species": "Golden-crowned Kinglet",
+        "standard_error": 0.0489,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0097,
+        "effect": -0.1988,
+        "species": "Great Blue Heron",
+        "standard_error": 0.0586,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0006,
+        "effect": 0.3346,
+        "species": "Great Blue Heron",
+        "standard_error": 0.0776,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0086,
+        "effect": 0.2067,
+        "species": "Great Blue Heron",
+        "standard_error": 0.0601,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": -0.1675,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0398,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.5206,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0636,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0429,
+        "effect": 0.2127,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0755,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.761,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0677,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.028,
+        "effect": 0.3464,
+        "species": "Green-winged Teal",
+        "standard_error": 0.1166,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0069,
+        "effect": 0.3215,
+        "species": "Hooded Merganser",
+        "standard_error": 0.0915,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0005,
+        "effect": 0.3922,
+        "species": "Horned Lark",
+        "standard_error": 0.0901,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.4503,
+        "species": "Horned Lark",
+        "standard_error": 0.095,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0061,
+        "effect": 0.3403,
+        "species": "House Finch",
+        "standard_error": 0.0958,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.001,
+        "effect": 0.3384,
+        "species": "House Finch",
+        "standard_error": 0.0821,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0005,
+        "effect": -0.2467,
+        "species": "Lesser Scaup",
+        "standard_error": 0.0566,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": -0.2032,
+        "species": "Lesser Scaup",
+        "standard_error": 0.0437,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0323,
+        "effect": 0.2638,
+        "species": "Long-eared Owl",
+        "standard_error": 0.0903,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0113,
+        "effect": -0.2137,
+        "species": "Merlin",
+        "standard_error": 0.0645,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0003,
+        "effect": 0.3684,
+        "species": "Merlin",
+        "standard_error": 0.0827,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.3568,
+        "species": "Northern Flicker",
+        "standard_error": 0.0607,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0016,
+        "effect": 0.2788,
+        "species": "Northern Flicker",
+        "standard_error": 0.07,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0166,
+        "effect": 0.1396,
+        "species": "Northern Flicker",
+        "standard_error": 0.0441,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.7082,
+        "species": "Northern Harrier",
+        "standard_error": 0.1238,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0145,
+        "effect": 0.2037,
+        "species": "Northern Harrier",
+        "standard_error": 0.0632,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0011,
+        "effect": 0.2896,
+        "species": "Northern Harrier",
+        "standard_error": 0.0707,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0195,
+        "effect": -0.239,
+        "species": "Northern Pintail",
+        "standard_error": 0.0771,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0406,
+        "effect": -0.1798,
+        "species": "Northern Pintail",
+        "standard_error": 0.0634,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0088,
+        "effect": -0.3253,
+        "species": "Northern Shoveler",
+        "standard_error": 0.095,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.4187,
+        "species": "Northern Shoveler",
+        "standard_error": 0.0916,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.021,
+        "effect": -0.2271,
+        "species": "Peregrine Falcon",
+        "standard_error": 0.0739,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0033,
+        "effect": 0.2481,
+        "species": "Pine Siskin",
+        "standard_error": 0.0659,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.2795,
+        "species": "Pine Siskin",
+        "standard_error": 0.0573,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0042,
+        "effect": 0.2405,
+        "species": "Purple Finch",
+        "standard_error": 0.0653,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0007,
+        "effect": 0.215,
+        "species": "Purple Finch",
+        "standard_error": 0.0505,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0102,
+        "effect": 0.2226,
+        "species": "Red-breasted Merganser",
+        "standard_error": 0.0663,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0139,
+        "effect": 0.2431,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.075,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0048,
+        "effect": 0.2775,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0763,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.003,
+        "effect": 0.2284,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0604,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0086,
+        "effect": 0.262,
+        "species": "Red-shouldered Hawk",
+        "standard_error": 0.0761,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0035,
+        "effect": 0.2646,
+        "species": "Red-winged Blackbird",
+        "standard_error": 0.0707,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0163,
+        "effect": 0.1938,
+        "species": "Red-winged Blackbird",
+        "standard_error": 0.0609,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.004,
+        "effect": 0.2508,
+        "species": "Redpoll",
+        "standard_error": 0.0677,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0326,
+        "effect": 0.1609,
+        "species": "Redpoll",
+        "standard_error": 0.0553,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0271,
+        "effect": 0.3383,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.1133,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.7062,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.1222,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0019,
+        "effect": -0.3029,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.0772,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0139,
+        "effect": -0.2165,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.0668,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0046,
+        "effect": 0.2753,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.0753,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0105,
+        "effect": -0.1942,
+        "species": "Ring-necked Duck",
+        "standard_error": 0.0581,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.5266,
+        "species": "Ring-necked Pheasant",
+        "standard_error": 0.0825,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0069,
+        "effect": -0.166,
+        "species": "Ring-necked Pheasant",
+        "standard_error": 0.0472,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.001,
+        "effect": 0.3331,
+        "species": "Rock Pigeon",
+        "standard_error": 0.0811,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0308,
+        "effect": -0.2066,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0703,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0015,
+        "effect": 0.176,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.044,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": -0.2729,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.065,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.3868,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0553,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0066,
+        "effect": -0.1429,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0405,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0086,
+        "effect": 0.2423,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0705,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0097,
+        "effect": 0.1611,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0475,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0003,
+        "effect": -0.3318,
+        "species": "Snow Bunting",
+        "standard_error": 0.0744,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.4007,
+        "species": "Snow Bunting",
+        "standard_error": 0.0633,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.4541,
+        "species": "Snow Bunting",
+        "standard_error": 0.0686,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0022,
+        "effect": -0.4374,
+        "species": "Snow Goose",
+        "standard_error": 0.1125,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0015,
+        "effect": -0.2083,
+        "species": "Snow Goose",
+        "standard_error": 0.0519,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0166,
+        "effect": 0.2774,
+        "species": "Snow Goose",
+        "standard_error": 0.0875,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.3711,
+        "species": "Song Sparrow",
+        "standard_error": 0.0751,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.2988,
+        "species": "Song Sparrow",
+        "standard_error": 0.0642,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0197,
+        "effect": 0.1507,
+        "species": "Song Sparrow",
+        "standard_error": 0.0487,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.4336,
+        "species": "Swamp Sparrow",
+        "standard_error": 0.0768,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0109,
+        "effect": 0.1965,
+        "species": "Swamp Sparrow",
+        "standard_error": 0.0591,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.02,
+        "effect": -0.1939,
+        "species": "Trumpeter Swan",
+        "standard_error": 0.0627,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0169,
+        "effect": 0.2688,
+        "species": "Trumpeter Swan",
+        "standard_error": 0.0851,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": 0.2634,
+        "species": "White-throated Sparrow",
+        "standard_error": 0.0628,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0012,
+        "effect": 0.2842,
+        "species": "Wild Turkey",
+        "standard_error": 0.0699,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0025,
+        "effect": 0.2586,
+        "species": "Wild Turkey",
+        "standard_error": 0.0672,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0106,
+        "effect": 0.3703,
+        "species": "Wild Turkey",
+        "standard_error": 0.111,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.01,
+        "effect": 0.2489,
+        "species": "Wilson's Snipe",
+        "standard_error": 0.0738,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0007,
+        "effect": 0.3353,
+        "species": "Winter Wren",
+        "standard_error": 0.0793,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.022,
+        "effect": 0.2522,
+        "species": "Wood Duck",
+        "standard_error": 0.0825,
+        "term": "log_car_hours"
+      }
+    ],
+    "effects": {
+      "fog": {
+        "clear_negative": 1,
+        "clear_positive": 0,
+        "mean_effect": -0.0191,
+        "negative": 49,
+        "positive": 22,
+        "species": 71
+      },
+      "fog_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.014,
+        "negative": 15,
+        "positive": 10,
+        "species": 25
+      },
+      "high_f": {
+        "clear_negative": 1,
+        "clear_positive": 3,
+        "mean_effect": 0.0586,
+        "negative": 23,
+        "positive": 48,
+        "species": 71
+      },
+      "high_f_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0007,
+        "negative": 11,
+        "positive": 14,
+        "species": 25
+      },
+      "log_car_hours": {
+        "clear_negative": 0,
+        "clear_positive": 37,
+        "mean_effect": 0.2271,
+        "negative": 0,
+        "positive": 71,
+        "species": 71
+      },
+      "log_feeder_hours": {
+        "clear_negative": 1,
+        "clear_positive": 8,
+        "mean_effect": 0.0381,
+        "negative": 23,
+        "positive": 48,
+        "species": 71
+      },
+      "log_foot_hours": {
+        "clear_negative": 0,
+        "clear_positive": 27,
+        "mean_effect": 0.2003,
+        "negative": 5,
+        "positive": 66,
+        "species": 71
+      },
+      "log_owling_hours": {
+        "clear_negative": 0,
+        "clear_positive": 16,
+        "mean_effect": 0.1168,
+        "negative": 10,
+        "positive": 61,
+        "species": 71
+      },
+      "low_f": {
+        "clear_negative": 0,
+        "clear_positive": 1,
+        "mean_effect": 0.0072,
+        "negative": 38,
+        "positive": 33,
+        "species": 71
+      },
+      "low_f_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0362,
+        "negative": 15,
+        "positive": 10,
+        "species": 25
+      },
+      "max_wind_mph": {
+        "clear_negative": 3,
+        "clear_positive": 0,
+        "mean_effect": -0.0159,
+        "negative": 41,
+        "positive": 30,
+        "species": 71
+      },
+      "max_wind_mph_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.011,
+        "negative": 12,
+        "positive": 13,
+        "species": 25
+      },
+      "moving_water_frozen": {
+        "clear_negative": 12,
+        "clear_positive": 0,
+        "mean_effect": -0.0532,
+        "negative": 44,
+        "positive": 27,
+        "species": 71
+      },
+      "moving_water_frozen_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0555,
+        "negative": 6,
+        "positive": 19,
+        "species": 25
+      },
+      "rain_falling": {
+        "clear_negative": 2,
+        "clear_positive": 0,
+        "mean_effect": -0.0548,
+        "negative": 58,
+        "positive": 13,
+        "species": 71
+      },
+      "rain_falling_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0831,
+        "negative": 4,
+        "positive": 21,
+        "species": 25
+      },
+      "snow_depth_in": {
+        "clear_negative": 8,
+        "clear_positive": 2,
+        "mean_effect": -0.061,
+        "negative": 48,
+        "positive": 23,
+        "species": 71
+      },
+      "snow_depth_in_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0074,
+        "negative": 14,
+        "positive": 11,
+        "species": 25
+      },
+      "snow_falling": {
+        "clear_negative": 2,
+        "clear_positive": 0,
+        "mean_effect": -0.0197,
+        "negative": 39,
+        "positive": 32,
+        "species": 71
+      },
+      "snow_falling_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0059,
+        "negative": 12,
+        "positive": 13,
+        "species": 25
+      },
+      "still_water_frozen": {
+        "clear_negative": 5,
+        "clear_positive": 2,
+        "mean_effect": -0.0242,
+        "negative": 38,
+        "positive": 33,
+        "species": 71
+      },
+      "still_water_frozen_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.017,
+        "negative": 8,
+        "positive": 17,
+        "species": 25
+      }
+    },
+    "groups": {
+      "finches and irruptives": {
+        "scores": {
+          "alone": 0.1688,
+          "history": 0.1699,
+          "pooled_1": 0.203,
+          "pooled_10": 0.1686,
+          "pooled_100": 0.158,
+          "pooled_3": 0.1841,
+          "pooled_30": 0.1612,
+          "pooled_300": 0.1569,
+          "pooled_nested": 0.158,
+          "without_weather": 0.1574
+        },
+        "species": 6
+      },
+      "ground feeders": {
+        "scores": {
+          "alone": 0.1347,
+          "history": 0.1431,
+          "pooled_1": 0.1585,
+          "pooled_10": 0.1349,
+          "pooled_100": 0.1331,
+          "pooled_3": 0.1443,
+          "pooled_30": 0.1325,
+          "pooled_300": 0.1338,
+          "pooled_nested": 0.1331,
+          "without_weather": 0.1335
+        },
+        "species": 12
+      },
+      "gulls": {
+        "scores": {
+          "alone": 0.1538,
+          "history": 0.1683,
+          "pooled_1": 0.1564,
+          "pooled_10": 0.1524,
+          "pooled_100": 0.154,
+          "pooled_3": 0.153,
+          "pooled_30": 0.1532,
+          "pooled_300": 0.1542,
+          "pooled_nested": 0.154,
+          "without_weather": 0.1602
+        },
+        "species": 4
+      },
+      "other": {
+        "scores": {
+          "alone": 0.1515,
+          "history": 0.1578,
+          "pooled_1": 0.1714,
+          "pooled_10": 0.1509,
+          "pooled_100": 0.1468,
+          "pooled_3": 0.1589,
+          "pooled_30": 0.1479,
+          "pooled_300": 0.1465,
+          "pooled_nested": 0.1468,
+          "without_weather": 0.1479
+        },
+        "species": 11
+      },
+      "owls": {
+        "scores": {
+          "alone": 0.1511,
+          "history": 0.1522,
+          "pooled_1": 0.1701,
+          "pooled_10": 0.1502,
+          "pooled_100": 0.1468,
+          "pooled_3": 0.1581,
+          "pooled_30": 0.1475,
+          "pooled_300": 0.1467,
+          "pooled_nested": 0.1468,
+          "without_weather": 0.1482
+        },
+        "species": 5
+      },
+      "raptors": {
+        "scores": {
+          "alone": 0.1593,
+          "history": 0.1812,
+          "pooled_1": 0.182,
+          "pooled_10": 0.1596,
+          "pooled_100": 0.1581,
+          "pooled_3": 0.1684,
+          "pooled_30": 0.1576,
+          "pooled_300": 0.1586,
+          "pooled_nested": 0.1581,
+          "without_weather": 0.1597
+        },
+        "species": 10
+      },
+      "waterfowl": {
+        "scores": {
+          "alone": 0.1522,
+          "history": 0.1635,
+          "pooled_1": 0.1748,
+          "pooled_10": 0.153,
+          "pooled_100": 0.1505,
+          "pooled_3": 0.1614,
+          "pooled_30": 0.1506,
+          "pooled_300": 0.1508,
+          "pooled_nested": 0.1505,
+          "without_weather": 0.1521
+        },
+        "species": 21
+      },
+      "woodpeckers": {
+        "scores": {
+          "alone": 0.1416,
+          "history": 0.151,
+          "pooled_1": 0.1581,
+          "pooled_10": 0.1403,
+          "pooled_100": 0.1358,
+          "pooled_3": 0.1472,
+          "pooled_30": 0.1372,
+          "pooled_300": 0.1353,
+          "pooled_nested": 0.1358,
+          "without_weather": 0.1372
+        },
+        "species": 2
+      }
+    },
+    "nested_strengths": {
+      "100": 50
+    },
+    "regional_fits": {
+      "circles_median": 129,
+      "circles_range": [
+        34,
+        187
+      ],
+      "counts_median": 4930
+    },
+    "scores": {
+      "alone": 0.1512,
+      "history": 0.1613,
+      "pooled_1": 0.1731,
+      "pooled_10": 0.1513,
+      "pooled_100": 0.1482,
+      "pooled_3": 0.1599,
+      "pooled_30": 0.1486,
+      "pooled_300": 0.1483,
+      "pooled_nested": 0.1482,
+      "without_weather": 0.1496
+    },
+    "species": 71
+  },
+  "circle": "MNBL",
+  "circle_counts_scored": 50,
+  "credit": "CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.",
+  "false_discovery_rate": 0.05,
+  "input_spread": {
+    "fog": 0.2542,
+    "high_f": 12.7708,
+    "log_car_hours": 0.6864,
+    "log_feeder_hours": 1.4014,
+    "log_foot_hours": 1.0519,
+    "log_owling_hours": 0.7516,
+    "low_f": 14.3559,
+    "max_wind_mph": 7.3907,
+    "moving_water_frozen": 0.9318,
+    "rain_falling": 0.3847,
+    "snow_depth_in": 6.3636,
+    "snow_falling": 0.5703,
+    "still_water_frozen": 0.9655
+  },
+  "numbers": {
+    "clear_effects": [
+      {
+        "adjusted_p_value": 0.0241,
+        "effect": -0.0488,
+        "species": "American Black Duck",
+        "standard_error": 0.0175,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.006,
+        "effect": 0.0791,
+        "species": "American Black Duck",
+        "standard_error": 0.0239,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0016,
+        "effect": -0.1226,
+        "species": "American Coot",
+        "standard_error": 0.033,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0003,
+        "effect": -0.0785,
+        "species": "American Coot",
+        "standard_error": 0.0188,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0015,
+        "effect": 0.1305,
+        "species": "American Coot",
+        "standard_error": 0.0349,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0169,
+        "effect": -0.0462,
+        "species": "American Crow",
+        "standard_error": 0.0157,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": -0.0724,
+        "species": "American Crow",
+        "standard_error": 0.0171,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1161,
+        "species": "American Crow",
+        "standard_error": 0.024,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2442,
+        "species": "American Crow",
+        "standard_error": 0.0296,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0158,
+        "effect": 0.039,
+        "species": "American Crow",
+        "standard_error": 0.0131,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.006,
+        "effect": 0.083,
+        "species": "American Goldfinch",
+        "standard_error": 0.0251,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0169,
+        "effect": -0.0377,
+        "species": "American Goldfinch",
+        "standard_error": 0.0128,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.1474,
+        "species": "American Goldfinch",
+        "standard_error": 0.0324,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.201,
+        "species": "American Goldfinch",
+        "standard_error": 0.0312,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1268,
+        "species": "American Goldfinch",
+        "standard_error": 0.0208,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0211,
+        "effect": 0.0276,
+        "species": "American Goshawk",
+        "standard_error": 0.0097,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0038,
+        "effect": 0.1739,
+        "species": "American Herring Gull",
+        "standard_error": 0.0502,
+        "term": "low_f"
+      },
+      {
+        "adjusted_p_value": 0.0004,
+        "effect": -0.1906,
+        "species": "American Herring Gull",
+        "standard_error": 0.0462,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0114,
+        "effect": -0.0983,
+        "species": "American Herring Gull",
+        "standard_error": 0.0318,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0055,
+        "effect": 0.1295,
+        "species": "American Herring Gull",
+        "standard_error": 0.0387,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0016,
+        "effect": 0.1093,
+        "species": "American Herring Gull",
+        "standard_error": 0.0294,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1159,
+        "species": "American Kestrel",
+        "standard_error": 0.0203,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0046,
+        "effect": -0.039,
+        "species": "American Kestrel",
+        "standard_error": 0.0115,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": -0.0692,
+        "species": "American Kestrel",
+        "standard_error": 0.0177,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0301,
+        "effect": -0.035,
+        "species": "American Kestrel",
+        "standard_error": 0.0129,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0077,
+        "effect": -0.0407,
+        "species": "American Kestrel",
+        "standard_error": 0.0126,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0003,
+        "effect": 0.0729,
+        "species": "American Kestrel",
+        "standard_error": 0.0176,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1224,
+        "species": "American Kestrel",
+        "standard_error": 0.0208,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0923,
+        "species": "American Kestrel",
+        "standard_error": 0.013,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0198,
+        "effect": -0.0552,
+        "species": "American Robin",
+        "standard_error": 0.0192,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1961,
+        "species": "American Robin",
+        "standard_error": 0.0348,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0051,
+        "effect": 0.0991,
+        "species": "American Robin",
+        "standard_error": 0.0294,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0339,
+        "effect": -0.0747,
+        "species": "American Tree Sparrow",
+        "standard_error": 0.028,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0136,
+        "effect": 0.066,
+        "species": "American Tree Sparrow",
+        "standard_error": 0.0218,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0131,
+        "effect": 0.0987,
+        "species": "American Tree Sparrow",
+        "standard_error": 0.0324,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2536,
+        "species": "American Tree Sparrow",
+        "standard_error": 0.0347,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0022,
+        "effect": -0.0693,
+        "species": "American White Pelican",
+        "standard_error": 0.0192,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": 0.0416,
+        "species": "Bald Eagle",
+        "standard_error": 0.0106,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0006,
+        "effect": -0.066,
+        "species": "Bald Eagle",
+        "standard_error": 0.0166,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0019,
+        "effect": -0.0818,
+        "species": "Bald Eagle",
+        "standard_error": 0.0224,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.1024,
+        "species": "Bald Eagle",
+        "standard_error": 0.0141,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0214,
+        "effect": -0.0466,
+        "species": "Bald Eagle",
+        "standard_error": 0.0164,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0832,
+        "species": "Bald Eagle",
+        "standard_error": 0.0147,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0016,
+        "effect": 0.098,
+        "species": "Bald Eagle",
+        "standard_error": 0.0264,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0456,
+        "species": "Barred Owl",
+        "standard_error": 0.0074,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0772,
+        "species": "Barred Owl",
+        "standard_error": 0.01,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1071,
+        "species": "Barred Owl",
+        "standard_error": 0.0128,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0237,
+        "effect": 0.0449,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.016,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0007,
+        "effect": -0.0309,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0078,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0315,
+        "effect": -0.0227,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0084,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0093,
+        "effect": -0.03,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0095,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0073,
+        "effect": -0.0175,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0054,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1176,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0121,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0631,
+        "species": "Belted Kingfisher",
+        "standard_error": 0.0107,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0016,
+        "effect": -0.0423,
+        "species": "Black-capped Chickadee",
+        "standard_error": 0.0114,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0497,
+        "effect": -0.0326,
+        "species": "Black-capped Chickadee",
+        "standard_error": 0.013,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2139,
+        "species": "Black-capped Chickadee",
+        "standard_error": 0.0162,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.186,
+        "species": "Black-capped Chickadee",
+        "standard_error": 0.021,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0629,
+        "species": "Black-capped Chickadee",
+        "standard_error": 0.0101,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0728,
+        "species": "Black-capped Chickadee",
+        "standard_error": 0.01,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0966,
+        "species": "Blue Jay",
+        "standard_error": 0.0119,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1028,
+        "species": "Blue Jay",
+        "standard_error": 0.0191,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1529,
+        "species": "Blue Jay",
+        "standard_error": 0.0161,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.199,
+        "species": "Blue Jay",
+        "standard_error": 0.0281,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.0621,
+        "species": "Blue Jay",
+        "standard_error": 0.0141,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0005,
+        "effect": 0.0418,
+        "species": "Blue Jay",
+        "standard_error": 0.0103,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0232,
+        "effect": 0.0517,
+        "species": "Brown Creeper",
+        "standard_error": 0.0184,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0105,
+        "effect": -0.0511,
+        "species": "Brown Creeper",
+        "standard_error": 0.0164,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1684,
+        "species": "Brown Creeper",
+        "standard_error": 0.0188,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0079,
+        "effect": 0.0413,
+        "species": "Brown Creeper",
+        "standard_error": 0.0128,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0727,
+        "species": "Brown Creeper",
+        "standard_error": 0.0106,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0147,
+        "effect": -0.0532,
+        "species": "Bufflehead",
+        "standard_error": 0.0177,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0025,
+        "effect": -0.108,
+        "species": "Bufflehead",
+        "standard_error": 0.0301,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": -0.0859,
+        "species": "Bufflehead",
+        "standard_error": 0.0201,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0346,
+        "effect": 0.0417,
+        "species": "Bufflehead",
+        "standard_error": 0.0157,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.4265,
+        "species": "Canada Goose",
+        "standard_error": 0.0592,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": -0.2089,
+        "species": "Canada Goose",
+        "standard_error": 0.0466,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0004,
+        "effect": 0.2045,
+        "species": "Canada Goose",
+        "standard_error": 0.0498,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0057,
+        "effect": 0.1495,
+        "species": "Canada Goose",
+        "standard_error": 0.0449,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0181,
+        "effect": 0.1045,
+        "species": "Canada Goose",
+        "standard_error": 0.0359,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0095,
+        "effect": -0.5489,
+        "species": "Canada Goose",
+        "standard_error": 0.1741,
+        "term": "snow_depth_in_x_open_water"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.306,
+        "species": "Cedar Waxwing",
+        "standard_error": 0.0352,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0003,
+        "effect": 0.1634,
+        "species": "Cedar Waxwing",
+        "standard_error": 0.0394,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1513,
+        "species": "Cedar Waxwing",
+        "standard_error": 0.0325,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0142,
+        "effect": 0.0729,
+        "species": "Common Grackle",
+        "standard_error": 0.0242,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0006,
+        "effect": -0.117,
+        "species": "Common Merganser",
+        "standard_error": 0.0295,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": 0.1032,
+        "species": "Common Merganser",
+        "standard_error": 0.0263,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0347,
+        "effect": 0.0276,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0104,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0033,
+        "effect": 0.0497,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0142,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.009,
+        "effect": 0.0431,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0136,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0761,
+        "species": "Cooper's Hawk",
+        "standard_error": 0.0101,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0477,
+        "effect": -0.1032,
+        "species": "Dark-eyed Junco",
+        "standard_error": 0.0407,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0384,
+        "effect": 0.0434,
+        "species": "Dark-eyed Junco",
+        "standard_error": 0.0166,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0054,
+        "effect": 0.0789,
+        "species": "Dark-eyed Junco",
+        "standard_error": 0.0235,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2095,
+        "species": "Dark-eyed Junco",
+        "standard_error": 0.0287,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0494,
+        "effect": 0.0396,
+        "species": "Dark-eyed Junco",
+        "standard_error": 0.0157,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0201,
+        "effect": -0.044,
+        "species": "Double-crested Cormorant",
+        "standard_error": 0.0153,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0071,
+        "effect": -0.038,
+        "species": "Double-crested Cormorant",
+        "standard_error": 0.0117,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0478,
+        "species": "Downy Woodpecker",
+        "standard_error": 0.0084,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0004,
+        "effect": -0.0385,
+        "species": "Downy Woodpecker",
+        "standard_error": 0.0094,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1837,
+        "species": "Downy Woodpecker",
+        "standard_error": 0.0121,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1464,
+        "species": "Downy Woodpecker",
+        "standard_error": 0.02,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0826,
+        "species": "Downy Woodpecker",
+        "standard_error": 0.0094,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.056,
+        "species": "Downy Woodpecker",
+        "standard_error": 0.0088,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0223,
+        "effect": 0.1065,
+        "species": "Eastern Bluebird",
+        "standard_error": 0.0376,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0016,
+        "effect": -0.0363,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0098,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0137,
+        "effect": -0.0323,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0107,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.007,
+        "effect": 0.0456,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.014,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0162,
+        "effect": 0.0306,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0103,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2655,
+        "species": "Eastern Screech-Owl",
+        "standard_error": 0.0217,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1766,
+        "species": "European Starling",
+        "standard_error": 0.0293,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0261,
+        "effect": -0.0435,
+        "species": "European Starling",
+        "standard_error": 0.0157,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1386,
+        "species": "European Starling",
+        "standard_error": 0.0282,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2929,
+        "species": "European Starling",
+        "standard_error": 0.0402,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0729,
+        "species": "European Starling",
+        "standard_error": 0.0157,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": -0.1047,
+        "species": "Gadwall",
+        "standard_error": 0.0245,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.1092,
+        "species": "Gadwall",
+        "standard_error": 0.0252,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0454,
+        "effect": -0.03,
+        "species": "Glaucous Gull",
+        "standard_error": 0.0117,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0088,
+        "effect": -0.0635,
+        "species": "Golden-crowned Kinglet",
+        "standard_error": 0.0199,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1095,
+        "species": "Golden-crowned Kinglet",
+        "standard_error": 0.0169,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0736,
+        "species": "Golden-crowned Kinglet",
+        "standard_error": 0.0153,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.01,
+        "effect": -0.0306,
+        "species": "Great Blue Heron",
+        "standard_error": 0.0097,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0074,
+        "effect": 0.0383,
+        "species": "Great Blue Heron",
+        "standard_error": 0.0118,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0225,
+        "effect": 0.0339,
+        "species": "Great Blue Heron",
+        "standard_error": 0.012,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0095,
+        "effect": -0.0517,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0164,
+        "term": "low_f"
+      },
+      {
+        "adjusted_p_value": 0.0031,
+        "effect": 0.0609,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0173,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0792,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0077,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1641,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0117,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.004,
+        "effect": 0.0446,
+        "species": "Great Horned Owl",
+        "standard_error": 0.013,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2479,
+        "species": "Great Horned Owl",
+        "standard_error": 0.0145,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0223,
+        "effect": -0.0492,
+        "species": "Green-winged Teal",
+        "standard_error": 0.0174,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0507,
+        "species": "Hairy Woodpecker",
+        "standard_error": 0.0095,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.026,
+        "effect": 0.0251,
+        "species": "Hairy Woodpecker",
+        "standard_error": 0.009,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.194,
+        "species": "Hairy Woodpecker",
+        "standard_error": 0.0139,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1236,
+        "species": "Hairy Woodpecker",
+        "standard_error": 0.0168,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0903,
+        "species": "Hairy Woodpecker",
+        "standard_error": 0.0099,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.0355,
+        "species": "Hairy Woodpecker",
+        "standard_error": 0.0082,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0036,
+        "effect": -0.0615,
+        "species": "Hooded Merganser",
+        "standard_error": 0.0177,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0057,
+        "effect": 0.0601,
+        "species": "Hooded Merganser",
+        "standard_error": 0.0181,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0079,
+        "effect": 0.1453,
+        "species": "House Finch",
+        "standard_error": 0.0451,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0482,
+        "effect": -0.0801,
+        "species": "House Finch",
+        "standard_error": 0.0317,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0139,
+        "effect": -0.0918,
+        "species": "House Finch",
+        "standard_error": 0.0304,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0004,
+        "effect": 0.1435,
+        "species": "House Finch",
+        "standard_error": 0.0352,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2026,
+        "species": "House Finch",
+        "standard_error": 0.0303,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0011,
+        "effect": 0.1218,
+        "species": "House Finch",
+        "standard_error": 0.032,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0116,
+        "effect": 0.1005,
+        "species": "House Finch",
+        "standard_error": 0.0326,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0164,
+        "effect": -0.0472,
+        "species": "House Sparrow",
+        "standard_error": 0.016,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0127,
+        "effect": 0.0965,
+        "species": "House Sparrow",
+        "standard_error": 0.0316,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2349,
+        "species": "House Sparrow",
+        "standard_error": 0.033,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0157,
+        "effect": 0.046,
+        "species": "House Sparrow",
+        "standard_error": 0.0155,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0002,
+        "effect": 0.0774,
+        "species": "House Sparrow",
+        "standard_error": 0.0181,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0383,
+        "effect": 0.0705,
+        "species": "Iceland Gull",
+        "standard_error": 0.0269,
+        "term": "low_f"
+      },
+      {
+        "adjusted_p_value": 0.0055,
+        "effect": -0.1032,
+        "species": "Lesser Scaup",
+        "standard_error": 0.0309,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.1009,
+        "species": "Lesser Scaup",
+        "standard_error": 0.0182,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0214,
+        "effect": 0.0845,
+        "species": "Lesser Scaup",
+        "standard_error": 0.0297,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0161,
+        "effect": 0.1599,
+        "species": "Mallard",
+        "standard_error": 0.0541,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0007,
+        "effect": -0.1193,
+        "species": "Mallard",
+        "standard_error": 0.0301,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.02,
+        "effect": -0.065,
+        "species": "Mallard",
+        "standard_error": 0.0226,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2048,
+        "species": "Mallard",
+        "standard_error": 0.0378,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1611,
+        "species": "Mallard",
+        "standard_error": 0.03,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0147,
+        "effect": -0.0136,
+        "species": "Merlin",
+        "standard_error": 0.0045,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0067,
+        "effect": 0.0224,
+        "species": "Merlin",
+        "standard_error": 0.0068,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0006,
+        "effect": -0.0865,
+        "species": "Mourning Dove",
+        "standard_error": 0.0217,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0138,
+        "effect": 0.098,
+        "species": "Mourning Dove",
+        "standard_error": 0.0324,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0009,
+        "effect": 0.1112,
+        "species": "Mourning Dove",
+        "standard_error": 0.0288,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.12,
+        "species": "Mourning Dove",
+        "standard_error": 0.0271,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2119,
+        "species": "Mourning Dove",
+        "standard_error": 0.0269,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": 0.079,
+        "species": "Mourning Dove",
+        "standard_error": 0.0203,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.009,
+        "effect": 0.0529,
+        "species": "Northern Cardinal",
+        "standard_error": 0.0167,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.0609,
+        "species": "Northern Cardinal",
+        "standard_error": 0.0133,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0075,
+        "effect": 0.0422,
+        "species": "Northern Cardinal",
+        "standard_error": 0.013,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1127,
+        "species": "Northern Cardinal",
+        "standard_error": 0.0174,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1491,
+        "species": "Northern Cardinal",
+        "standard_error": 0.0257,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0821,
+        "species": "Northern Cardinal",
+        "standard_error": 0.0124,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1258,
+        "species": "Northern Flicker",
+        "standard_error": 0.0147,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0031,
+        "effect": -0.0462,
+        "species": "Northern Shrike",
+        "standard_error": 0.0131,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0976,
+        "species": "Northern Shrike",
+        "standard_error": 0.0157,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1134,
+        "species": "Northern Shrike",
+        "standard_error": 0.0151,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0553,
+        "species": "Northern Shrike",
+        "standard_error": 0.0115,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0154,
+        "effect": 0.054,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.0181,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0643,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.0098,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0159,
+        "effect": -0.0333,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.0112,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0888,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.0153,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.0678,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.0151,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0472,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.0097,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0477,
+        "effect": 0.0234,
+        "species": "Pileated Woodpecker",
+        "standard_error": 0.0092,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.001,
+        "effect": 0.1934,
+        "species": "Pine Siskin",
+        "standard_error": 0.0502,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0003,
+        "effect": 0.2095,
+        "species": "Pine Siskin",
+        "standard_error": 0.0498,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0261,
+        "effect": -0.1189,
+        "species": "Purple Finch",
+        "standard_error": 0.043,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0177,
+        "effect": 0.0677,
+        "species": "Purple Finch",
+        "standard_error": 0.0232,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0194,
+        "effect": 0.1254,
+        "species": "Purple Finch",
+        "standard_error": 0.0434,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.001,
+        "effect": 0.1028,
+        "species": "Purple Finch",
+        "standard_error": 0.0268,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0487,
+        "effect": -0.0257,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0102,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0263,
+        "effect": 0.0285,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0103,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0038,
+        "effect": -0.035,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0101,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1456,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0128,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0948,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0156,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0017,
+        "effect": 0.0457,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0124,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0051,
+        "effect": 0.0343,
+        "species": "Red-bellied Woodpecker",
+        "standard_error": 0.0102,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0079,
+        "effect": -0.0845,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0263,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1641,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0279,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0012,
+        "effect": 0.1146,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0302,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0006,
+        "effect": 0.1001,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0251,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0011,
+        "effect": 0.0766,
+        "species": "Red-breasted Nuthatch",
+        "standard_error": 0.0201,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0133,
+        "effect": 0.0218,
+        "species": "Red-shouldered Hawk",
+        "standard_error": 0.0072,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0007,
+        "effect": -0.0827,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.021,
+        "term": "low_f"
+      },
+      {
+        "adjusted_p_value": 0.0038,
+        "effect": 0.0919,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0266,
+        "term": "high_f"
+      },
+      {
+        "adjusted_p_value": 0.0214,
+        "effect": -0.0336,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0118,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0008,
+        "effect": -0.0585,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0149,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0862,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.012,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0017,
+        "effect": -0.042,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0114,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.092,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0149,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1619,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0193,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0638,
+        "species": "Red-tailed Hawk",
+        "standard_error": 0.0129,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0315,
+        "effect": -0.064,
+        "species": "Red-winged Blackbird",
+        "standard_error": 0.0237,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0231,
+        "effect": 0.1177,
+        "species": "Red-winged Blackbird",
+        "standard_error": 0.0418,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2489,
+        "species": "Redpoll",
+        "standard_error": 0.0538,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.2249,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.0467,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0004,
+        "effect": -0.2423,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.0586,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.1965,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.036,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0081,
+        "effect": 0.1237,
+        "species": "Ring-billed Gull",
+        "standard_error": 0.0386,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0238,
+        "effect": -0.0545,
+        "species": "Ring-necked Pheasant",
+        "standard_error": 0.0194,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1882,
+        "species": "Ring-necked Pheasant",
+        "standard_error": 0.0348,
+        "term": "snow_depth_in"
+      },
+      {
+        "adjusted_p_value": 0.0388,
+        "effect": 0.0795,
+        "species": "Ring-necked Pheasant",
+        "standard_error": 0.0304,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1752,
+        "species": "Ring-necked Pheasant",
+        "standard_error": 0.0305,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2178,
+        "species": "Rock Pigeon",
+        "standard_error": 0.04,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.184,
+        "species": "Rock Pigeon",
+        "standard_error": 0.0334,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0138,
+        "effect": 0.0922,
+        "species": "Rock Pigeon",
+        "standard_error": 0.0305,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": 0.0701,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0159,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.0952,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0181,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0489,
+        "effect": 0.0511,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0203,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.135,
+        "species": "Rough-legged Hawk",
+        "standard_error": 0.0224,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0004,
+        "effect": -0.0332,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0081,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0051,
+        "effect": 0.039,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0116,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0302,
+        "effect": 0.0327,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0121,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.034,
+        "effect": 0.0213,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.008,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0522,
+        "species": "Sharp-shinned Hawk",
+        "standard_error": 0.0095,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0329,
+        "effect": -0.0594,
+        "species": "Snow Goose",
+        "standard_error": 0.0222,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0161,
+        "effect": 0.0744,
+        "species": "Snow Goose",
+        "standard_error": 0.0251,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0192,
+        "effect": -0.3111,
+        "species": "Snow Goose",
+        "standard_error": 0.1075,
+        "term": "moving_water_frozen_x_open_water"
+      },
+      {
+        "adjusted_p_value": 0.0102,
+        "effect": -0.0139,
+        "species": "Snowy Owl",
+        "standard_error": 0.0044,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0261,
+        "effect": 0.0175,
+        "species": "Snowy Owl",
+        "standard_error": 0.0063,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0017,
+        "effect": -0.0402,
+        "species": "Song Sparrow",
+        "standard_error": 0.0109,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1076,
+        "species": "Song Sparrow",
+        "standard_error": 0.0191,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1251,
+        "species": "Song Sparrow",
+        "standard_error": 0.0206,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0049,
+        "effect": 0.0462,
+        "species": "Song Sparrow",
+        "standard_error": 0.0136,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0329,
+        "effect": -0.026,
+        "species": "Swamp Sparrow",
+        "standard_error": 0.0097,
+        "term": "moving_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0684,
+        "species": "Swamp Sparrow",
+        "standard_error": 0.012,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0152,
+        "effect": 0.037,
+        "species": "Swamp Sparrow",
+        "standard_error": 0.0124,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0652,
+        "species": "Swamp Sparrow",
+        "standard_error": 0.0121,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0122,
+        "effect": -0.0457,
+        "species": "Trumpeter Swan",
+        "standard_error": 0.0149,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0184,
+        "effect": -0.0394,
+        "species": "Trumpeter Swan",
+        "standard_error": 0.0136,
+        "term": "fog"
+      },
+      {
+        "adjusted_p_value": 0.045,
+        "effect": 0.0344,
+        "species": "Trumpeter Swan",
+        "standard_error": 0.0134,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0006,
+        "effect": -0.0531,
+        "species": "Trumpeter Swan",
+        "standard_error": 0.0134,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": -0.056,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.0105,
+        "term": "max_wind_mph"
+      },
+      {
+        "adjusted_p_value": 0.0001,
+        "effect": -0.0462,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.0102,
+        "term": "snow_falling"
+      },
+      {
+        "adjusted_p_value": 0.0006,
+        "effect": -0.0388,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.0097,
+        "term": "rain_falling"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.2321,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.0131,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1423,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.0186,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0696,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.01,
+        "term": "log_feeder_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.0599,
+        "species": "White-breasted Nuthatch",
+        "standard_error": 0.0097,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0282,
+        "effect": 0.0398,
+        "species": "White-throated Sparrow",
+        "standard_error": 0.0145,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0323,
+        "effect": 0.0348,
+        "species": "White-throated Sparrow",
+        "standard_error": 0.0129,
+        "term": "log_owling_hours"
+      },
+      {
+        "adjusted_p_value": 0.0011,
+        "effect": 0.1108,
+        "species": "Wild Turkey",
+        "standard_error": 0.029,
+        "term": "still_water_frozen"
+      },
+      {
+        "adjusted_p_value": 0.0019,
+        "effect": 0.1031,
+        "species": "Wild Turkey",
+        "standard_error": 0.0282,
+        "term": "log_foot_hours"
+      },
+      {
+        "adjusted_p_value": 0.0,
+        "effect": 0.1899,
+        "species": "Wild Turkey",
+        "standard_error": 0.0387,
+        "term": "log_car_hours"
+      },
+      {
+        "adjusted_p_value": 0.0003,
+        "effect": 0.1062,
+        "species": "Wild Turkey",
+        "standard_error": 0.0256,
+        "term": "log_owling_hours"
+      }
+    ],
+    "effects": {
+      "fog": {
+        "clear_negative": 6,
+        "clear_positive": 0,
+        "mean_effect": -0.0111,
+        "negative": 51,
+        "positive": 21,
+        "species": 72
+      },
+      "fog_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0522,
+        "negative": 14,
+        "positive": 6,
+        "species": 20
+      },
+      "high_f": {
+        "clear_negative": 2,
+        "clear_positive": 9,
+        "mean_effect": 0.0225,
+        "negative": 20,
+        "positive": 52,
+        "species": 72
+      },
+      "high_f_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0811,
+        "negative": 7,
+        "positive": 13,
+        "species": 20
+      },
+      "log_car_hours": {
+        "clear_negative": 0,
+        "clear_positive": 43,
+        "mean_effect": 0.0915,
+        "negative": 3,
+        "positive": 69,
+        "species": 72
+      },
+      "log_feeder_hours": {
+        "clear_negative": 2,
+        "clear_positive": 19,
+        "mean_effect": 0.022,
+        "negative": 22,
+        "positive": 50,
+        "species": 72
+      },
+      "log_foot_hours": {
+        "clear_negative": 0,
+        "clear_positive": 49,
+        "mean_effect": 0.0922,
+        "negative": 1,
+        "positive": 71,
+        "species": 72
+      },
+      "log_owling_hours": {
+        "clear_negative": 0,
+        "clear_positive": 35,
+        "mean_effect": 0.0522,
+        "negative": 7,
+        "positive": 65,
+        "species": 72
+      },
+      "low_f": {
+        "clear_negative": 2,
+        "clear_positive": 2,
+        "mean_effect": 0.0012,
+        "negative": 39,
+        "positive": 33,
+        "species": 72
+      },
+      "low_f_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0325,
+        "negative": 14,
+        "positive": 6,
+        "species": 20
+      },
+      "max_wind_mph": {
+        "clear_negative": 20,
+        "clear_positive": 1,
+        "mean_effect": -0.0176,
+        "negative": 48,
+        "positive": 24,
+        "species": 72
+      },
+      "max_wind_mph_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": -0.0284,
+        "negative": 12,
+        "positive": 8,
+        "species": 20
+      },
+      "moving_water_frozen": {
+        "clear_negative": 12,
+        "clear_positive": 1,
+        "mean_effect": -0.0153,
+        "negative": 45,
+        "positive": 27,
+        "species": 72
+      },
+      "moving_water_frozen_x_open_water": {
+        "clear_negative": 1,
+        "clear_positive": 0,
+        "mean_effect": -0.0313,
+        "negative": 12,
+        "positive": 8,
+        "species": 20
+      },
+      "rain_falling": {
+        "clear_negative": 13,
+        "clear_positive": 0,
+        "mean_effect": -0.0229,
+        "negative": 61,
+        "positive": 11,
+        "species": 72
+      },
+      "rain_falling_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0515,
+        "negative": 6,
+        "positive": 14,
+        "species": 20
+      },
+      "snow_depth_in": {
+        "clear_negative": 14,
+        "clear_positive": 6,
+        "mean_effect": -0.0208,
+        "negative": 47,
+        "positive": 25,
+        "species": 72
+      },
+      "snow_depth_in_x_open_water": {
+        "clear_negative": 1,
+        "clear_positive": 0,
+        "mean_effect": -0.0268,
+        "negative": 10,
+        "positive": 10,
+        "species": 20
+      },
+      "snow_falling": {
+        "clear_negative": 8,
+        "clear_positive": 4,
+        "mean_effect": -0.0089,
+        "negative": 54,
+        "positive": 18,
+        "species": 72
+      },
+      "snow_falling_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0001,
+        "negative": 9,
+        "positive": 11,
+        "species": 20
+      },
+      "still_water_frozen": {
+        "clear_negative": 10,
+        "clear_positive": 7,
+        "mean_effect": -0.0097,
+        "negative": 31,
+        "positive": 41,
+        "species": 72
+      },
+      "still_water_frozen_x_open_water": {
+        "clear_negative": 0,
+        "clear_positive": 0,
+        "mean_effect": 0.0405,
+        "negative": 7,
+        "positive": 13,
+        "species": 20
+      }
+    },
+    "groups": {
+      "finches and irruptives": {
+        "scores": {
+          "alone": 2.1538,
+          "history": 2.0919,
+          "pooled_1": 2.5327,
+          "pooled_10": 2.1602,
+          "pooled_100": 1.9606,
+          "pooled_3": 2.3528,
+          "pooled_30": 2.0289,
+          "pooled_300": 1.9405,
+          "pooled_nested": 1.9405,
+          "without_weather": 1.9387
+        },
+        "species": 7
+      },
+      "ground feeders": {
+        "scores": {
+          "alone": 0.6139,
+          "history": 0.7934,
+          "pooled_1": 0.7226,
+          "pooled_10": 0.6179,
+          "pooled_100": 0.5625,
+          "pooled_3": 0.6722,
+          "pooled_30": 0.581,
+          "pooled_300": 0.5592,
+          "pooled_nested": 0.5592,
+          "without_weather": 0.5734
+        },
+        "species": 14
+      },
+      "gulls": {
+        "scores": {
+          "alone": 2.359,
+          "history": 2.7225,
+          "pooled_1": 2.8552,
+          "pooled_10": 2.3764,
+          "pooled_100": 2.1477,
+          "pooled_3": 2.6299,
+          "pooled_30": 2.2148,
+          "pooled_300": 2.1503,
+          "pooled_nested": 2.1503,
+          "without_weather": 2.4858
+        },
+        "species": 4
+      },
+      "other": {
+        "scores": {
+          "alone": 0.4159,
+          "history": 0.4945,
+          "pooled_1": 0.5044,
+          "pooled_10": 0.4176,
+          "pooled_100": 0.3812,
+          "pooled_3": 0.4614,
+          "pooled_30": 0.3921,
+          "pooled_300": 0.379,
+          "pooled_nested": 0.379,
+          "without_weather": 0.3806
+        },
+        "species": 12
+      },
+      "owls": {
+        "scores": {
+          "alone": 0.252,
+          "history": 0.2592,
+          "pooled_1": 0.2908,
+          "pooled_10": 0.2499,
+          "pooled_100": 0.2324,
+          "pooled_3": 0.2708,
+          "pooled_30": 0.2378,
+          "pooled_300": 0.2307,
+          "pooled_nested": 0.2307,
+          "without_weather": 0.2367
+        },
+        "species": 4
+      },
+      "raptors": {
+        "scores": {
+          "alone": 0.2664,
+          "history": 0.3123,
+          "pooled_1": 0.3018,
+          "pooled_10": 0.2695,
+          "pooled_100": 0.2544,
+          "pooled_3": 0.2855,
+          "pooled_30": 0.2596,
+          "pooled_300": 0.253,
+          "pooled_nested": 0.253,
+          "without_weather": 0.2503
+        },
+        "species": 10
+      },
+      "waterfowl": {
+        "scores": {
+          "alone": 0.9131,
+          "history": 1.1643,
+          "pooled_1": 1.0975,
+          "pooled_10": 0.9184,
+          "pooled_100": 0.8308,
+          "pooled_3": 1.0146,
+          "pooled_30": 0.8569,
+          "pooled_300": 0.828,
+          "pooled_nested": 0.828,
+          "without_weather": 0.8697
+        },
+        "species": 16
+      },
+      "woodpeckers": {
+        "scores": {
+          "alone": 0.1645,
+          "history": 0.2939,
+          "pooled_1": 0.1879,
+          "pooled_10": 0.1619,
+          "pooled_100": 0.1563,
+          "pooled_3": 0.1752,
+          "pooled_30": 0.1557,
+          "pooled_300": 0.1587,
+          "pooled_nested": 0.1587,
+          "without_weather": 0.1638
+        },
+        "species": 5
+      }
+    },
+    "nested_strengths": {
+      "300": 50
+    },
+    "regional_fits": {
+      "circles_median": 170.0,
+      "circles_range": [
+        34,
+        187
+      ],
+      "counts_median": 6193.5
+    },
+    "scores": {
+      "alone": 0.7945,
+      "history": 0.9283,
+      "pooled_1": 0.9444,
+      "pooled_10": 0.7985,
+      "pooled_100": 0.7265,
+      "pooled_3": 0.8748,
+      "pooled_30": 0.7491,
+      "pooled_300": 0.723,
+      "pooled_nested": 0.723,
+      "without_weather": 0.7541
+    },
+    "species": 72
+  },
+  "region": {
+    "by_region": {
+      "US-IA": {
+        "circles": 38,
+        "counts": 1251
+      },
+      "US-MN": {
+        "circles": 62,
+        "counts": 2104
+      },
+      "US-WI": {
+        "circles": 87,
+        "counts": 3202
+      }
+    },
+    "circles": 187,
+    "counts": 6557,
+    "years": [
+      1950,
+      2024
+    ]
+  },
+  "regions": [
+    "US-IA",
+    "US-MN",
+    "US-WI"
+  ],
+  "source": "Bird data: the National Audubon Society's Christmas Bird Count (https://www.audubon.org, https://www.christmasbirdcount.org)",
+  "years_scored": [
+    1967,
+    2024
+  ]
+}

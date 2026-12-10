@@ -2,7 +2,8 @@ import csv
 import io
 import logging
 import zipfile
-from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date
@@ -27,6 +28,7 @@ from cbc_forecast.cbc_results.audubon import (
     species_row,
 )
 from cbc_forecast.cbc_results.load import CircleResults, EffortDetail, ResultsSource
+from cbc_forecast.cbc_results.names import current_name
 from cbc_forecast.count_weather.page import Measurements, PublishedWeather
 from cbc_forecast.land_cover.load import LatLon
 
@@ -201,6 +203,242 @@ def read_report_files(path: Path, code: str, current_names: Mapping[str, str]) -
     return replace(circle, results=replace(circle.results, counts=counts))
 
 
+@dataclass(frozen=True)
+class CountDayWeather:
+    """Count-day weather as a circle's counters recorded it; None where unrecorded.
+
+    @param still_water: lakes and ponds, as `WATER` names it.
+    @param moving_water: rivers and streams, as `WATER` names it.
+    @param snow_falling: the heaviest snow any party reported, from `FALL_LEVELS`.
+    @param rain_falling: the heaviest rain any party reported, from `FALL_LEVELS`.
+    @param fog: whether either half day was foggy.
+    """
+
+    low_f: int | None
+    high_f: int | None
+    max_wind_mph: int | None
+    snow_depth_in: Decimal | None
+    still_water: str | None
+    moving_water: str | None
+    snow_falling: str | None
+    rain_falling: str | None
+    fog: bool | None
+
+
+@dataclass(frozen=True)
+class RegionCount:
+    """One count's species numbers seen on count day, effort, and weather.
+
+    @param numbers: each species seen on count day, by current name, with its number.
+    @param foot_hours: party hours on foot; 0 when parties traveled but not on foot.
+    @param car_hours: party hours by car; 0 when parties traveled but not by car.
+    """
+
+    count_number: int
+    numbers: Mapping[str, int]
+    participants: int | None = None
+    weather: CountDayWeather | None = None
+    foot_hours: Decimal | None = None
+    car_hours: Decimal | None = None
+    feeder_hours: Decimal | None = None
+    owling_hours: Decimal | None = None
+
+    @property
+    def year(self) -> int:
+        return COUNT_NUMBER_OFFSET + self.count_number
+
+
+@dataclass(frozen=True)
+class RegionCircle:
+    """@param region: the circle's subnational code, such as US-MN."""
+
+    code: str
+    region: str
+    counts: tuple[RegionCount, ...]
+
+
+def read_region(
+    download: Path, regions: Set[str], current_names: Mapping[str, str]
+) -> tuple[RegionCircle, ...]:
+    """Every circle in the regions, with each count's species numbers, effort, and count-day
+    weather from Audubon's full download, ordered by code, each circle's counts by year.
+
+    Each report is streamed once. A circle with a species row that doesn't parse is left out,
+    and so is a count that lists one name twice with different numbers, since neither can be
+    trusted. An effort value that doesn't parse, or that a count's rows disagree on, is left
+    unknown; so is a count's whole weather when a weather row doesn't parse or its rows
+    disagree. All are logged.
+
+    @param regions: subnational codes, as the species report's `subnational_code` gives them.
+    @param current_names: reported common name to current name.
+    @raises AudubonDownloadError: the download is not a zip or folder with each report once.
+    @raises AudubonFileError: a report lacks a column.
+    """
+    numbers, region_of = _region_numbers(download, regions, current_names)
+    codes = set(numbers)
+    weather = _region_weather(download, codes)
+    summary = _by_circle_count(_rows_where(download, Report.EFFORT_SUMMARY, "ABBREV", codes))
+    travel = _by_circle_count(_rows_where(download, Report.EFFORT_TYPES, "ABBREV", codes))
+    return tuple(
+        RegionCircle(
+            code,
+            region_of[code],
+            tuple(
+                _region_count(
+                    number,
+                    found,
+                    weather.get((code, number)),
+                    summary.get((code, number), []),
+                    travel.get((code, number)),
+                )
+                for number, found in sorted(numbers[code].items())
+            ),
+        )
+        for code in sorted(codes)
+    )
+
+
+def _region_numbers(
+    download: Path, regions: Set[str], current_names: Mapping[str, str]
+) -> tuple[dict[str, dict[int, dict[str, int]]], dict[str, str]]:
+    """Each circle's species numbers seen on count day by count, and each circle's region."""
+    numbers: defaultdict[str, defaultdict[int, Counter[str]]] = defaultdict(
+        lambda: defaultdict(Counter)
+    )
+    region_of: dict[str, str] = {}
+    unparsed: set[str] = set()
+    repeated: set[tuple[str, int]] = set()
+    reported: dict[tuple[str, int, str], int] = {}
+    for row in _rows_where(download, Report.SPECIES, "SUBNATIONAL CODE", regions):
+        code = row.cells["ABBREV"]
+        region_of[code] = row.cells["SUBNATIONAL CODE"]
+        try:
+            parsed = species_row(ReportKind.SPECIES, row)
+        except AudubonFileError as err:
+            if code not in unparsed:
+                logger.warning("leaving out circle %s: %s", code, err)
+            unparsed.add(code)
+            continue
+        species = current_name(parsed.reported_name, current_names) or parsed.reported_name
+        # Audubon reports 0 for count week only, and an entry like "gull sp." adds no species.
+        if not parsed.number or species.endswith(" sp."):
+            continue
+        key = (code, parsed.count_number, parsed.reported_name)
+        if key in reported:
+            # A repeat of the same row adds nothing. One with another number can't be summed,
+            # and leaving out only that species would read as not found, so the count goes.
+            if reported[key] != parsed.number:
+                repeated.add((code, parsed.count_number))
+            continue
+        reported[key] = parsed.number
+        numbers[code][parsed.count_number][species] += parsed.number
+    if repeated:
+        logger.warning(
+            "leaving out %d counts in %d circles that list a name twice with different numbers",
+            len(repeated),
+            len({code for code, _ in repeated}),
+        )
+    kept = {
+        code: {
+            number: dict(found)
+            for number, found in counts.items()
+            if (code, number) not in repeated
+        }
+        for code, counts in numbers.items()
+        if code not in unparsed
+    }
+    return kept, region_of
+
+
+def _region_weather(download: Path, codes: Set[str]) -> dict[tuple[str, int], CountDayWeather]:
+    by_count: dict[tuple[str, int], CountDayWeather | None] = {}
+    for row in _distinct(_rows_where(download, Report.WEATHER, "ABBREV", codes)):
+        try:
+            key = (row.cells["ABBREV"], cbc_count_number(row, "COUNT YR"))
+            weather = _count_day_weather(row)
+        except AudubonFileError as err:
+            logger.warning("leaving a count's weather unknown: %s", err)
+            continue
+        differs = key in by_count and by_count[key] != weather
+        if differs:
+            logger.warning("circle %s count %d weather rows differ; leaving it unknown", *key)
+        by_count[key] = None if differs else weather
+    return {key: weather for key, weather in by_count.items() if weather is not None}
+
+
+def _count_day_weather(row: Row) -> CountDayWeather:
+    halves = ("AM", "PM")
+    fog = [_coded(row, f"{half} CLOUD", CLOUD) for half in halves]
+    return CountDayWeather(
+        low_f=_whole(_number(row, "MIN TEMP")),
+        high_f=_whole(_number(row, "MAX TEMP")),
+        max_wind_mph=_wind(row, "MAX WIND"),
+        snow_depth_in=_snow(row, "MAX SNOW"),
+        still_water=_coded(row, "STILL WATER", WATER),
+        moving_water=_coded(row, "MOVING WATER", WATER),
+        snow_falling=_heaviest(_fall_level(row, f"{half} SNOW COND NAMES") for half in halves),
+        rain_falling=_heaviest(_fall_level(row, f"{half} RAIN COND NAMES") for half in halves),
+        fog=None
+        if all(cloud is None for cloud in fog)
+        else any(cloud in ("fog", "local_fog") for cloud in fog),
+    )
+
+
+def _heaviest(levels: Iterable[str | None]) -> str | None:
+    known = [level for level in levels if level is not None]
+    return max(known, key=FALL_LEVELS.index) if known else None
+
+
+def _by_circle_count(rows: Iterable[Row]) -> dict[tuple[str, int], list[Row]]:
+    by_count: defaultdict[tuple[str, int], list[Row]] = defaultdict(list)
+    for row in _distinct(rows):
+        try:
+            by_count[(row.cells["ABBREV"], cbc_count_number(row, "COUNT YR"))].append(row)
+        except AudubonFileError as err:
+            logger.warning("skipping an effort row: %s", err)
+    return dict(by_count)
+
+
+def _region_count(
+    count_number: int,
+    found: Mapping[str, int],
+    weather: CountDayWeather | None,
+    summary: Sequence[Row],
+    travel: Sequence[Row] | None,
+) -> RegionCount:
+    def known(read: Callable[[], Decimal | None]) -> Decimal | None:
+        try:
+            return read()
+        except AudubonFileError as err:
+            logger.warning("leaving a count %d effort value unknown: %s", count_number, err)
+            return None
+
+    counters = known(lambda: _summary_value(count_number, summary, "FIELD COUNTERS"))
+    return RegionCount(
+        count_number,
+        found,
+        participants=int(counters) if counters else None,
+        weather=weather,
+        foot_hours=known(lambda: _travel_hours(travel, "foot")),
+        car_hours=known(lambda: _travel_hours(travel, "car")),
+        feeder_hours=known(lambda: _summary_value(count_number, summary, "FEEDER HRS")),
+        owling_hours=known(lambda: _summary_value(count_number, summary, "NOCTURNAL HRS")),
+    )
+
+
+def _travel_hours(rows: Sequence[Row] | None, mode: str) -> Decimal | None:
+    """The mode's party hours over the count's transportation rows: 0 when parties traveled but
+    not this way, and None when no row names a way of travel or a row's hours are unknown or
+    negative."""
+    named = [row for row in rows or () if row.cells.get("DESCRIPTION")]
+    if not named:
+        return None
+    hours = [_number(row, "HOURS") for row in named if row.cells["DESCRIPTION"].lower() == mode]
+    if any(h is None or h < 0 for h in hours):
+        return None
+    return sum((h for h in hours if h is not None), Decimal(0))
+
+
 def _species_rows(download: Path, code: str) -> list[SpeciesRow]:
     rows = [
         species_row(ReportKind.SPECIES, row) for row in _circle_rows(download, Report.SPECIES, code)
@@ -238,19 +476,25 @@ def _circle_download(
 
 def _circle_rows(download: Path, report: Report, code: str) -> Iterator[Row]:
     """The report's rows for the circle, with every column but the row id."""
+    return _rows_where(download, report, "ABBREV", {code})
+
+
+def _rows_where(download: Path, report: Report, column: str, values: Set[str]) -> Iterator[Row]:
+    """The report's rows whose column holds one of the values, with every column but the row
+    id."""
     with _open_report(download, report) as (path, text):
         reader = csv.reader(text)
         header = [column_key(cell) for cell in next(reader, [])]
-        missing = [name for name in REQUIRED_COLUMNS[report] if name not in header]
+        missing = [name for name in (*REQUIRED_COLUMNS[report], column) if name not in header]
         if missing:
             raise AudubonFileError(path, f"header lacks columns {missing}", 1)
         repeated = sorted({name for name in header if header.count(name) > 1})
         if repeated:
             raise AudubonFileError(path, f"header repeats columns {repeated}", 1)
-        abbrev = header.index("ABBREV")
+        selected = header.index(column)
         kept = [(i, name) for i, name in enumerate(header) if name != ROW_ID]
         for cells in reader:
-            if len(cells) > abbrev and cells[abbrev].strip() == code:
+            if len(cells) > selected and cells[selected].strip() in values:
                 yield Row(
                     path,
                     reader.line_num,
