@@ -6,6 +6,7 @@ import psycopg
 import pytest
 from conftest import EXAMPLE_CIRCLE
 
+from cbc_forecast.circle import LakeIceSettings
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.lake_ice.dnr import IceReport
 from cbc_forecast.lake_ice.load import LakeIce, TrackedLake, store_lake_ice
@@ -130,12 +131,20 @@ def test_freeze_by_lake_ice_orders_levels_open_to_frozen(conn: psycopg.Connectio
     ]
 
 
-def test_freeze_by_dnr_lake_ice_scores_each_lake_then_all_lakes(conn: psycopg.Connection) -> None:
+def test_freeze_by_dnr_lake_ice_scores_each_local_lake_then_all_of_them(
+    conn: psycopg.Connection,
+) -> None:
+    near, late, far = (
+        TrackedLake("27999900", "Near"),
+        TrackedLake("27999800", "Late"),
+        TrackedLake("04999900", "Far"),
+    )
     store_lake_ice(
         conn,
         [
+            LakeIce(far, 47.5, -94.8, (IceReport("ice_in", date(2022, 11, 20), "MNPCA"),)),
             LakeIce(
-                TrackedLake("27999900", "Near"),
+                near,
                 44.9,
                 -93.2,
                 (
@@ -144,7 +153,7 @@ def test_freeze_by_dnr_lake_ice_scores_each_lake_then_all_lakes(conn: psycopg.Co
                 ),
             ),
             LakeIce(
-                TrackedLake("27999800", "Late"),
+                late,
                 44.9,
                 -93.3,
                 (IceReport("ice_in", date(2022, 12, 30), "MNPCA"),),
@@ -152,7 +161,9 @@ def test_freeze_by_dnr_lake_ice_scores_each_lake_then_all_lakes(conn: psycopg.Co
         ],
     )
 
-    assert load_freeze_by_dnr_lake_ice(conn, CIRCLE_ID, EXAMPLE_CIRCLE) == [
+    circle = replace(EXAMPLE_CIRCLE, lake_ice=LakeIceSettings("mn_dnr", (near, late), (far,)))
+
+    assert load_freeze_by_dnr_lake_ice(conn, CIRCLE_ID, circle) == [
         FreezeByDnrIce("Late", 1, 0, None, 168.0, None),
         FreezeByDnrIce("Near", 2, 1, 168.0, 28.0, 1.0),
         FreezeByDnrIce("all lakes", 3, 1, 168.0, 98.0, 0.75),

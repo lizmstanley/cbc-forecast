@@ -17,13 +17,37 @@ from cbc_forecast.effort import (
 
 NORTH_SNOW = "north_snow_depth_in"
 LAKES_FROZEN = "lakes_frozen_share"
+REGIONAL_LAKES_FROZEN = "regional_lakes_frozen_share"
+GAUGES_ICED = "upstream_gauges_iced_share"
 DISCHARGE_PREFIX = "log10_discharge_cfs:"
 RECENT_EFFORT_COUNTS = 5
+# The groups regional freeze-up is meant to move: birds of the last open water.
+OPEN_WATER_GROUPS = frozenset({"raptors", "waterfowl", "gulls"})
+
+# USGS marks a winter daily value ESTIMATED when ice affects the gauge. It marked none before
+# the 1991 winter and marks only approved values, so a reading before a gauge's first mark, or
+# one still provisional, says nothing about ice and is left out.
+ICED = """
+    SELECT avg(('ESTIMATED' = ANY(d.qualifiers))::integer)
+    FROM public.river_daily AS d
+    WHERE d.site_id = ANY(%(ice_sites)s::text[])
+        AND d.measure = 'discharge_cfs'
+        AND d.observed_on = {day}
+        AND d.is_approved
+        AND d.observed_on >= (
+            SELECT min(m.observed_on)
+            FROM public.river_daily AS m
+            WHERE m.site_id = d.site_id
+                AND m.measure = 'discharge_cfs'
+                AND 'ESTIMATED' = ANY(m.qualifiers)
+        )
+"""
 
 # Each value is the day before the count, so it is known before count day. A tracked lake DNR
 # has no ice-in for that winter is unknown and left out of the share. Discharge is on a log
 # scale since it spans orders of magnitude.
-PAST_VALUES = """
+# Built from constants only; every value is a query parameter.
+PAST_VALUES = f"""
 SELECT
     c.count_year,
     (
@@ -36,6 +60,12 @@ SELECT
         FROM public.lake_ice_on(c.count_date - 1) AS i
         WHERE i.dnr_lake_id = ANY(%(lakes)s::text[])
     ) AS lakes_frozen,
+    (
+        SELECT avg(i.frozen::integer)
+        FROM public.lake_ice_on(c.count_date - 1) AS i
+        WHERE i.dnr_lake_id = ANY(%(regional_lakes)s::text[])
+    ) AS regional_lakes_frozen,
+    ({ICED.format(day="c.count_date - 1")}) AS gauges_iced,
     ARRAY(
         SELECT CASE WHEN d.value > 0 THEN log(d.value) END
         FROM unnest(%(sites)s::text[]) WITH ORDINALITY AS s (site_id, i)
@@ -53,7 +83,7 @@ SELECT
     c.owling_miles
 FROM public.cbc_count AS c
 WHERE c.circle_id = %(circle_id)s AND c.count_date IS NOT NULL
-"""
+"""  # noqa: S608
 
 RECENT_EFFORT = """
 SELECT e.name, avg(e.value)::float8
@@ -79,8 +109,9 @@ GROUP BY e.name
 """
 
 # The latest reading on or before the day before the count, inside its 14-day window. Before
-# the count, a tracked lake with no ice-in reported yet this winter is still open.
-FORECAST_VALUES = """
+# the count, a tracked lake with no ice-in reported yet this winter is still open. Gauge ice is
+# read on the day before the count only, since USGS marks a day only once it approves it.
+FORECAST_VALUES = f"""
 SELECT
     (
         SELECT avg(latest.snow_depth_in)
@@ -98,6 +129,12 @@ SELECT
         FROM public.lake_ice_on(%(day_before)s) AS i
         WHERE i.dnr_lake_id = ANY(%(lakes)s::text[])
     ) AS lakes_frozen,
+    (
+        SELECT avg(coalesce(i.frozen, false)::integer)
+        FROM public.lake_ice_on(%(day_before)s) AS i
+        WHERE i.dnr_lake_id = ANY(%(regional_lakes)s::text[])
+    ) AS regional_lakes_frozen,
+    ({ICED.format(day="%(day_before)s")}) AS gauges_iced,
     ARRAY(
         SELECT (
             SELECT CASE WHEN d.value > 0 THEN log(d.value) END
@@ -111,7 +148,7 @@ SELECT
         FROM unnest(%(sites)s::text[]) WITH ORDINALITY AS s (site_id, i)
         ORDER BY s.i
     ) AS discharge
-"""
+"""  # noqa: S608
 
 
 @dataclass(frozen=True)
@@ -142,22 +179,33 @@ EFFORT = (
 
 def circle_candidates(circle: CircleSettings) -> tuple[Candidate, ...]:
     """The measures the circle's settings give it: snow up north, lake ice, each gauge's
-    discharge, and, for a circle loaded from Audubon data, count-day effort."""
+    discharge, regional freeze-up, and, for a circle loaded from Audubon data, count-day
+    effort."""
     north = (Candidate(NORTH_SNOW, "snow depth up north"),) if circle.north_snow is not None else ()
     lakes = (Candidate(LAKES_FROZEN, "share of lakes frozen"),) if circle.lake_ice else ()
     rivers = tuple(
         Candidate(f"{DISCHARGE_PREFIX}{gauge.site_id}", f"discharge, {gauge.name}")
         for gauge in circle.rivers or ()
     )
+    regional = (
+        (Candidate(REGIONAL_LAKES_FROZEN, "share of regional lakes frozen", OPEN_WATER_GROUPS),)
+        if circle.lake_ice and circle.lake_ice.regional_lakes
+        else ()
+    )
+    gauges = (
+        (Candidate(GAUGES_ICED, "share of upstream gauges iced", OPEN_WATER_GROUPS),)
+        if circle.ice_gauges
+        else ()
+    )
     effort = EFFORT if isinstance(circle.results, AudubonResults) else ()
-    return (*north, *lakes, *rivers, *effort)
+    return (*north, *lakes, *rivers, *regional, *gauges, *effort)
 
 
 def display(name: str, value: float) -> str:
     """The value in its own units, as a forecast shows it."""
     if name == NORTH_SNOW:
         return f"{value:.1f} in"
-    if name == LAKES_FROZEN:
+    if name in (LAKES_FROZEN, REGIONAL_LAKES_FROZEN, GAUGES_ICED):
         return f"{value:.0%}"
     if name in (PARTY_HOURS, FEEDER_HOURS, OWLING_HOURS):
         return f"{value:,.1f} hours"
@@ -173,13 +221,13 @@ def load_past_values(
     rows = conn.execute(PAST_VALUES, _params(circle) | {"circle_id": circle_id})
     names = {c.name for c in circle_candidates(circle)}
     return {
-        year: _values(circle, north, lakes, discharge)
+        year: _values(circle, north, lakes, regional, iced, discharge)
         | {
             name: float(value)
             for name, value in zip(EFFORT_MEASURES, effort, strict=True)
             if name in names and value is not None
         }
-        for year, north, lakes, discharge, *effort in rows
+        for year, north, lakes, regional, iced, discharge, *effort in rows
     }
 
 
@@ -213,6 +261,10 @@ def _params(circle: CircleSettings) -> dict[str, object]:
     return {
         "north_stations": list(circle.north_snow.daily) if circle.north_snow else [],
         "lakes": [lake.dnr_lake_id for lake in circle.lake_ice.lakes] if circle.lake_ice else [],
+        "regional_lakes": (
+            [lake.dnr_lake_id for lake in circle.lake_ice.regional_lakes] if circle.lake_ice else []
+        ),
+        "ice_sites": [gauge.site_id for gauge in circle.ice_gauges],
         "sites": [gauge.site_id for gauge in circle.rivers or ()],
     }
 
@@ -221,11 +273,15 @@ def _values(
     circle: CircleSettings,
     north: float | None,
     lakes: float | None,
+    regional_lakes: float | None,
+    gauges_iced: float | None,
     discharge: list[float | None],
 ) -> dict[str, float]:
     by_name: Mapping[str, float | None] = {
         NORTH_SNOW: north,
-        LAKES_FROZEN: None if lakes is None else float(lakes),
+        LAKES_FROZEN: lakes,
+        REGIONAL_LAKES_FROZEN: regional_lakes,
+        GAUGES_ICED: gauges_iced,
         **{
             f"{DISCHARGE_PREFIX}{gauge.site_id}": value
             for gauge, value in zip(circle.rivers or (), discharge, strict=True)

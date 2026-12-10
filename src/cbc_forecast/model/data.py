@@ -95,6 +95,7 @@ SELECT li.name, li.frozen, w.freezing_degree_days
 FROM public.cbc_count_lake_ice AS li
 JOIN weather AS w ON w.count_number = li.count_number
 WHERE li.circle_id = %(circle_id)s
+    AND li.dnr_lake_id = ANY(%(lakes)s::text[])
     AND li.frozen IS NOT NULL
     AND w.freezing_degree_days IS NOT NULL
 ORDER BY li.name, li.count_number
@@ -217,10 +218,12 @@ def load_freeze_by_lake_ice(
 def load_freeze_by_dnr_lake_ice(
     conn: psycopg.Connection, circle_id: int, circle: CircleSettings
 ) -> list[FreezeByDnrIce]:
-    """Per tracked lake, then all lakes pooled, over counts where DNR says frozen or open."""
+    """Per lake in or near the circle, then those lakes pooled, over counts where DNR says
+    frozen or open."""
+    lakes = [lake.dnr_lake_id for lake in circle.lake_ice.lakes] if circle.lake_ice else []
     by_lake: defaultdict[str, list[tuple[bool, float]]] = defaultdict(list)
     for lake, frozen, freezing in conn.execute(
-        FREEZE_BY_DNR_LAKE_ICE, _query_params(circle_id, circle)
+        FREEZE_BY_DNR_LAKE_ICE, _query_params(circle_id, circle) | {"lakes": lakes}
     ):
         by_lake[lake].append((frozen, freezing))
     pooled = [pair for pairs in by_lake.values() for pair in pairs]

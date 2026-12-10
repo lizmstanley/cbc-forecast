@@ -18,7 +18,13 @@ from cbc_forecast.forecast.outlook import SOURCE as OUTLOOK_SOURCE
 from cbc_forecast.forecast.outlook import IrruptionOutlook
 from cbc_forecast.forecast.species import Band, SpeciesForecast
 from cbc_forecast.forecast.turnout import EXTRA_COUNTERS, Turnout
-from cbc_forecast.model.candidates import LAKES_FROZEN, Candidate, display
+from cbc_forecast.model.candidates import (
+    GAUGES_ICED,
+    LAKES_FROZEN,
+    REGIONAL_LAKES_FROZEN,
+    Candidate,
+    display,
+)
 from cbc_forecast.model.numbers import MIN_YEARS_COUNTED
 
 AUDUBON_SOURCE = (
@@ -136,14 +142,9 @@ class Forecast:
     def attribution(self) -> tuple[str, ...]:
         long_range = (OPEN_METEO_CREDIT,) if self.uses_long_range else ()
         credits = (*self._bird_credits(), NWS_CREDIT, *long_range, IEM_CREDIT)
-        river = (USGS_CREDIT,) if self.discussion.rivers else ()
-        lakes = (
-            (DNR_CREDIT,)
-            if any(
-                a.candidate.name == LAKES_FROZEN and a.value is not None for a in self.added_inputs
-            )
-            else ()
-        )
+        used = {a.candidate.name for a in self.added_inputs if a.value is not None}
+        river = (USGS_CREDIT,) if self.discussion.rivers or GAUGES_ICED in used else ()
+        lakes = (DNR_CREDIT,) if used & {LAKES_FROZEN, REGIONAL_LAKES_FROZEN} else ()
         ebird = () if self.sightings is None else (EBIRD_CREDIT,)
         outlook = () if self.outlook is None else (OUTLOOK_CREDIT,)
         return (*credits, *river, *lakes, *ebird, *outlook)

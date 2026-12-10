@@ -215,6 +215,16 @@ def test_every_species_needs_a_group() -> None:
     assert error.value.species == ("Common Goldeneye", "Snow Bunting")
 
 
+def test_blocks_can_start_before_the_first_year_given() -> None:
+    years = list(range(1968, 1980))
+
+    own = year_blocks(years)
+    from_fitted = year_blocks(years, origin=1967)
+
+    assert [len(b) for b in own] == [10, 2]
+    assert [len(b) for b in from_fitted] == [9, 3]
+
+
 def test_adjusted_p_values_follow_benjamini_hochberg() -> None:
     # Sorted: 0.01, 0.03, 0.04, 0.2, scaled by 4 / rank to 0.04, 0.06, 0.0533, 0.2; each then
     # takes the lowest scaled value at or above its rank.

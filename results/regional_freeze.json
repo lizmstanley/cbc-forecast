@@ -1,0 +1,279 @@
+{
+  "block_years": 10,
+  "false_discovery_rate": 0.05,
+  "measures": {
+    "regional_lakes_frozen_share": {
+      "chances": [
+        {
+          "adjusted_p_value": 0.557,
+          "change": -0.0007,
+          "group": "gulls",
+          "p_value": 0.228,
+          "passes": false,
+          "shuffled_median": 0.0002,
+          "species": 4
+        },
+        {
+          "adjusted_p_value": 0.622,
+          "change": 0.0001,
+          "group": "raptors",
+          "p_value": 0.34,
+          "passes": false,
+          "shuffled_median": 0.0007,
+          "species": 10
+        },
+        {
+          "adjusted_p_value": 0.384,
+          "change": -0.0024,
+          "group": "waterfowl",
+          "p_value": 0.026,
+          "passes": false,
+          "shuffled_median": 0.0006,
+          "species": 21
+        }
+      ],
+      "counts": 60,
+      "counts_with_value": 60,
+      "group_totals": [
+        {
+          "adjusted_p_value": 0.021,
+          "change": -0.691,
+          "group": "gulls",
+          "p_value": 0.001,
+          "passes": true,
+          "shuffled_median": -0.0057,
+          "species": 1
+        },
+        {
+          "adjusted_p_value": 0.995,
+          "change": 0.0043,
+          "group": "raptors",
+          "p_value": 0.971,
+          "passes": false,
+          "shuffled_median": 0.0017,
+          "species": 1
+        },
+        {
+          "adjusted_p_value": 0.028,
+          "change": -0.0889,
+          "group": "waterfowl",
+          "p_value": 0.002,
+          "passes": true,
+          "shuffled_median": 0.0014,
+          "species": 1
+        }
+      ],
+      "is_tested": true,
+      "label": "share of regional lakes frozen",
+      "number_effects": [
+        {
+          "group": "gulls",
+          "mean_coefficient": -0.475,
+          "positive": 1,
+          "species": 4
+        },
+        {
+          "group": "raptors",
+          "mean_coefficient": -0.0485,
+          "positive": 2,
+          "species": 11
+        },
+        {
+          "group": "waterfowl",
+          "mean_coefficient": -0.2218,
+          "positive": 3,
+          "species": 18
+        }
+      ],
+      "numbers": [
+        {
+          "adjusted_p_value": 0.012,
+          "change": -0.4066,
+          "group": "gulls",
+          "p_value": 0.001,
+          "passes": true,
+          "shuffled_median": 0.0354,
+          "species": 4
+        },
+        {
+          "adjusted_p_value": 0.327,
+          "change": 0.0015,
+          "group": "raptors",
+          "p_value": 0.17,
+          "passes": false,
+          "shuffled_median": 0.004,
+          "species": 11
+        },
+        {
+          "adjusted_p_value": 0.012,
+          "change": -0.035,
+          "group": "waterfowl",
+          "p_value": 0.001,
+          "passes": true,
+          "shuffled_median": 0.0137,
+          "species": 18
+        }
+      ]
+    },
+    "upstream_gauges_iced_share": {
+      "chances": [
+        {
+          "adjusted_p_value": 0.694,
+          "change": 0.0021,
+          "group": "gulls",
+          "p_value": 0.518,
+          "passes": false,
+          "shuffled_median": 0.0021,
+          "species": 4
+        },
+        {
+          "adjusted_p_value": 0.546,
+          "change": -0.0006,
+          "group": "raptors",
+          "p_value": 0.092,
+          "passes": false,
+          "shuffled_median": 0.0014,
+          "species": 10
+        },
+        {
+          "adjusted_p_value": 0.549,
+          "change": 0.0001,
+          "group": "waterfowl",
+          "p_value": 0.139,
+          "passes": false,
+          "shuffled_median": 0.0012,
+          "species": 21
+        }
+      ],
+      "counts": 60,
+      "counts_with_value": 35,
+      "group_totals": [
+        {
+          "adjusted_p_value": 0.119,
+          "change": -0.2824,
+          "group": "gulls",
+          "p_value": 0.019,
+          "passes": false,
+          "shuffled_median": 0.092,
+          "species": 1
+        },
+        {
+          "adjusted_p_value": 0.995,
+          "change": 0.0049,
+          "group": "raptors",
+          "p_value": 0.995,
+          "passes": false,
+          "shuffled_median": 0.0014,
+          "species": 1
+        },
+        {
+          "adjusted_p_value": 0.239,
+          "change": -0.0068,
+          "group": "waterfowl",
+          "p_value": 0.095,
+          "passes": false,
+          "shuffled_median": 0.0155,
+          "species": 1
+        }
+      ],
+      "is_tested": true,
+      "label": "share of upstream gauges iced",
+      "number_effects": [
+        {
+          "group": "gulls",
+          "mean_coefficient": -0.2467,
+          "positive": 2,
+          "species": 4
+        },
+        {
+          "group": "raptors",
+          "mean_coefficient": -0.001,
+          "positive": 6,
+          "species": 11
+        },
+        {
+          "group": "waterfowl",
+          "mean_coefficient": -0.1267,
+          "positive": 4,
+          "species": 18
+        }
+      ],
+      "numbers": [
+        {
+          "adjusted_p_value": 0.056,
+          "change": -0.1863,
+          "group": "gulls",
+          "p_value": 0.006,
+          "passes": false,
+          "shuffled_median": 0.0589,
+          "species": 4
+        },
+        {
+          "adjusted_p_value": 0.233,
+          "change": 0.0007,
+          "group": "raptors",
+          "p_value": 0.09,
+          "passes": false,
+          "shuffled_median": 0.004,
+          "species": 11
+        },
+        {
+          "adjusted_p_value": 0.091,
+          "change": -0.0025,
+          "group": "waterfowl",
+          "p_value": 0.022,
+          "passes": false,
+          "shuffled_median": 0.0169,
+          "species": 18
+        }
+      ]
+    }
+  },
+  "shuffles": 999,
+  "species_tests": [
+    {
+      "adjusted_p_value": 1.0,
+      "coefficient": -0.0055,
+      "counts": 60,
+      "counts_found": 46,
+      "expects_more": true,
+      "measure": "regional_lakes_frozen_share",
+      "number_plus_one_change": -0.0055,
+      "p_value": 0.59,
+      "passes": false,
+      "shuffled_median": 0.011,
+      "species": "Bald Eagle"
+    },
+    {
+      "adjusted_p_value": 1.0,
+      "coefficient": 0.1445,
+      "counts": 60,
+      "counts_found": 51,
+      "expects_more": true,
+      "measure": "regional_lakes_frozen_share",
+      "number_plus_one_change": 0.1555,
+      "p_value": 0.337,
+      "passes": false,
+      "shuffled_median": 0.094,
+      "species": "Common Goldeneye"
+    },
+    {
+      "adjusted_p_value": 1.0,
+      "coefficient": 0.0326,
+      "counts": 60,
+      "counts_found": 51,
+      "expects_more": true,
+      "measure": "freezing_degree_days",
+      "number_plus_one_change": 0.0332,
+      "p_value": 0.537,
+      "passes": false,
+      "shuffled_median": 0.046,
+      "species": "Common Goldeneye"
+    }
+  ],
+  "tests_corrected_together": {
+    "chances": 75,
+    "group_totals": 83,
+    "numbers": 75
+  }
+}

@@ -12,8 +12,10 @@ from cbc_forecast.db import database_url, migrate
 from cbc_forecast.effort import EFFORT_MEASURES, FEEDER_HOURS, PARTY_HOURS
 from cbc_forecast.lake_ice.load import TrackedLake
 from cbc_forecast.model.candidates import (
+    GAUGES_ICED,
     LAKES_FROZEN,
     NORTH_SNOW,
+    REGIONAL_LAKES_FROZEN,
     circle_candidates,
     load_forecast_values,
     load_past_values,
@@ -38,6 +40,20 @@ CIRCLE = replace(
 AUDUBON_CIRCLE = replace(
     CIRCLE,
     results=AudubonResults(code="ZZEX", download=Path("download.zip"), files=(), supplements=()),
+)
+
+# One regional lake, Far, and two upstream ice gauges, Mankato and Aitkin.
+REGIONAL = replace(
+    CIRCLE,
+    lake_ice=LakeIceSettings(
+        "mn_dnr",
+        (TrackedLake("11111111", "North"), TrackedLake("22222222", "South")),
+        (TrackedLake("33333333", "Far"),),
+    ),
+    ice_gauges=(
+        Gauge("USGS-05325000", "Minnesota River", "Mankato"),
+        Gauge("USGS-05227500", "Mississippi River", "Aitkin"),
+    ),
 )
 
 
@@ -169,6 +185,83 @@ def test_forecast_values_are_the_latest_before_the_count_in_its_window(
         LAKES_FROZEN: pytest.approx(0.5),
         JORDAN: pytest.approx(4.0),
     }
+
+
+def _regional(conn: psycopg.Connection) -> None:
+    """Stores REGIONAL's regional lake and ice gauges."""
+    conn.execute(
+        "INSERT INTO public.lake (dnr_lake_id, name, location) VALUES"
+        " ('33333333', 'Far', ST_SetSRID(ST_MakePoint(-94.8, 47.5), 4326))"
+    )
+    conn.execute(
+        "INSERT INTO public.river_gauge (site_id, river, name) VALUES"
+        " ('USGS-05325000', 'Minnesota River', 'Mankato'),"
+        " ('USGS-05227500', 'Mississippi River', 'Aitkin')"
+        " ON CONFLICT (site_id) DO NOTHING"
+    )
+
+
+def _gauge_days(conn: psycopg.Connection, rows: list[tuple[str, str, bool, list[str]]]) -> None:
+    conn.cursor().executemany(
+        "INSERT INTO public.river_daily"
+        " (site_id, observed_on, measure, value, is_approved, qualifiers)"
+        " VALUES (%s, %s, 'discharge_cfs', 1000, %s, %s)",
+        rows,
+    )
+
+
+def test_regional_freeze_up_reads_only_what_ice_marks_can_say(conn: psycopg.Connection) -> None:
+    _regional(conn)
+    _ice_in(conn, [("11111111", "2022-12-20"), ("33333333", "2022-12-01")])
+    _gauge_days(
+        conn,
+        [
+            ("USGS-05325000", "2021-12-01", True, ["ESTIMATED"]),
+            ("USGS-05325000", "2022-12-16", True, ["ESTIMATED"]),
+            # Before Aitkin's first marked day, so an unmarked day says nothing.
+            ("USGS-05227500", "2022-12-16", True, []),
+            ("USGS-05227500", "2023-12-10", True, ["ESTIMATED"]),
+            # Provisional, so not read.
+            ("USGS-05325000", "2023-12-15", False, ["ESTIMATED"]),
+            ("USGS-05227500", "2023-12-15", True, []),
+        ],
+    )
+
+    values = load_past_values(conn, CIRCLE_ID, REGIONAL)
+
+    assert values[2022][LAKES_FROZEN] == pytest.approx(0.0)
+    assert values[2022][REGIONAL_LAKES_FROZEN] == pytest.approx(1.0)
+    assert values[2022][GAUGES_ICED] == pytest.approx(1.0)
+    assert values[2023][GAUGES_ICED] == pytest.approx(0.0)
+    assert GAUGES_ICED not in values[2024]
+
+
+def test_forecast_regional_freeze_up_reads_the_day_before_the_count(
+    conn: psycopg.Connection,
+) -> None:
+    _regional(conn)
+    _gauge_days(
+        conn,
+        [
+            ("USGS-05325000", "2025-12-01", True, ["ESTIMATED"]),
+            ("USGS-05325000", "2026-12-18", True, ["ESTIMATED"]),
+            ("USGS-05227500", "2025-12-01", True, ["ESTIMATED"]),
+            ("USGS-05227500", "2026-12-18", False, []),
+        ],
+    )
+
+    values = load_forecast_values(conn, REGIONAL, date(2026, 12, 5), date(2026, 12, 19))
+
+    # Far has no ice-in yet this winter, so it's still open.
+    assert values[REGIONAL_LAKES_FROZEN] == pytest.approx(0.0)
+    assert values[GAUGES_ICED] == pytest.approx(1.0)
+
+
+def test_regional_candidates_are_tested_for_the_open_water_groups() -> None:
+    regional = {c.name: c.groups for c in circle_candidates(REGIONAL)[-2:]}
+
+    open_water = frozenset({"raptors", "waterfowl", "gulls"})
+    assert regional == {REGIONAL_LAKES_FROZEN: open_water, GAUGES_ICED: open_water}
 
 
 def test_a_circle_has_the_candidates_its_settings_name() -> None:
