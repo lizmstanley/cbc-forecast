@@ -18,9 +18,9 @@ from cbc_forecast.forecast.count_day import CountDayWeather, TooFarAheadError
 from cbc_forecast.forecast.data import CenterNotLoadedError, load_circle
 from cbc_forecast.forecast.discussion import PastTotal
 from cbc_forecast.forecast.ebird import keyed_downloader
+from cbc_forecast.forecast.files import write_forecast
 from cbc_forecast.forecast.model_file import ModelFile, read_model_file, write_model_file
 from cbc_forecast.forecast.open_meteo import forecast_url
-from cbc_forecast.forecast.report import write_forecast
 from cbc_forecast.forecast.run import (
     Sources,
     fit_forecast_model,

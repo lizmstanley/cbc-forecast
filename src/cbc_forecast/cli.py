@@ -2,6 +2,7 @@ import argparse
 import http.client
 import logging
 import os
+import webbrowser
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -83,6 +84,7 @@ from cbc_forecast.forecast.data import (
     load_circle,
 )
 from cbc_forecast.forecast.ebird import KEY_VARIABLE, keyed_downloader
+from cbc_forecast.forecast.files import write_forecast
 from cbc_forecast.forecast.model_file import (
     ModelCircleError,
     ModelFile,
@@ -93,7 +95,6 @@ from cbc_forecast.forecast.model_file import (
     write_model_file,
 )
 from cbc_forecast.forecast.number_report import write_number_results
-from cbc_forecast.forecast.report import write_forecast
 from cbc_forecast.forecast.run import (
     Sources,
     load_count_records,
@@ -372,7 +373,13 @@ def _parser() -> argparse.ArgumentParser:
         "--out",
         type=Path,
         default=DEFAULT_FORECAST_DIR,
-        help=f"where the JSON and markdown files are written (default {DEFAULT_FORECAST_DIR})",
+        help=f"where the JSON, markdown, and HTML files are written"
+        f" (default {DEFAULT_FORECAST_DIR})",
+    )
+    forecast.add_argument(
+        "--open",
+        action="store_true",
+        help="open the HTML page in the default browser after writing it",
     )
     forecast.add_argument(
         "--model",
@@ -892,12 +899,15 @@ def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
         TooFarAheadError,
     ) as err:
         raise SystemExit(str(err)) from err
-    json_path, markdown_path = write_forecast(args.out, forecast)
+    json_path, markdown_path, html_path = write_forecast(args.out, forecast)
     logger.info(
-        "expected species total %.1f (80%% range %d to %d); wrote %s and %s",
+        "expected species total %.1f (80%% range %d to %d); wrote %s, %s, and %s",
         forecast.expected_total,
         forecast.total_low,
         forecast.total_high,
         json_path,
         markdown_path,
+        html_path,
     )
+    if args.open and not webbrowser.open(html_path.resolve().as_uri()):
+        logger.warning("no browser to open %s; open the file by hand", html_path)
