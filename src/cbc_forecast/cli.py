@@ -166,6 +166,7 @@ from cbc_forecast.pooled.compare import (
     compare_files,
     report_lines,
 )
+from cbc_forecast.pooled.findings import FINDINGS_FILE, FindingsError, write_species_findings
 from cbc_forecast.pooled.forecast_model import (
     build_pooled_model,
     recent_histories,
@@ -249,6 +250,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.command == "compare-pooled":
         _compare_pooled(args.base, args.run)
+        return 0
+    if args.command == "species-findings":
+        _species_findings(args.results, args.out)
         return 0
     settings = _circle_settings(args.circle)
     if args.command == "load-weather":
@@ -580,6 +584,22 @@ def _parser() -> argparse.ArgumentParser:
     )
     compare_pooled.add_argument("base", type=Path, help="the pooled_fit.json to compare against")
     compare_pooled.add_argument("run", type=Path, help="the pooled_fit.json to compare")
+    findings = commands.add_parser(
+        "species-findings",
+        help="list every clear per-species weather effect from each pooled_fit*.json run",
+    )
+    findings.add_argument(
+        "--results",
+        type=Path,
+        default=DEFAULT_RESULTS_DIR,
+        help=f"the folder holding the pooled_fit*.json files (default {DEFAULT_RESULTS_DIR})",
+    )
+    findings.add_argument(
+        "--out",
+        type=Path,
+        default=DEFAULT_RESULTS_DIR / FINDINGS_FILE,
+        help=f"the file written (default {DEFAULT_RESULTS_DIR / FINDINGS_FILE})",
+    )
     forecast = commands.add_parser(
         "forecast",
         parents=[circle_option, count_options],
@@ -1102,6 +1122,16 @@ def _compare_pooled(base: Path, run: Path) -> None:
         raise SystemExit(str(err)) from err
     for line in report_lines(comparison):
         logger.info("%s", line)
+
+
+def _species_findings(results: Path, out: Path) -> None:
+    try:
+        path = write_species_findings(results, out)
+    except (OSError, json.JSONDecodeError, KeyError) as err:
+        raise SystemExit(f"species-findings: {err}") from err
+    except FindingsError as err:
+        raise SystemExit(str(err)) from err
+    logger.info("findings in %s", path)
 
 
 def _pooled_fit(

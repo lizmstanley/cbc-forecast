@@ -105,7 +105,9 @@ def test_a_written_model_file_reads_back_the_same(tmp_path: Path) -> None:
     assert read_model_file(path) == ModelFile(RESULTS, CIRCLE, MODEL)
 
 
-POOLED_SPECIES = PooledSpecies((0.1, 2 / 3), -0.25, (3.7, 2000.0, 0.5), (0.3, 15.0, 0.2), True, 0.4)
+POOLED_SPECIES = PooledSpecies(
+    (0.1, 2 / 3), -0.25, (3.7, 2000.0, 0.5), (0.3, 15.0, 0.2), True, 0.4, {"low_f": 0.01}
+)
 POOLED = PooledModel(
     terms=("low_f",),
     term_mean=(1 / 3,),
@@ -169,11 +171,12 @@ def test_a_model_file_from_before_the_ice_estimate_reads_with_none(
     document["format"] = format_
     del document["model"]["pooled"]["ice"]
     del document["model"]["pooled"]["terms"]
+    _drop_p_values(document)
     path.write_text(json.dumps(document), encoding="utf-8")
 
     model = read_model_file(path).model
 
-    assert model.pooled == replace(POOLED, ice={}, terms=SHARED_TERMS)
+    assert model.pooled == replace(_without_p_values(POOLED), ice={}, terms=SHARED_TERMS)
 
 
 def test_a_format_7_model_file_reads_with_the_base_terms_and_its_ice(tmp_path: Path) -> None:
@@ -182,11 +185,50 @@ def test_a_format_7_model_file_reads_with_the_base_terms_and_its_ice(tmp_path: P
     document = json.loads(path.read_text(encoding="utf-8"))
     document["format"] = 7
     del document["model"]["pooled"]["terms"]
+    _drop_p_values(document)
     path.write_text(json.dumps(document), encoding="utf-8")
 
     model = read_model_file(path).model
 
-    assert model.pooled == replace(POOLED, terms=SHARED_TERMS)
+    assert model.pooled == replace(_without_p_values(POOLED), terms=SHARED_TERMS)
+
+
+def test_a_format_8_model_file_reads_with_no_adjusted_p_values(tmp_path: Path) -> None:
+    path = tmp_path / "model.json"
+    write_model_file(path, ModelFile(RESULTS, CIRCLE, replace(MODEL, pooled=POOLED)))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["format"] = 8
+    _drop_p_values(document)
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    model = read_model_file(path).model
+
+    assert model.pooled == _without_p_values(POOLED)
+
+
+def test_a_format_9_model_file_needs_its_adjusted_p_values(tmp_path: Path) -> None:
+    path = tmp_path / "model.json"
+    write_model_file(path, ModelFile(RESULTS, CIRCLE, replace(MODEL, pooled=POOLED)))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    _drop_p_values(document)
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    with pytest.raises(ModelFileError, match="model.pooled.chances.species.Snowy Owl has fields"):
+        read_model_file(path)
+
+
+def _drop_p_values(document: dict[str, Any]) -> None:
+    for family in ("chances", "numbers"):
+        for fitted in document["model"]["pooled"][family]["species"].values():
+            del fitted["adjusted_p_values"]
+
+
+def _without_p_values(pooled: PooledModel) -> PooledModel:
+    def family(fitted: PooledFamily) -> PooledFamily:
+        species = {s: replace(p, adjusted_p_values={}) for s, p in fitted.species.items()}
+        return replace(fitted, species=species)
+
+    return replace(pooled, chances=family(pooled.chances), numbers=family(pooled.numbers))
 
 
 def test_a_refit_with_the_same_values_writes_the_same_bytes(tmp_path: Path) -> None:
@@ -210,7 +252,7 @@ def _written(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        pytest.param(lambda d: d.update(format=3), "is format 3, not 8", id="format"),
+        pytest.param(lambda d: d.update(format=3), "is format 3, not 9", id="format"),
         pytest.param(lambda d: d.pop("circle"), "has sections", id="section"),
         pytest.param(lambda d: d["circle"].pop("lat"), "circle has fields", id="field"),
         pytest.param(

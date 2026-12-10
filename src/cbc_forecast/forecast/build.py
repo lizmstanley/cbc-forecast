@@ -258,6 +258,11 @@ def build_forecast(
     )
     pooled_weather = None if pooled is None else {**pooled.weather, **pooled.water_ice}
     species = forecast_species(model, inputs, candidate_values, pooled_weather)
+    pushes = (
+        {}
+        if model.pooled is None or pooled_weather is None
+        else model.pooled.weather_pushes(pooled_weather, inputs.participants, inputs.count_year)
+    )
     expected_total = sum(s.chance for s in species)
     sightings = (
         None if inside_circle is None else match(inside_circle, [s.species for s in species])
@@ -299,6 +304,7 @@ def build_forecast(
             species, sightings, model.found, expected_total, outlook, model.mou_statuses
         ),
         pooled=pooled,
+        weather_pushes=pushes,
     )
 
 

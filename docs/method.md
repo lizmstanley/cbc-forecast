@@ -424,7 +424,7 @@ So weather learned from 187 circles stops weather from hurting Bloomington's pre
 - **Effort.** More party hours by car and on foot raise the chances and numbers of most species, after each circle's own participants effect. The tests on Bloomington alone found no effort measure beyond participants that passed for its chances or species numbers.
 - **Open water.** Of 225 open-water effects for chances and 180 for numbers, 2 are clear, both for numbers: on circles with more open water, Canada Goose numbers drop more with snow depth, and Snow Goose numbers drop more when moving water freezes. So the data don't show river circles keeping their water birds through a freeze differently from lake circles.
 
-The species behind each clear effect are in `pooled_fit.json`.
+The species behind each clear effect are in `pooled_fit.json`, and with every other run's under Every clear weather finding below.
 
 #### Forecasting from the pooled fit
 
@@ -491,6 +491,8 @@ The ice estimate wins back about a fifth of the numbers' loss to the stand-ins, 
 With the stand-ins, the pooled fit still beats the version without weather on both. Numbers lose about half their gain, since the stand-ins miss the recorded weather. Chances do as well as with the recorded weather, which is within noise on 50 counts. So `pooled-fit --model` adds the pooled fit to Bloomington's model file, and the forecast takes each of its 71 chance and 72 number species from it. The rest keep the current model. A circle whose pooled fit doesn't beat the version without weather with its stand-ins keeps the current model alone.
 
 The species total takes the pooled fit's own held-out check: its error on the 50 counts with the stand-ins, with each species not in the fit at its found rate over the 10 counts before.
+
+**This year's push.** For each pooled species, the forecast also gives each weather input's push: its chance and number with this year's forecast against the same with that input at the fitted counts' mean, the level a standardized input reads as 0, and every other input as forecast. An input's open-water interaction is that input times the circle's open-water share, so it goes to 0 with it. Each push is marked clear when the species' regional effect of that input, or of its open-water interaction, is clear as above. The push is one input at a time: the inputs share signal (the low and the high, ice and the cold before the count), so pushes don't add up to the gap between the forecast and one with every input at its mean. And ice is held at its estimate, not re-estimated from the input set to its mean. These pushes are the forecast's own arithmetic, not new tests.
 
 #### Michigan and Illinois, tested
 
@@ -665,6 +667,10 @@ Bold is clear. Run A had Snow Bunting at +0.40 and Horned Lark at +0.39 for snow
 The other weather effects barely move: snow depth itself loses 1 clear lower effect for chances and 1 clear higher for numbers, and moving water frozen trades 1 clear lower for 1 clear higher in numbers. Three gull, waterfowl, or snow effects clear in A stop being clear: snow depth for Rough-legged Hawk chances, now carried by its interaction, snow depth for Hairy Woodpecker numbers, and snow falling for Black-capped Chickadee numbers.
 
 **The pick: run A stays.** The interaction describes the region well for a few open-country species, but it makes Bloomington's held-out predictions worse, so the forecast and Bloomington's model file keep the 13 terms above. `pooled-fit --open-country-snow` stays as a test and refuses `--model`.
+
+#### Every clear weather finding
+
+[`species_weather_findings.json`](../results/species_weather_findings.json), from `cbc-forecast species-findings` (see the [README](../README.md#learn-weather-from-nearby-circles)), lists by species every clear regional weather effect from the eight runs above: run A, the three Michigan and Illinois runs, the cloud cover, wind direction, and weakest wind runs, and snow depth by open country. Each names its input, direction in words (more or fewer found for chances, more or fewer counted for numbers), effect, standard error, adjusted p, model, and run, and whether the forecast uses that run: only run A. Clear is as above, adjusted over every effect in its own run, so an effect clear in one run and not another may sit near the line. Effort effects are left out. Over Bloomington's species there are 1,504 such effects on 82 species, most repeated across runs. Each says what went with more or fewer of a species found or counted on the region's counts, not why.
 
 > CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
 

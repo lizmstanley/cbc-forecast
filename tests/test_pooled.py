@@ -41,6 +41,7 @@ from cbc_forecast.pooled.validate import (
     number_species,
     pooled_validation,
     pooled_version,
+    regional_effects,
     stand_in_version,
 )
 
@@ -467,6 +468,31 @@ def test_the_stored_pooled_fit_predicts_as_the_circle_fit_on_every_year() -> Non
     assert numbers[GOOSE][1] < numbers[GOOSE][0] < numbers[GOOSE][2]
     assert 0 < chances[JUNCO] < 1
     assert model.total.years == len(result.chances.years)
+
+
+def test_the_stored_pooled_fit_keeps_each_regional_effect_s_adjusted_p_value() -> None:
+    table = region_table(_circles(counts=16), [GOOSE, JUNCO])
+    own = circle_rows(table, "ZZ00")
+    result = pooled_validation(
+        table,
+        "ZZ00",
+        chance_species(table, own),
+        number_species(table, own),
+        {GOOSE: "waterfowl"},
+        {},
+    )
+
+    model = build_pooled_model(table, result, ({}, {}), ({}, {}), {})
+
+    for stored, family in ((model.chances, result.chances), (model.numbers, result.numbers)):
+        kept = {
+            (species, term): p
+            for species, fitted in stored.species.items()
+            for term, p in fitted.adjusted_p_values.items()
+        }
+        expected = {(e.species, e.term): e.adjusted_p_value for e in regional_effects(family)}
+        assert kept == expected
+        assert len(expected) > len(family.species)
 
 
 def test_recent_histories_use_the_last_ten_counts_before_the_year() -> None:

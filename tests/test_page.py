@@ -3,7 +3,7 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
-from test_report import FORECAST, FOUND, OUTLOOK, SPECIES, WITH_EBIRD
+from test_report import FORECAST, FOUND, OUTLOOK, SPECIES, WITH_EBIRD, WITH_PUSHES
 
 from cbc_forecast.cbc_results.load import ResultsSource
 from cbc_forecast.forecast.discussion import note
@@ -113,3 +113,22 @@ def test_write_forecast_writes_the_page_next_to_the_json_and_markdown(tmp_path: 
         "2026-12-19.html",
     ]
     assert html_path.read_text(encoding="utf-8") == to_html(FORECAST)
+
+
+def test_weather_pushes_follow_the_species_tables_collapsed() -> None:
+    page = to_html(WITH_PUSHES)
+
+    headings = re.findall(r"<h2>([^<]+)</h2>", page)
+    pushes = headings.index("How this year&#x27;s weather moves each species")
+    assert headings[pushes - 1] == "Long shots (5% to 30%)"
+    assert headings[pushes + 1] == "Reading the tables"
+    section = page.split("moves each species</h2>", 1)[1].split("</section>", 1)[0]
+    assert "<summary>Show 2 species</summary>" in section
+    assert (
+        "<li>Mallard: high 62% not 55% (clear), about 40 not 25; snow depth 62% not 60%,"
+        " about 40 not 41.</li>"
+    ) in section
+
+
+def test_without_pushes_the_page_has_no_weather_push_section() -> None:
+    assert "moves each species" not in to_html(FORECAST)

@@ -12,11 +12,14 @@ from cbc_forecast.forecast.report import (
     FREEZING_NOTE,
     METHOD_URL,
     NUMBER_NOTE,
+    PUSH_HEADING,
+    PUSH_NOTE,
     Forecast,
     by_chance,
     input_rows,
     long_range_note,
     number_cell,
+    push_lines,
     total_check_text,
 )
 from cbc_forecast.forecast.species import Band
@@ -129,6 +132,7 @@ def to_html(forecast: Forecast, *, is_example: bool = False) -> str:
         _section("Turnout", _p(forecast.turnout.text(forecast.count_sources))),
         _worth_noting(forecast.worth_noting.items),
         *(_band(forecast, band) for band in BAND_HEADINGS),
+        _pushes(forecast),
         _key(forecast),
         _how_it_works(),
         _sources(forecast.attribution),
@@ -253,6 +257,19 @@ def _band(forecast: Forecast, band: Band) -> str:
         _p(BAND_NOTES[band])
         + f"<details>\n<summary>Show {len(members)} species</summary>\n"
         + _table(header, rows)
+        + "</details>\n",
+    )
+
+
+def _pushes(forecast: Forecast) -> str:
+    if not forecast.weather_pushes:
+        return ""
+    lines = push_lines(forecast)
+    return _section(
+        PUSH_HEADING,
+        _p(PUSH_NOTE)
+        + f"<details>\n<summary>Show {len(lines)} species</summary>\n"
+        + _ul(lines)
         + "</details>\n",
     )
 
