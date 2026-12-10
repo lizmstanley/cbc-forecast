@@ -6,6 +6,25 @@ A Christmas Bird Count (CBC) is a one-day bird census inside a fixed circle 15 m
 
 **Example run:** Bloomington, Minnesota. Its [CBC Forecast](https://bloomingtoncbc.org/cbc-forecast/) on bloomingtoncbc.org updates every morning for the two weeks before count day, through count day itself.
 
+## Try it
+
+See what it does in a minute or two, with only [uv](https://docs.astral.sh/uv/) installed. No Audubon data, Docker, database, or clone:
+
+```sh
+uvx --from git+https://github.com/lizmstanley/cbc-forecast cbc-forecast try
+```
+
+`try` forecasts the example circle, Bloomington, from the model file the site publishes and today's public weather, river, snow, and lake ice readings, then opens the forecast page in your browser. The model file holds only derived values fitted from Bloomington's Audubon download. `try` keeps it, and the page, in `~/.cache/cbc-forecast/` (or `$XDG_CACHE_HOME/cbc-forecast/`), and downloads the model file again once it's a day old.
+
+- It forecasts Bloomington's next count, December 19, 2026, so with no `--date` it runs in the two weeks before that count. `--date 2026-12-20` forecasts another day, from today to about two weeks out, the reach of the weather forecasts.
+- `--participants 78` sets the expected counters, as for `forecast`.
+- `--model bloomington-model.json` uses your own copy of the model file instead of downloading it.
+- `--no-open` writes the page without opening it.
+- Without `EBIRD_API_KEY` in the environment or a `.env` file, it says the "seen this week" flags are off and runs without them.
+- A model file newer than your copy of CBC Forecast can read stops it with a note to update: `uvx --refresh --from git+https://github.com/lizmstanley/cbc-forecast cbc-forecast try`.
+
+To forecast your own circle, see [Quickstart](#quickstart).
+
 ## What it found
 
 Bloomington's results, from 60 counts, 1967 to 2025:
@@ -40,7 +59,7 @@ The full method, with the numbers behind each choice and its known limits, is in
 
 Requires Docker and [uv](https://docs.astral.sh/uv/), plus your own Audubon CBC download (see [Data sources](#data-sources)). No clone needed.
 
-Try it without installing:
+Run any command without installing:
 
 ```sh
 uvx --from git+https://github.com/lizmstanley/cbc-forecast cbc-forecast --help

@@ -22,6 +22,7 @@ from cbc_forecast.forecast.report import (
 from cbc_forecast.forecast.species import Band
 
 AUDUBON_URL = "https://www.audubon.org"
+REPOSITORY_URL = "https://github.com/lizmstanley/cbc-forecast"
 BAND_NOTES = {
     Band.LIKELY: "Found most years.",
     Band.POSSIBLE: "Found some years and missed others.",
@@ -73,7 +74,7 @@ a { color: var(--link); }
 .card h2 { margin: 0 0 0.5rem; }
 .total-range { font-size: 1.1rem; }
 .meta { font-size: 0.88rem; color: var(--muted); }
-.long-range { border-left: 4px solid var(--accent); padding-left: 0.75rem; }
+.long-range, .example { border-left: 4px solid var(--accent); padding-left: 0.75rem; }
 .table-wrap { overflow-x: auto; }
 table {
   border-collapse: collapse;
@@ -114,11 +115,14 @@ footer { margin-top: 2.5rem; border-top: 1px solid var(--line); }
 """
 
 
-def to_html(forecast: Forecast) -> str:
-    """The forecast as one self-contained page: inline style, no scripts, nothing fetched."""
+def to_html(forecast: Forecast, *, is_example: bool = False) -> str:
+    """The forecast as one self-contained page: inline style, no scripts, nothing fetched.
+
+    @param is_example: the forecast is for the example circle, so the page says so.
+    """
     title = f"CBC Forecast: {forecast.circle_name}, {forecast.count_date}"
     sections = (
-        _header(forecast),
+        _header(forecast, is_example),
         _total(forecast),
         _weather(forecast),
         _this_year(forecast.discussion, forecast.outlook),
@@ -138,7 +142,7 @@ def to_html(forecast: Forecast) -> str:
     )
 
 
-def _header(forecast: Forecast) -> str:
+def _header(forecast: Forecast, is_example: bool) -> str:
     day = forecast.count_date
     intro = (
         f"What the {forecast.circle_name} Christmas Bird Count on {day:%A, %B} {day.day}"
@@ -149,8 +153,15 @@ def _header(forecast: Forecast) -> str:
         if forecast.uses_long_range
         else ""
     )
+    example = (
+        f'<p class="example">{escape(forecast.circle_name)} is CBC Forecast\'s'
+        " example circle. To forecast your own circle from your Audubon CBC data, see"
+        f" {_a(REPOSITORY_URL, 'CBC Forecast on GitHub')}.</p>\n"
+        if is_example
+        else ""
+    )
     return (
-        f"<h1>CBC Forecast: {escape(forecast.circle_name)}</h1>\n{_p(intro)}"
+        f"<h1>CBC Forecast: {escape(forecast.circle_name)}</h1>\n{example}{_p(intro)}"
         f"<p><strong>Generated {forecast.generated_at:%Y-%m-%d %H:%M %Z}.</strong></p>\n"
         f"{long_range}"
     )

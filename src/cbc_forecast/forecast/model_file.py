@@ -58,6 +58,18 @@ class ModelFileError(ValueError):
         self.reason = reason
 
 
+class ModelFormatError(ModelFileError):
+    """The model file is JSON in a format this version can't read: an older fit, or a newer
+    one than this version knows.
+
+    @param found: the file's format; None when it names none.
+    """
+
+    def __init__(self, path: Path, found: object) -> None:
+        super().__init__(path, f"is format {found}, not {FORMAT}; run fit-model again")
+        self.found = found
+
+
 @dataclass(frozen=True)
 class StoredChances:
     """The chance model versions' fitted values and how the permutation tests combine them.
@@ -170,14 +182,17 @@ def write_model_file(path: Path, model_file: ModelFile) -> None:
 
 
 def read_model_file(path: Path) -> ModelFile:
-    """@throws ModelFileError: the file is missing, isn't JSON, is another format, or a field
-    is missing or of the wrong type."""
+    """@throws ModelFormatError: the file is JSON in another format.
+    @throws ModelFileError: the file is missing, isn't JSON, or a field is missing or of the
+        wrong type."""
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as err:
         raise ModelFileError(path, str(err)) from err
-    if not isinstance(document, dict) or document.get("format") not in READABLE_FORMATS:
-        raise ModelFileError(path, f"not format {FORMAT}; run fit-model again")
+    if not isinstance(document, dict):
+        raise ModelFileError(path, "is not a JSON object")
+    if document.get("format") not in READABLE_FORMATS:
+        raise ModelFormatError(path, document.get("format"))
     if set(document) != {"format", "results", "circle", "model"}:
         raise ModelFileError(path, f"has sections {sorted(document)}")
     if document["format"] == EARLIER_FORMAT and isinstance(document["model"], dict):

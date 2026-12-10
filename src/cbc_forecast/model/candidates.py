@@ -221,7 +221,7 @@ def load_past_values(
     rows = conn.execute(PAST_VALUES, _params(circle) | {"circle_id": circle_id})
     names = {c.name for c in circle_candidates(circle)}
     return {
-        year: _values(circle, north, lakes, regional, iced, discharge)
+        year: named_values(circle, north, lakes, regional, iced, discharge)
         | {
             name: float(value)
             for name, value in zip(EFFORT_MEASURES, effort, strict=True)
@@ -254,7 +254,7 @@ def load_forecast_values(
     ).fetchone()
     if row is None:
         return {}
-    return _values(circle, *row)
+    return named_values(circle, *row)
 
 
 def _params(circle: CircleSettings) -> dict[str, object]:
@@ -269,7 +269,7 @@ def _params(circle: CircleSettings) -> dict[str, object]:
     }
 
 
-def _values(
+def named_values(
     circle: CircleSettings,
     north: float | None,
     lakes: float | None,
@@ -277,6 +277,10 @@ def _values(
     gauges_iced: float | None,
     discharge: list[float | None],
 ) -> dict[str, float]:
+    """Each of the circle's candidates by name; one with no reading is absent.
+
+    @param discharge: each of the circle's river gauges' log10 discharge, in settings order.
+    """
     by_name: Mapping[str, float | None] = {
         NORTH_SNOW: north,
         LAKES_FROZEN: lakes,
