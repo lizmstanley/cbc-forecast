@@ -1,3 +1,4 @@
+import shutil
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import date
@@ -15,6 +16,7 @@ from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.count_weather.load import load_circle_weather
 from cbc_forecast.db import database_url, migrate
 from cbc_forecast.forecast.data import NoAudubonDateError, load_circle
+from cbc_forecast.model.data import load_found_species, load_numbers_seen
 
 DOWNLOAD = Path(__file__).parent / "fixtures" / "audubon_download"
 STORED = {
@@ -66,6 +68,29 @@ def test_a_second_load_of_the_same_download_changes_nothing(conn: psycopg.Connec
     assert [row[0] for row in first["weather"]] == [124, 125]
     assert first["weather"][1][5:] == ("fog", "local_fog", "rain_and_snow", "heavy_rain")
     assert first["weather"][0][5:7] == ("partly_clear", "cloudy")
+
+
+def test_a_two_species_name_and_its_current_name_load_as_one_species(
+    conn: psycopg.Connection, tmp_path: Path
+) -> None:
+    folder = tmp_path / "download"
+    shutil.copytree(DOWNLOAD, folder)
+    species_report = folder / "20990101_Example_CBC_Circle_Species_Report.csv"
+    with species_report.open("a", encoding="utf-8") as report:
+        report.write(
+            "8,ZZEX,Example Lake,45.000100000000003,-93.000100000000003,"
+            "US-MN,US,124,12/16/2023 0:00:00,"
+            "Wilson's Snipe,Gallinago delicata,1,4,\n"
+            "9,ZZEX,Example Lake,45.000200000000000,-93.000200000000000,"
+            "US-MN,US,125,12/14/2024 0:00:00,"
+            "Wilson's/Common Snipe,Gallinago delicata/gallinago,2,2,\n"
+        )
+    circle_id = store_circle(conn, read_download(folder, "ZZEX", load_current_names()).results)
+
+    found = load_found_species(conn, circle_id)
+    assert found[2023] == {"Canada Goose", "Dark-eyed Junco", "Wilson's Snipe"}
+    assert found[2024] == {"Canada Goose", "Wilson's Snipe"}
+    assert load_numbers_seen(conn, circle_id)[2024]["Wilson's Snipe"] == 2
 
 
 def test_each_stored_count_keeps_its_source_and_the_forecast_reads_them(
