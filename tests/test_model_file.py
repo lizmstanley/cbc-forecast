@@ -134,6 +134,14 @@ def test_a_format_4_model_file_reads_with_no_pooled_fit(tmp_path: Path) -> None:
     assert read_model_file(path) == ModelFile(RESULTS, CIRCLE, MODEL)
 
 
+def test_a_format_5_model_file_reads_as_written(tmp_path: Path) -> None:
+    path, document = _written(tmp_path)
+    document["format"] = 5
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    assert read_model_file(path) == ModelFile(RESULTS, CIRCLE, MODEL)
+
+
 def test_a_refit_with_the_same_values_writes_the_same_bytes(tmp_path: Path) -> None:
     first, second = tmp_path / "first.json", tmp_path / "second.json"
     reordered = replace(MODEL, labels={"b": "B", "a": "A"})
@@ -155,7 +163,7 @@ def _written(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        pytest.param(lambda d: d.update(format=3), "not format 5", id="format"),
+        pytest.param(lambda d: d.update(format=3), "not format 6", id="format"),
         pytest.param(lambda d: d.pop("circle"), "has sections", id="section"),
         pytest.param(lambda d: d["circle"].pop("lat"), "circle has fields", id="field"),
         pytest.param(

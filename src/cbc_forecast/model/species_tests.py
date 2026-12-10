@@ -9,10 +9,10 @@ from cbc_forecast.model.candidates import REGIONAL_LAKES_FROZEN
 from cbc_forecast.model.data import CountYear
 from cbc_forecast.model.permutation import (
     FALSE_DISCOVERY_RATE,
-    SHUFFLES,
     Array,
     block_order,
     fitted_counts,
+    shuffles_for,
     year_blocks,
 )
 from cbc_forecast.model.validate import MIN_CANDIDATE_SHARE
@@ -54,6 +54,7 @@ class SpeciesTest:
     @param shuffled_median: the median coefficient over the shuffles.
     @param p_value: one-sided in the stated direction: (1 + shuffles at or beyond
         `coefficient`) / (1 + shuffles).
+    @param shuffles: how many shuffles the test ran.
     @param adjusted_p_value: `p_value` adjusted by Holm over every stated test run.
     @param passes: in the stated direction, with an adjusted p-value at or under the cutoff.
     """
@@ -64,6 +65,7 @@ class SpeciesTest:
     coefficient: float
     shuffled_median: float
     p_value: float
+    shuffles: int
     adjusted_p_value: float = 1.0
     passes: bool = False
 
@@ -77,9 +79,10 @@ class SpeciesTest:
 def species_tests(
     counts: Sequence[CountYear], stated: Sequence[StatedTest] = STATED_TESTS
 ) -> tuple[SpeciesTest, ...]:
-    """Runs each stated test whose measure has enough values, then adjusts the p-values over
-    the tests run."""
-    run = tuple(test for s in stated if (test := _species_test(counts, s)) is not None)
+    """Runs each stated test whose measure has enough values, `shuffles_for` the stated tests,
+    then adjusts the p-values over the tests run."""
+    shuffles = shuffles_for(len(stated))
+    run = tuple(test for s in stated if (test := _species_test(counts, s, shuffles)) is not None)
     adjusted = holm([t.p_value for t in run])
     return tuple(
         replace(
@@ -162,7 +165,9 @@ def _found(rows: Sequence[CountYear], species: str) -> Array:
     return np.array([math.log1p(c.numbers.get(species, 0)) for c in rows])
 
 
-def _species_test(counts: Sequence[CountYear], stated: StatedTest) -> SpeciesTest | None:
+def _species_test(
+    counts: Sequence[CountYear], stated: StatedTest, shuffles: int
+) -> SpeciesTest | None:
     loaded = _rows(counts, stated.measure)
     if loaded is None:
         return None
@@ -173,7 +178,7 @@ def _species_test(counts: Sequence[CountYear], stated: StatedTest) -> SpeciesTes
     # Blocks start where the group tests' do, at the first fitted count.
     blocks = year_blocks([c.year for c in rows], fitted_counts(counts)[0].year)
     shuffled = np.array(
-        [_coefficient(controls, measure[block_order(rng, blocks)], found) for _ in range(SHUFFLES)]
+        [_coefficient(controls, measure[block_order(rng, blocks)], found) for _ in range(shuffles)]
     )
     beyond = shuffled >= real if stated.expects_more else shuffled <= real
     return SpeciesTest(
@@ -182,7 +187,8 @@ def _species_test(counts: Sequence[CountYear], stated: StatedTest) -> SpeciesTes
         sum(stated.species in c.numbers for c in rows),
         real,
         float(np.median(shuffled)),
-        float((1 + np.sum(beyond)) / (1 + SHUFFLES)),
+        float((1 + np.sum(beyond)) / (1 + shuffles)),
+        shuffles,
     )
 
 

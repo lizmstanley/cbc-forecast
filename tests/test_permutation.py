@@ -220,6 +220,22 @@ def test_weather_details_are_their_own_family_and_leave_the_other_tests_as_they_
     assert water.adjusted_p_value == pytest.approx(3 / (1 + 59))
 
 
+def test_weather_and_candidates_run_enough_shuffles_for_their_family(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A smaller step makes the family's shuffle count depend on its size: 9 tests need 179.
+    monkeypatch.setattr(permutation, "SHUFFLES_STEP", 20)
+    counts = _counts()
+    species = Model(counts).modeled
+
+    tests = measure_tests(counts, species, GROUPS, [WATER_CANDIDATE, NOISE_CANDIDATE])
+
+    assert {t.shuffles for t in tests} == {179}
+    water = next(t for t in tests if (t.measure, t.group) == (WATER, "waterfowl"))
+    assert water.p_value == 1 / (1 + 179)
+    assert water.passes
+
+
 @pytest.mark.parametrize(
     ("family", "shuffles"),
     [(1, 999), (40, 999), (50, 999), (51, 1999), (64, 1999), (101, 2999)],

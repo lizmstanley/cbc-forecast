@@ -20,9 +20,6 @@ from cbc_forecast.model.report import UngroupedSpeciesError
 from cbc_forecast.model.validate import folds
 
 WEATHER = "weather"
-# Enough that a pair no shuffle beats has p = 0.001, under the 0.05 / 40 the first
-# Benjamini-Hochberg step asks of Bloomington's 40 tests.
-SHUFFLES = 999
 SHUFFLES_STEP = 1000
 FALSE_DISCOVERY_RATE = 0.05
 CUTOFF_TOLERANCE = 1e-12
@@ -162,7 +159,7 @@ def run_tests(
     group, and the detail tests are corrected as their own family, so they leave the weather
     and candidate tests as they are.
 
-    Each measure's shuffles repeat run to run.
+    Each family runs `shuffles_for` its size, and each measure's shuffles repeat run to run.
 
     @param species: the species the model fits on every count.
     @param groups: species group by species.
@@ -191,9 +188,13 @@ def run_tests(
         return predict(table, moved, everyone, None)
 
     names = sorted(set(member_of))
-    tests = group_tests(WEATHER, table, member_of, names, without, shuffled_weather, blocks)
     scopes = {c.name: tested_groups(c, names) for c in candidates}
-    weather_groups = weather_passes(tests, sum(len(scope) for scope in scopes.values()))
+    candidate_tests = sum(len(scope) for scope in scopes.values())
+    shuffles = shuffles_for(len(names) + candidate_tests)
+    tests = group_tests(
+        WEATHER, table, member_of, names, without, shuffled_weather, blocks, shuffles
+    )
+    weather_groups = weather_passes(tests, candidate_tests)
     # np.isin takes a set as one object, not as its members.
     uses_weather = np.isin(member_of, sorted(weather_groups))
     with_weather = predict(table, features, everyone, None)
@@ -218,7 +219,7 @@ def run_tests(
             unchanged = np.isnan(moved[table.held])[:, None] | ~in_scope
             return np.where(unchanged, base, predictions)
 
-        tests += group_tests(name, table, member_of, scope, base, with_candidate, blocks)
+        tests += group_tests(name, table, member_of, scope, base, with_candidate, blocks, shuffles)
         added[name] = with_candidate(np.arange(len(fitted)))
     detail_tests: tuple[MeasureTest, ...] = ()
     detail_shuffles = shuffles_for(len(names) * len(details))
@@ -249,7 +250,8 @@ def run_tests(
 
 def shuffles_for(family: int) -> int:
     """Shuffles in steps of `SHUFFLES_STEP`, less the real run, enough that a test no shuffle
-    beats, p = 1 / (1 + shuffles), can pass the first Benjamini-Hochberg step alone:
+    beats, p = 1 / (1 + shuffles), can pass the first step of a Benjamini-Hochberg or Holm
+    correction alone:
     999 for up to 50 tests, 1999 for up to 100."""
     steps = max(1, math.ceil(family / FALSE_DISCOVERY_RATE / SHUFFLES_STEP))
     return steps * SHUFFLES_STEP - 1
@@ -339,7 +341,7 @@ def group_tests(
     before: Array,
     with_measure: Shuffled,
     blocks: Sequence[NDArray[np.intp]],
-    shuffles: int = SHUFFLES,
+    shuffles: int,
 ) -> tuple[MeasureTest, ...]:
     """@param member_of: each target's group.
     @param names: the groups to test.

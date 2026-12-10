@@ -28,6 +28,7 @@ from cbc_forecast.model.permutation import (
     group_tests,
     problems,
     run_tests,
+    shuffles_for,
     tested_groups,
     year_blocks,
 )
@@ -254,7 +255,8 @@ def group_total_tests(
 ) -> tuple[MeasureTest, ...]:
     """Tests, for each group's log(1 + total individuals), weather as one block, freezing
     degree-days alone, and each candidate, each added to the version without weather, against
-    within-block shuffles. Corrected by Benjamini-Hochberg over these tests only.
+    within-block shuffles, `shuffles_for` these tests. Corrected by Benjamini-Hochberg over
+    these tests only.
 
     @param groups: species group by species; a group's total adds up the species it lists.
     @param candidates: candidate measures with enough values to test; each is tested only for
@@ -275,7 +277,6 @@ def group_total_tests(
         moved[:, :weather] = features[order, :weather]
         return _numbers(table, moved, every, None)
 
-    tests = group_tests(WEATHER, table, member_of, names, without, shuffled_weather, blocks)
     measures = [
         (FREEZING, features[:, FEATURES.index(FREEZING)], names),
         *(
@@ -287,6 +288,10 @@ def group_total_tests(
             for c in candidates
         ),
     ]
+    shuffles = shuffles_for(len(names) + sum(len(scope) for _, _, scope in measures))
+    tests = group_tests(
+        WEATHER, table, member_of, names, without, shuffled_weather, blocks, shuffles
+    )
     for name, values, scope in measures:
         if not scope:
             continue
@@ -300,7 +305,7 @@ def group_total_tests(
             unchanged = np.isnan(moved[table.held])[:, None] | ~in_scope
             return np.where(unchanged, without, predictions)
 
-        tests += group_tests(name, table, member_of, scope, without, added, blocks)
+        tests += group_tests(name, table, member_of, scope, without, added, blocks, shuffles)
     return corrected(tests, len(tests))
 
 

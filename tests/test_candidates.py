@@ -164,7 +164,8 @@ def test_regional_freeze_up_is_tested_for_its_groups_and_reported(tmp_path: Path
     groups = {"Common Goldeneye": "waterfowl", "Gadwall": "dabblers", "Mallard": "dabblers"}
 
     regional = Candidate(REGIONAL_LAKES_FROZEN, "regional lakes", OPEN_WATER_GROUPS)
-    models = fit_models(counts, [regional], groups)
+    detail = Candidate(OPEN_WATER, "open water")
+    models = fit_models(counts, [regional], groups, [detail])
     write_regional_freeze(tmp_path, models, counts, groups, species_tests(counts))
 
     text = (tmp_path / "regional_freeze.json").read_text(encoding="utf-8")
@@ -175,7 +176,14 @@ def test_regional_freeze_up_is_tested_for_its_groups_and_reported(tmp_path: Path
     assert [t["group"] for t in measure["chances"]] == ["waterfowl"]
     assert [t["group"] for t in measure["numbers"]] == ["waterfowl"]
     assert [t["group"] for t in measure["group_totals"]] == ["waterfowl"]
+    # The weather detail's tests are their own family, not counted here.
     assert summary["tests_corrected_together"] == {"chances": 3, "numbers": 3, "group_totals": 5}
+    assert summary["shuffles"] == {
+        "chances": 999,
+        "numbers": 999,
+        "group_totals": 999,
+        "species_tests": 999,
+    }
     (goldeneye,) = measure["number_effects"]
     assert (goldeneye["group"], goldeneye["species"], goldeneye["positive"]) == ("waterfowl", 1, 1)
     assert goldeneye["mean_coefficient"] > 0.5

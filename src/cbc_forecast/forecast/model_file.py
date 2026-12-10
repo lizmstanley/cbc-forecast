@@ -18,9 +18,12 @@ from cbc_forecast.model.fit import ChanceVersion
 from cbc_forecast.model.permutation import MeasureTest
 from cbc_forecast.pooled.forecast_model import PooledModel
 
-FORMAT = 5
-# Format 4 is format 5 without the pooled model, so the daily forecast reads either.
+# A new format makes `run` refit, since the stored fit inputs name it.
+FORMAT = 6
+# Format 5 is format 6 with every test family at 999 shuffles, and format 4 is format 5 without
+# the pooled model, so the daily forecast reads all three.
 EARLIER_FORMAT = 4
+READABLE_FORMATS = (FORMAT, 5, EARLIER_FORMAT)
 
 
 class ModelYearError(ValueError):
@@ -173,7 +176,7 @@ def read_model_file(path: Path) -> ModelFile:
         document = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as err:
         raise ModelFileError(path, str(err)) from err
-    if not isinstance(document, dict) or document.get("format") not in (FORMAT, EARLIER_FORMAT):
+    if not isinstance(document, dict) or document.get("format") not in READABLE_FORMATS:
         raise ModelFileError(path, f"not format {FORMAT}; run fit-model again")
     if set(document) != {"format", "results", "circle", "model"}:
         raise ModelFileError(path, f"has sections {sorted(document)}")

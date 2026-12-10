@@ -8,7 +8,7 @@ from numpy.typing import NDArray
 from cbc_forecast.model import species_tests as species_tests_module
 from cbc_forecast.model.candidates import REGIONAL_LAKES_FROZEN
 from cbc_forecast.model.data import CountYear, Inputs
-from cbc_forecast.model.permutation import SHUFFLES, year_blocks
+from cbc_forecast.model.permutation import year_blocks
 from cbc_forecast.model.species_tests import (
     FREEZING,
     StatedTest,
@@ -17,6 +17,8 @@ from cbc_forecast.model.species_tests import (
 )
 
 YEARS = 50
+# Enough for a lone test of the 3 to pass Holm's first step.
+SHUFFLES = 999
 
 
 def _counts(seed: int = 3) -> list[CountYear]:
@@ -50,6 +52,7 @@ def test_a_species_that_follows_the_measure_passes_and_one_that_does_not_fails()
     goldeneye = tests["Common Goldeneye", FREEZING]
     eagle = tests["Bald Eagle", REGIONAL_LAKES_FROZEN]
     assert goldeneye.coefficient > 0
+    assert goldeneye.shuffles == SHUFFLES
     assert goldeneye.p_value == 1 / (1 + SHUFFLES)
     assert goldeneye.adjusted_p_value == pytest.approx(3 / (1 + SHUFFLES))
     assert goldeneye.passes
