@@ -1,6 +1,10 @@
 import argparse
 import dataclasses
+import json
+import os
 import shutil
+import time
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
@@ -87,7 +91,7 @@ def test_a_first_run_writes_settings_then_loads_fits_and_forecasts_in_order(
     assert recorded.steps == ["database up", "find sources", *LOADS_AND_FIT, "forecast"]
     assert (tmp_path / "circles" / "zzex.toml").is_file()
     assert stored_fit_inputs(Path("models/zzex.json")) == fit_inputs(
-        Path("audubon"), Path("circles/zzex.toml"), []
+        Path("audubon"), Path("circles/zzex.toml"), [], None
     )
     (forecast,) = recorded.forecasts
     assert forecast.model == Path("models/zzex.json")
@@ -167,6 +171,38 @@ def test_a_missing_report_files_supplement_stops_before_loading(
         cli.main(RUN)
 
     assert recorded.steps == ["database up"]
+
+
+def test_a_zip_saved_on_another_day_reloads_and_refits(tmp_path: Path, recorded: Recorded) -> None:
+    archive = tmp_path / "audubon.zip"
+    with zipfile.ZipFile(archive, "w") as zipped:
+        for report in sorted((tmp_path / "audubon").iterdir()):
+            zipped.write(report, report.name)
+    run = ["run", "ZZEX", "--data", "audubon.zip", "--date", "2026-12-19"]
+    cli.main(run)
+    saved = time.mktime((2026, 12, 9, 12, 0, 0, 0, 0, -1))
+    os.utime(archive, (saved, saved))
+    recorded.steps.clear()
+
+    cli.main(run)
+
+    assert "fit models/zzex.json into output/zzex" in recorded.steps
+    stored = stored_fit_inputs(tmp_path / "models" / "zzex.json")
+    assert stored is not None
+    assert stored.accessed_on == "2026-12-09"
+
+
+def test_inputs_written_without_the_citation_date_refit(tmp_path: Path, recorded: Recorded) -> None:
+    cli.main(RUN)
+    inputs = inputs_path(tmp_path / "models" / "zzex.json")
+    stored = json.loads(inputs.read_text(encoding="utf-8"))
+    del stored["accessed_on"]
+    inputs.write_text(json.dumps(stored), encoding="utf-8")
+    recorded.steps.clear()
+
+    cli.main(RUN)
+
+    assert recorded.steps == ["database up", *LOADS_AND_FIT, "forecast"]
 
 
 def test_a_model_file_without_its_inputs_is_refitted(tmp_path: Path, recorded: Recorded) -> None:
@@ -286,10 +322,10 @@ def test_inputs_hash_a_folder_by_each_file_name_and_content(tmp_path: Path) -> N
     (folder / "a.csv").write_text("1", encoding="utf-8")
     settings = tmp_path / "x.toml"
     settings.write_text("", encoding="utf-8")
-    first = fit_inputs(folder, settings, [])
+    first = fit_inputs(folder, settings, [], None)
 
     (folder / "a.csv").rename(folder / "b.csv")
-    renamed = fit_inputs(folder, settings, [])
+    renamed = fit_inputs(folder, settings, [], None)
 
     assert renamed.download_sha256 != first.download_sha256
     assert renamed.settings_sha256 == first.settings_sha256
@@ -302,6 +338,6 @@ def test_unreadable_inputs_read_as_none(tmp_path: Path) -> None:
 
     assert stored_fit_inputs(model) is None
 
-    write_fit_inputs(model, fit_inputs(model, model, [model]))
+    write_fit_inputs(model, fit_inputs(model, model, [model], None))
     model.unlink()
     assert stored_fit_inputs(model) is None

@@ -1,6 +1,5 @@
 import shutil
 from collections.abc import Iterator
-from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -19,6 +18,7 @@ from cbc_forecast.forecast.data import NoAudubonDateError, load_circle
 from cbc_forecast.model.data import load_found_species, load_numbers_seen
 
 DOWNLOAD = Path(__file__).parent / "fixtures" / "audubon_download"
+ACCESSED = date(2026, 12, 9)
 STORED = {
     "circle": "SELECT name, source, audubon_code, ST_Y(audubon_center), ST_X(audubon_center)"
     " FROM public.cbc_circle WHERE circle_id = %s",
@@ -42,7 +42,7 @@ def conn() -> Iterator[psycopg.Connection]:
 
 
 def _load(conn: psycopg.Connection) -> int:
-    circle = read_download(DOWNLOAD, "ZZEX", load_current_names())
+    circle = read_download(DOWNLOAD, "ZZEX", load_current_names(), ACCESSED)
     circle_id = store_circle(conn, circle.results)
     load_circle_weather(conn, circle_id, circle.weather)
     return circle_id
@@ -85,7 +85,9 @@ def test_a_two_species_name_and_its_current_name_load_as_one_species(
             "US-MN,US,125,12/14/2024 0:00:00,"
             "Wilson's/Common Snipe,Gallinago delicata/gallinago,2,2,\n"
         )
-    circle_id = store_circle(conn, read_download(folder, "ZZEX", load_current_names()).results)
+    circle_id = store_circle(
+        conn, read_download(folder, "ZZEX", load_current_names(), ACCESSED).results
+    )
 
     found = load_found_species(conn, circle_id)
     assert found[2023] == {"Canada Goose", "Dark-eyed Junco", "Wilson's Snipe"}
@@ -98,7 +100,7 @@ def test_each_stored_count_keeps_its_source_and_the_forecast_reads_them(
 ) -> None:
     names = load_current_names()
     circle = with_supplements(
-        read_download(DOWNLOAD, "ZZEX", names),
+        read_download(DOWNLOAD, "ZZEX", names, ACCESSED),
         [fetch_mou_supplement(FixtureFetcher(), CIRCLE_ID, names, load_weather_codes())],
     )
     circle_id = store_circle(conn, circle.results)
@@ -131,10 +133,7 @@ def test_each_stored_count_keeps_its_source_and_the_forecast_reads_them(
 def test_the_forecast_reads_the_audubon_date_and_refuses_a_circle_stored_without_it(
     conn: psycopg.Connection,
 ) -> None:
-    results = replace(
-        read_download(DOWNLOAD, "ZZEX", load_current_names()).results,
-        accessed_on=date(2026, 2, 5),
-    )
+    results = read_download(DOWNLOAD, "ZZEX", load_current_names(), ACCESSED).results
     circle_id = store_circle(conn, results)
     conn.execute(
         "UPDATE public.cbc_circle"
@@ -143,7 +142,7 @@ def test_the_forecast_reads_the_audubon_date_and_refuses_a_circle_stored_without
         (circle_id,),
     )
 
-    assert load_circle(conn, circle_id).audubon_accessed_on == date(2026, 2, 5)
+    assert load_circle(conn, circle_id).audubon_accessed_on == ACCESSED
 
     conn.execute(
         "UPDATE public.cbc_circle SET audubon_accessed_on = NULL WHERE circle_id = %s",

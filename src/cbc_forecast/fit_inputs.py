@@ -5,6 +5,7 @@ import hashlib
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from cbc_forecast.forecast.model_file import FORMAT
@@ -16,23 +17,30 @@ class FitInputs:
 
     @param supplements_sha256: each report files supplement, in the settings' order.
     @param model_format: the model file format, so a version that reads another format refits.
+    @param accessed_on: the citation's date accessed, YYYY-MM-DD, which the model file carries;
+        None when the download gives none.
     """
 
     download_sha256: str
     settings_sha256: str
     supplements_sha256: tuple[str, ...]
     model_format: int
+    accessed_on: str | None
 
 
-def fit_inputs(download: Path, settings: Path, supplements: Sequence[Path]) -> FitInputs:
+def fit_inputs(
+    download: Path, settings: Path, supplements: Sequence[Path], accessed_on: date | None
+) -> FitInputs:
     """@param download: the Audubon download, a zip or its unzipped folder.
     @param supplements: the report files supplements' paths, each a file or folder.
+    @param accessed_on: the date the citation gives; None when the download gives none.
     """
     return FitInputs(
         _tree_sha256(download),
         _file_sha256(settings),
         tuple(_tree_sha256(s) for s in supplements),
         FORMAT,
+        None if accessed_on is None else accessed_on.isoformat(),
     )
 
 
@@ -52,6 +60,7 @@ def stored_fit_inputs(model: Path) -> FitInputs | None:
             stored["settings_sha256"],
             tuple(stored["supplements_sha256"]),
             stored["model_format"],
+            stored["accessed_on"],
         )
     except OSError, ValueError, TypeError, LookupError:
         return None

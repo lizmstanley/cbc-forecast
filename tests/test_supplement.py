@@ -1,6 +1,7 @@
 import logging
 import zipfile
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,7 @@ from cbc_forecast.cli import _warn_unused
 from cbc_forecast.count_weather.codes import load_weather_codes
 
 DOWNLOAD = Path(__file__).parent / "fixtures" / "audubon_download"
+ACCESSED = date(2026, 12, 9)
 NAMES = load_current_names()
 SPECIES_HEADER = "abbrev,name,latitude,longitude,count_yr,cnt_dt,com_name,sci_name,how_many\n"
 # Count 125 is already in the download, so the file's copy of it never loads.
@@ -44,7 +46,7 @@ NEWER_WEATHER = (
 
 
 def _download() -> CircleDownload:
-    return read_download(DOWNLOAD, "ZZEX", NAMES)
+    return read_download(DOWNLOAD, "ZZEX", NAMES, ACCESSED)
 
 
 def _mou() -> CircleDownload:

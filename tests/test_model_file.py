@@ -205,7 +205,7 @@ def test_a_bad_model_file_names_what_is_wrong(
 def test_a_model_file_for_another_circle_is_refused() -> None:
     model_file = ModelFile(RESULTS, CIRCLE, MODEL)
 
-    model_file.check_circle(Path("m.json"), AudubonResults("MNBL", None, (), ()))
+    model_file.check_circle(Path("m.json"), AudubonResults("MNBL", None, (), (), None))
     with pytest.raises(ModelCircleError, match="is for circle audubon:MNBL, not mou:157"):
         model_file.check_circle(Path("m.json"), MouResults(157))
 

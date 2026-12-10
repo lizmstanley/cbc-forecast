@@ -463,7 +463,7 @@ def test_settings_text_loads_as_the_circle_settings(tmp_path: Path) -> None:
 
     assert settings.center == LatLon(45.0002, -93.0002)
     assert settings.time_zone == ZoneInfo("America/Chicago")
-    assert settings.results == AudubonResults("ZZEX", Path("audubon/download.zip"), (), ())
+    assert settings.results == AudubonResults("ZZEX", Path("audubon/download.zip"), (), (), None)
     assert settings.airport.hourly == ("AAA",)
     assert (settings.airport.daily, settings.airport.daily_network) == ("XXTCTY", "XXCLIMATE")
     assert settings.north_snow is not None and settings.north_snow.daily == ("XXTNTH",)

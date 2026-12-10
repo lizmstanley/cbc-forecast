@@ -3,6 +3,7 @@ import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -71,12 +72,15 @@ class AudubonResults:
         download.
     @param supplements: sources of counts newer than the download, in the order listed; empty
         without a download.
+    @param accessed_on: the day the compiler received the download, from `[audubon_download]`;
+        None when the settings leave it out or give `files`.
     """
 
     code: str
     download: Path | None
     files: tuple[Path, ...]
     supplements: tuple[MouResults | ReportFiles, ...]
+    accessed_on: date | None
 
 
 @dataclass(frozen=True)
@@ -215,6 +219,13 @@ class _Fields:
             raise self.error(key, f"invalid value {value!r}")
         return value
 
+    def calendar_date(self, key: str) -> date:
+        value = self._get(key)
+        # TOML reads a date with a time as a datetime, which is also a date.
+        if isinstance(value, datetime) or not isinstance(value, date):
+            raise self.error(key, f"must be a date such as 2026-12-09, got {value!r}")
+        return value
+
     def choice(self, key: str, allowed: tuple[str, ...]) -> str:
         value = self.text(key)
         if value not in allowed:
@@ -269,6 +280,9 @@ def _bird_data(fields: _Fields) -> MouResults | AudubonResults:
         download=Path(download.text("path", NON_EMPTY)),
         files=(),
         supplements=_supplements(fields) if fields.has("supplement") else (),
+        accessed_on=(
+            download.calendar_date("accessed_on") if download.has("accessed_on") else None
+        ),
     )
 
 
@@ -279,6 +293,7 @@ def _results(fields: _Fields) -> MouResults | AudubonResults:
             download=None,
             files=tuple(Path(name) for name in fields.texts("files", NON_EMPTY)),
             supplements=(),
+            accessed_on=None,
         )
     return _mou_results(fields)
 

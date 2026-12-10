@@ -18,6 +18,8 @@ lon = -93.2199
 audubon_code = "MNBL"
 # The zip as Audubon sent it, or its unzipped folder.
 path = "audubon/20250205_FullSet_AllCountries_AllYears_CBC_Data_Request.zip"
+# The day you received the download, which the forecast's Audubon citation gives.
+accessed_on = 2026-12-09
 
 # Supplements only add counts newer than the download's last count. Counts the download has
 # always come from the download. List as many as you need, each starting with [[supplement]].
