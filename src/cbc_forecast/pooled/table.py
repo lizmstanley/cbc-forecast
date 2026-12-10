@@ -98,10 +98,6 @@ class RegionTable:
     def code_index(self, code: str) -> int:
         return self.codes.index(code)
 
-    @property
-    def weather_terms(self) -> tuple[str, ...]:
-        return tuple(t for t in self.terms if t not in EFFORT_TERMS)
-
     def column(self, term: str) -> Array:
         return self.shared[:, self.terms.index(term)]
 

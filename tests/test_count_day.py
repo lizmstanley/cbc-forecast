@@ -204,7 +204,8 @@ def test_only_the_layers_nws_ends_short_take_long_range_hours() -> None:
     assert extended.long_range_from == {
         "snowfall_in": snow_ends,
         "conditions": COUNT_HOURS_START,
-        "sky": COUNT_HOURS_START,
+        "sky_cover": COUNT_HOURS_START,
+        "wind_direction_deg": COUNT_HOURS_START,
     }
     assert extended.temperature_f == full.temperature_f
     assert extended.snowfall_in[snow_ends - HOUR] == 0.0
@@ -397,7 +398,8 @@ def test_an_nws_forecast_starting_after_count_day_began_takes_open_meteo_for_the
         "wind_mph": COUNT_DAY_START,
         "precip_in": COUNT_DAY_START,
         "conditions": COUNT_HOURS_START,
-        "sky": COUNT_HOURS_START,
+        "sky_cover": COUNT_HOURS_START,
+        "wind_direction_deg": COUNT_HOURS_START,
     }
     assert (weather.low_f, weather.high_f) == (-5.0, 20.0)
     assert weather.precip_in == pytest.approx(0.24)
@@ -456,6 +458,24 @@ def test_the_pooled_fit_reads_the_count_hours_with_observed_hours_first() -> Non
     assert conditions_from(forecast) == (Provider.NWS,)
 
 
+def test_an_observed_hour_takes_no_forecast_wind_direction() -> None:
+    plain = _forecast(COUNT_DAY_END)
+    count_hours = list(_hours(COUNT_HOURS_START, COUNT_HOURS_START + 10 * HOUR, 0.0))
+    # A north wind forecast for the two observed hours, a west wind for the rest.
+    forecast = replace(
+        plain,
+        wind_direction_deg={h: 0.0 if h in count_hours[:2] else 270.0 for h in count_hours},
+    )
+    observed = replace(_observed(), wind_mph=dict.fromkeys(count_hours[:2], 30.0))
+    weather = count_day_weather(forecast, observed, COUNT_DATE, CENTRAL)
+
+    values = forecast_stand_ins(forecast, observed, weather, CENTRAL, COUNT_DATE)
+
+    assert values["wind_from_north"] == pytest.approx(0.0)
+    assert values["wind_from_east"] == -1.0
+    assert values["max_wind_mph"] == 30.0
+
+
 def test_nws_conditions_covering_the_count_hours_are_kept_when_other_layers_extend() -> None:
     snowy = Conditions(HEAVY, NONE, is_foggy=False)
     count_hours = _hours(COUNT_HOURS_START, COUNT_HOURS_START + 10 * HOUR, 0.0)
@@ -470,13 +490,13 @@ def test_nws_conditions_covering_the_count_hours_are_kept_when_other_layers_exte
     extended = extend(nws, long_range, _observed(), COUNT_DATE, CENTRAL)
 
     assert "conditions" not in extended.long_range_from
-    assert "sky" not in extended.long_range_from
+    assert "sky_cover" not in extended.long_range_from
     assert extended.conditions[COUNT_HOURS_START] == snowy
     assert extended.sky_cover == nws.sky_cover
     assert conditions_from(extended) == (Provider.NWS,)
 
 
-def test_sky_and_wind_direction_missing_a_count_hour_in_nws_come_from_the_long_range() -> None:
+def test_only_the_count_hour_layer_nws_misses_comes_from_the_long_range() -> None:
     count_hours = _hours(COUNT_HOURS_START, COUNT_HOURS_START + 10 * HOUR, 0.0)
     nws = replace(
         _forecast(COUNT_DAY_START + 23 * HOUR),
@@ -492,7 +512,8 @@ def test_sky_and_wind_direction_missing_a_count_hour_in_nws_come_from_the_long_r
 
     extended = extend(nws, long_range, _observed(), COUNT_DATE, CENTRAL)
 
-    assert extended.long_range_from["sky"] == COUNT_HOURS_START
-    assert extended.sky_cover == long_range.sky_cover
+    assert extended.long_range_from["wind_direction_deg"] == COUNT_HOURS_START
+    assert "sky_cover" not in extended.long_range_from
+    assert extended.sky_cover == nws.sky_cover
     assert extended.wind_direction_deg == long_range.wind_direction_deg
     assert conditions_from(extended) == (Provider.NWS, Provider.OPEN_METEO)

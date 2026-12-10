@@ -154,6 +154,16 @@ def test_cloud_cover_rounds_each_half_day_and_reads_fog_as_cloudy() -> None:
     assert foggy["cloud_cover"] == (PARTLY_CLOUDY + PARTLY_CLOUDY) / 2
 
 
+def test_a_foggy_hour_with_no_sky_reported_is_still_cloudy() -> None:
+    skies = [NONE] * 5 + [None, NONE, NONE, NONE, PARTLY_CLOUDY]
+
+    values = count_day_stand_ins(
+        _hours(skies, [None] * 10, [None] * 10, foggy_at=5), COUNT_DATE, CENTRAL, None
+    )
+
+    assert values["cloud_cover"] == (NONE + PARTLY_CLOUDY) / 2
+
+
 def test_too_few_hours_with_a_sky_leave_cloud_cover_unknown() -> None:
     hours = _hours([CLOUDY] * 7 + [None] * 3, [None] * 10, [None] * 10)
 

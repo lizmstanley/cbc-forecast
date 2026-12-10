@@ -141,11 +141,11 @@ def count_day_stand_ins(
 def _cloud_cover(hours: Sequence[Hour], noon: datetime) -> dict[str, float]:
     """The cloud cover as counters record it: each half day's level is its hours' mean level,
     rounded half up, and the term is the mean of the two. A foggy hour is cloudy."""
-    levels = [
+    each = [
         (h.start < noon, CLOUDY if h.conditions is not None and h.conditions.is_foggy else h.sky)
         for h in hours
-        if h.sky is not None
     ]
+    levels = [(is_morning, level) for is_morning, level in each if level is not None]
     morning = [level for is_morning, level in levels if is_morning]
     afternoon = [level for is_morning, level in levels if not is_morning]
     # With `MIN_COUNT_HOURS` of the count hours, each half day has some.
