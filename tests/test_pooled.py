@@ -17,7 +17,15 @@ from cbc_forecast.pooled.fit import (
 )
 from cbc_forecast.pooled.forecast_model import build_pooled_model, recent_histories, ships
 from cbc_forecast.pooled.report import pooled_summary
-from cbc_forecast.pooled.solve import Array, Design, Family, Penalty, fit, fit_one
+from cbc_forecast.pooled.solve import (
+    Array,
+    Design,
+    Family,
+    Penalty,
+    fit,
+    fit_one,
+    mean_response,
+)
 from cbc_forecast.pooled.stand_in_checks import check_stand_ins, recorded_weather
 from cbc_forecast.pooled.table import SHARED_TERMS, RegionTable, region_table
 from cbc_forecast.pooled.validate import (
@@ -138,6 +146,20 @@ def test_the_one_circle_solver_matches_the_group_solver(family: Family) -> None:
 
     np.testing.assert_allclose(coefficients, expected.shared, atol=1e-8)
     assert intercept == pytest.approx(expected.local[0, 0])
+
+
+def test_the_one_circle_solver_settles_from_a_prior_far_from_the_counts() -> None:
+    # A full Newton step from this prior overshoots until every chance is 0 or 1.
+    x = np.array([[-3.0], [-3.0], [-3.0], [-3.0], [-3.0], [3.0]])
+    y = np.array([0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
+    strength, prior = np.array([1.0]), np.array([-5.0])
+
+    coefficients, intercept = fit_one(x, y, strength, prior, Family.LOGISTIC)
+
+    chances = mean_response(x @ coefficients + intercept, Family.LOGISTIC)
+    gradient = x.T @ (chances - y) + strength * (coefficients - prior)
+    np.testing.assert_allclose(gradient, 0.0, atol=1e-6)
+    assert np.sum(chances - y) == pytest.approx(0.0, abs=1e-6)
 
 
 def _weather(low: int, still: str = "frozen", moving: str | None = "open") -> CountDayWeather:
@@ -280,7 +302,7 @@ def test_the_regional_fit_finds_the_shared_cold_effect() -> None:
     geese = regional_fit(table, fold, 0, Family.GAUSSIAN, is_water=True)
     junco = regional_fit(table, fold, 1, Family.LOGISTIC, is_water=False)
 
-    assert len(geese) == len(transferred_terms(True))
+    assert len(geese) == len(transferred_terms(SHARED_TERMS, True))
     assert len(junco) == len(SHARED_TERMS)
     # Low and high temperature move together, so their effects share the warm-day rise.
     assert geese[0] + geese[1] > 0.3
@@ -308,12 +330,12 @@ def test_validation_scores_every_scored_year_and_summarizes_without_count_values
         ["US-MN", "US-WI"],
         {"US-WI": Cutoff(44.5, frozenset({"ZZ09", "ZZ10"}))},
         {GOOSE: "waterfowl"},
-        check_stand_ins(recorded, recorded, {}),
+        check_stand_ins(recorded, recorded, {}, table.terms),
     )
 
     assert (result.chances.species, result.numbers.species) == ((JUNCO,), (GOOSE, JUNCO))
     assert result.chances.years == tuple(range(1960, 1975))
-    assert result.numbers.jackknife[0].shape == (16, len(transferred_terms(True)))
+    assert result.numbers.jackknife[0].shape == (16, len(transferred_terms(SHARED_TERMS, True)))
     assert not np.isnan(result.numbers.versions[ALONE]).any()
     assert summary["region"] == {
         "circles": 4,

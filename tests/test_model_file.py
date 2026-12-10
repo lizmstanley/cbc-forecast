@@ -40,6 +40,7 @@ from cbc_forecast.model.numbers import NumberVersion
 from cbc_forecast.model.permutation import WEATHER, MeasureTest
 from cbc_forecast.pooled.forecast_model import PooledFamily, PooledModel, PooledSpecies
 from cbc_forecast.pooled.ice import IceEstimate, IceForm, IceModel, LakesSlope
+from cbc_forecast.pooled.table import SHARED_TERMS
 
 RESULTS = "audubon:MNBL"
 LAKES = Candidate("lakes_frozen_share", "share of lakes frozen")
@@ -106,6 +107,7 @@ def test_a_written_model_file_reads_back_the_same(tmp_path: Path) -> None:
 
 POOLED_SPECIES = PooledSpecies((0.1, 2 / 3), -0.25, (3.7, 2000.0, 0.5), (0.3, 15.0, 0.2), True, 0.4)
 POOLED = PooledModel(
+    terms=("low_f",),
     term_mean=(1 / 3,),
     term_spread=(2.0,),
     open_share=-0.125,
@@ -166,11 +168,25 @@ def test_a_model_file_from_before_the_ice_estimate_reads_with_none(
     document = json.loads(path.read_text(encoding="utf-8"))
     document["format"] = format_
     del document["model"]["pooled"]["ice"]
+    del document["model"]["pooled"]["terms"]
     path.write_text(json.dumps(document), encoding="utf-8")
 
     model = read_model_file(path).model
 
-    assert model.pooled == replace(POOLED, ice={})
+    assert model.pooled == replace(POOLED, ice={}, terms=SHARED_TERMS)
+
+
+def test_a_format_7_model_file_reads_with_the_base_terms_and_its_ice(tmp_path: Path) -> None:
+    path = tmp_path / "model.json"
+    write_model_file(path, ModelFile(RESULTS, CIRCLE, replace(MODEL, pooled=POOLED)))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["format"] = 7
+    del document["model"]["pooled"]["terms"]
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    model = read_model_file(path).model
+
+    assert model.pooled == replace(POOLED, terms=SHARED_TERMS)
 
 
 def test_a_refit_with_the_same_values_writes_the_same_bytes(tmp_path: Path) -> None:
@@ -194,7 +210,7 @@ def _written(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        pytest.param(lambda d: d.update(format=3), "is format 3, not 7", id="format"),
+        pytest.param(lambda d: d.update(format=3), "is format 3, not 8", id="format"),
         pytest.param(lambda d: d.pop("circle"), "has sections", id="section"),
         pytest.param(lambda d: d["circle"].pop("lat"), "circle has fields", id="field"),
         pytest.param(

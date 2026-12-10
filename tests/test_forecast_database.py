@@ -687,6 +687,7 @@ def _pooled() -> PooledModel:
     owl = PooledSpecies((0.1,) + (0.0,) * (terms - 1) + (1.0, 0.0, 0.0), 0.0, *scale, False, 0.5)
     mallard = PooledSpecies((0.0,) * (terms + 3), math.log(11), *scale, False, 0.0)
     return PooledModel(
+        terms=SHARED_TERMS,
         term_mean=(0.0,) * terms,
         term_spread=(1.0,) * terms,
         open_share=0.0,

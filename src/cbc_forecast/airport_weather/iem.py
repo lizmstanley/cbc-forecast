@@ -8,7 +8,8 @@ from zoneinfo import ZoneInfo
 IEM_URL = "https://mesonet.agron.iastate.edu/cgi-bin/request/"
 DAYS_BEFORE = 14
 MISSING = "M"
-HOURLY_DATA = ["tmpf", "sknt", "drct", "gust", "wxcodes"]
+SKY_LAYERS = ["skyc1", "skyc2", "skyc3", "skyc4"]
+HOURLY_DATA = ["tmpf", "sknt", "drct", "gust", "wxcodes", *SKY_LAYERS]
 HOURLY_COLUMNS = ["station", "valid", *HOURLY_DATA]
 DAILY_COLUMNS = ["station", "station_name", "day", "doy", "snowd", "precip"]
 
@@ -51,6 +52,7 @@ class HourlyObservation:
     wind_direction_deg: float | None
     gust_kt: float | None
     present_weather: str | None
+    sky_cover: str | None = None
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,7 @@ def parse_hourly(
             wind_direction_deg=_reading(row["drct"], url),
             gust_kt=_reading(row["gust"], url),
             present_weather=None if row["wxcodes"] == MISSING else row["wxcodes"],
+            sky_cover=_sky_cover(row),
         )
         for row in _rows(body, url, HOURLY_COLUMNS, (station,))
     )
@@ -164,6 +167,12 @@ def _rows(
                 url, f"row for station {row['station']!r}, asked for {', '.join(stations)}"
             )
         yield row
+
+
+def _sky_cover(row: dict[str, str]) -> str | None:
+    """The layers' codes, lowest first, space-separated; None when no layer has one."""
+    codes = [row[layer].strip() for layer in SKY_LAYERS]
+    return " ".join(c for c in codes if c not in ("", MISSING)) or None
 
 
 def _reading(text: str, url: str) -> float | None:

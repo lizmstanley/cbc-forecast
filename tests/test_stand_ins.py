@@ -56,7 +56,7 @@ def _hours(start_hour: int, count: int, **changes: object) -> list[Hour]:
     ]
 
 
-def test_the_count_hours_give_the_low_high_strongest_wind_and_heaviest_weather() -> None:
+def test_the_count_hours_give_the_low_high_wind_range_and_heaviest_weather() -> None:
     night = Hour(datetime(2024, 12, 14, 9, tzinfo=UTC), -30.0, 60.0, Conditions(HEAVY, HEAVY, True))
 
     values = count_day_stand_ins([night, *_hours(7, 10)], COUNT_DATE, CENTRAL, 3.0)
@@ -65,6 +65,7 @@ def test_the_count_hours_give_the_low_high_strongest_wind_and_heaviest_weather()
         "low_f": 10.0,
         "high_f": 19.0,
         "max_wind_mph": 14.0,
+        "min_wind_mph": 5.0,
         "snow_falling": LIGHT,
         "rain_falling": NONE,
         "fog": 0.0,
@@ -112,7 +113,9 @@ def test_recent_effort_is_the_log_of_the_last_five_counts_with_a_value() -> None
 
 
 def test_the_stand_in_vector_adds_offsets_and_leaves_ice_unknown() -> None:
-    vector = stand_in_vector({"low_f": 10.0}, {"low_f": -2.0}, {"log_foot_hours": 3.0})
+    vector = stand_in_vector(
+        {"low_f": 10.0}, {"low_f": -2.0}, {"log_foot_hours": 3.0}, SHARED_TERMS
+    )
 
     by_term = dict(zip(SHARED_TERMS, vector, strict=True))
     assert by_term["low_f"] == 8.0
@@ -123,7 +126,7 @@ def test_the_stand_in_vector_adds_offsets_and_leaves_ice_unknown() -> None:
 def test_checks_with_no_counts_to_compare_come_back_empty() -> None:
     recorded = {2000: {"low_f": 1.0}, 2001: {"low_f": 2.0}}
 
-    checks = check_stand_ins(recorded, recorded, {})
+    checks = check_stand_ins(recorded, recorded, {}, SHARED_TERMS)
 
     assert checks.terms["low_f"].counts == 2
     assert checks.terms["high_f"].counts == 0

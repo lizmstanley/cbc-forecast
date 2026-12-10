@@ -552,6 +552,74 @@ Far more effects become clear than stop. So Michigan doesn't turn Bloomington's 
 
 **The pick: Minnesota, Wisconsin, and Iowa stay.** No added set beats A by the rule above, so the forecast keeps run A, and Bloomington's model file and the numbers above stay as they were. C comes closest, but a gain of 0.003 in numbers with a range from -0.008 to +0.002 can't be told from noise on 50 counts.
 
+#### Cloud, wind direction, and weakest wind, tested
+
+[`pooled_fit_cloud_cover.json`](../results/pooled_fit_cloud_cover.json), [`pooled_fit_wind_direction.json`](../results/pooled_fit_wind_direction.json), and [`pooled_fit_min_wind.json`](../results/pooled_fit_min_wind.json), from `cbc-forecast pooled-fit --add-weather`, each compared with [`pooled_fit.json`](../results/pooled_fit.json) by `cbc-forecast compare-pooled` (see the [README](../README.md#learn-weather-from-nearby-circles)).
+
+The download has three more of the counters' weather fields the fit above leaves out. Each was added to run A as its own shared weather term, with its open-water effect for waterfowl and gulls, and run on the same circles and counts:
+
+- **Cloud cover.** The morning and afternoon cloud, each 0 clear, 1 partly clear or partly cloudy, 2 cloudy, averaged over the two. Fog and local fog count as cloudy, since they hide the sky the same way.
+- **Wind direction.** The compass point as its north part and east part, the cosine and sine of the direction it blows from, so north and northwest sit next to each other instead of at two ends of a scale. Calm and variable are 0 on both.
+- **Weakest wind.** The weakest wind the counters recorded.
+
+A value a count lacks takes the mean of the fitted counts, as above.
+
+**The rule, set before the runs.** A term ships when the fit with it, fed the forecast stand-ins at the forecast strength, scores no worse than run A on both chances and numbers over the same 50 held-out counts. The cloud and weakest-wind runs picked 100 for chances and 300 for numbers in all 50 years, as A did. The direction run picked 300 for chances in 2 years and 100 for numbers in 1; its forecast strengths stayed 100 and 300.
+
+**Stand-ins.** Each takes the same count hours, 7 a.m. to 5 p.m., from the airport reports, and in a forecast from NWS or Open-Meteo:
+
+- Cloud: each report's highest-coverage sky layer, clear or few 0, scattered 1, broken, overcast, or a sky hidden by fog 2. A forecast's sky cover percent is 0 at 25% or less, 1 at 50% or less, else 2. An hour with fog counts as cloudy. An hour whose sky code is unreadable is skipped. Each half of the count hours takes its mean, rounded to the nearest level with a half rounding up, and the two halves are averaged, as the counters' fields are.
+- Direction: the count hours' winds added as arrows, each as long as its speed, and the sum snapped to the nearest of 8 compass points. Calm only when every count hour is calm.
+- Weakest wind: the weakest sustained wind in the count hours.
+
+How far each was from what Bloomington's counters recorded:
+
+| Counters' field | Counts with both | Matched | Counters recorded some | Stand-in had some |
+|---|---|---|---|---|
+| Cloud cover (0, 0.5, 1, 1.5, 2) | 47 | 22 | 38 | 42 |
+
+| Counters' field | Counts with both | Counters calm or variable | Stand-in calm | Same point | Within one point |
+|---|---|---|---|---|---|
+| Wind direction | 47 | 17 | 0 | 15 | 22 |
+
+| Counters' field | Mean absolute error | Counters minus stand-in, mean | Error with that offset added | Offset used |
+|---|---|---|---|---|
+| Weakest wind | 3.6 mph | -2.0 mph | 3.6 mph | no |
+
+The counters call 17 of 47 counts calm or variable, and the airport never has every count hour calm. Of the 30 with a direction, 15 match the airport's point and 22 are within one.
+
+**Scores on the same 50 counts.** Lower is better:
+
+| | A | A plus cloud | A plus direction | A plus weakest wind |
+|---|---|---|---|---|
+| Chances, recorded weather | 0.1482 | 0.1484 | 0.1484 | 0.1483 |
+| Chances, stand-ins | 0.1471 | 0.1472 | 0.1475 | 0.1475 |
+| Numbers, recorded weather | 0.723 | 0.725 | 0.721 | 0.723 |
+| Numbers, stand-ins | 0.736 | 0.737 | 0.732 | 0.735 |
+
+**Year by year, with the stand-ins:**
+
+| Compared | Chances: mean difference (95% range) | Numbers: mean difference (95% range) | Ships? |
+|---|---|---|---|
+| Cloud minus A | +0.0001 (-0.0001 to +0.0003) | +0.0010 (-0.0010 to +0.0028) | no |
+| Direction minus A | +0.0004 (-0.0000 to +0.0009) | -0.0040 (-0.0106 to +0.0033) | no |
+| Weakest wind minus A | +0.0004 (-0.0000 to +0.0008) | -0.0012 (-0.0040 to +0.0017) | no |
+
+None ships. Cloud cover does slightly worse on both. Wind direction and the weakest wind help numbers a little and cost chances a little, and the rule takes neither trade. Each change is a few ten-thousandths for chances and a few thousandths for numbers, within the noise on 50 counts.
+
+**Clear regional effects.** Clear as above, adjusted over every effect in each run. Clear lower and clear higher:
+
+| Input | Chances | Numbers |
+|---|---|---|
+| Cloud cover | 0, 0 | 1, 7 |
+| Wind from the north | 0, 1 | 0, 1 |
+| Wind from the east | 0, 0 | 1, 0 |
+| Weakest wind | 2, 0 | 5, 2 |
+
+Cloudy days go with more Blue Jays, juncos, cardinals, doves, Downy and Hairy Woodpeckers, and Northern Shrikes counted, and fewer Red-tailed Hawks. A north wind goes with more Merlins found and counted. A light wind goes with more owls: the weakest wind lowers the chances and numbers of Barred and Great Horned Owls. In that run, the strongest wind's 20 clear effects on numbers fall to 10, since the two winds share much of their signal. No open-water effect of the new terms is clear. Adding a term also moves a few clear effects of the others: 2 to 5 gull, waterfowl, or snow effects clear in A stop being clear in each run, and none flips sign.
+
+**The pick: run A stays.** The forecast and Bloomington's model file keep the 13 terms above. `pooled_fit.json` is run A again, with the same scores, now listing its terms.
+
 > CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
 
 ## Known limits

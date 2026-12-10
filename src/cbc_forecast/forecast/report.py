@@ -28,7 +28,6 @@ from cbc_forecast.model.candidates import (
 from cbc_forecast.model.numbers import MIN_YEARS_COUNTED
 from cbc_forecast.pooled.iemre import CREDIT as IEMRE_CREDIT
 from cbc_forecast.pooled.iemre import DAYS_BEFORE_COUNT
-from cbc_forecast.pooled.table import WEATHER_TERMS
 
 AUDUBON_SOURCE = (
     "Bird data: the National Audubon Society's Christmas Bird Count"
@@ -102,15 +101,18 @@ class AddedInput:
 class PooledInputs:
     """What the pooled fit took for the count.
 
+    @param terms: the weather terms the pooled fit learned.
     @param weather: each weather term's forecast stand-in, by name, before any offset; a term
         absent had too few hours and sat at the region's mean.
-    @param conditions_from: the forecast snow, rain, and fog came from.
+    @param conditions_from: the forecast snow, rain, fog, cloud cover, and wind direction came
+        from.
     @param water_ice: each water ice term's estimated level, 0 open to 3 frozen, by name; a
         term absent sat at the region's mean.
     @param lakes_frozen: by water ice term, the share of the circle's tracked lakes DNR
         reported frozen the day before, for the terms whose estimate took it.
     """
 
+    terms: tuple[str, ...]
     weather: Mapping[str, float]
     conditions_from: tuple[Provider, ...]
     chance_strength: float
@@ -244,7 +246,7 @@ def _pooled_json(pooled: PooledInputs) -> dict[str, object]:
     return {
         "inputs": {
             term: None if term not in pooled.weather else round(pooled.weather[term], 1)
-            for term in WEATHER_TERMS
+            for term in pooled.terms
         },
         "conditions_from": list(pooled.conditions_from),
         "strength": {"chances": pooled.chance_strength, "numbers": pooled.number_strength},
@@ -644,7 +646,7 @@ def _pooled_markdown(pooled: PooledInputs | None) -> list[str]:
     if pooled is None:
         return []
     known = ", ".join(
-        f"{term} {pooled.weather[term]:.1f}" for term in WEATHER_TERMS if term in pooled.weather
+        f"{term} {pooled.weather[term]:.1f}" for term in pooled.terms if term in pooled.weather
     )
     return [
         "*Pooled weather fit*: weather and effort effects learned from nearby circles, with this"

@@ -24,7 +24,7 @@ from cbc_forecast.pooled.fit import (
     transferred_terms,
 )
 from cbc_forecast.pooled.solve import Array, Family
-from cbc_forecast.pooled.table import SHARED_TERMS, RegionTable
+from cbc_forecast.pooled.table import RegionTable
 
 logger = logging.getLogger(__name__)
 
@@ -150,8 +150,8 @@ def pooled_validation(
     @param chances: the species to fit chances for; `chance_species` on `circle_rows`.
     @param numbers: the species to fit numbers for; `number_species` on `circle_rows`.
     @param groups: species group by species; waterfowl and gulls get the open-water terms.
-    @param stand_ins: by count year, the `SHARED_TERMS` values a forecast would have had for
-        the circle's count, NaN where unknown; a year not given has none known. Each pooled
+    @param stand_ins: by count year, the table's shared term values a forecast would have had
+        for the circle's count, NaN where unknown; a year not given has none known. Each pooled
         strength also predicts each held-out count from them, as `stand_in_version`.
     """
     own = circle_rows(table, code)
@@ -165,7 +165,7 @@ def pooled_validation(
     for held_out in (None, *sorted(set(table.year.tolist()))):
         fold = make_fold(table, held_out)
         if held_out is None:
-            spread = dict(zip(SHARED_TERMS, (float(v) for v in fold.spread), strict=True))
+            spread = dict(zip(table.terms, (float(v) for v in fold.spread), strict=True))
         for accumulator in families.values():
             accumulator.add_regional(fold)
         logger.info("pooled fit: region without %s", "no year" if held_out is None else held_out)
@@ -246,7 +246,7 @@ class _Accumulator:
         table_row = int(
             np.flatnonzero((self.table.circle == circle) & (self.table.year == year))[0]
         )
-        stand_in = self.stand_ins.get(year, np.full(len(SHARED_TERMS), np.nan))
+        stand_in = self.stand_ins.get(year, np.full(len(self.table.terms), np.nan))
         for i, (s, is_water) in enumerate(zip(self.index, self.is_water, strict=True)):
             data = circle_data(self.table, fold, circle, s, self.family, is_water)
             regional = self.regional[year][i]
@@ -262,7 +262,12 @@ class _Accumulator:
                 self.versions[name][row, i] = f.predict(features[held], self.family)
             forecast = np.r_[
                 transferred_row(
-                    stand_in, fold.mean, fold.spread, fold.open_share[table_row], is_water
+                    stand_in,
+                    fold.mean,
+                    fold.spread,
+                    fold.open_share[table_row],
+                    is_water,
+                    self.table.terms,
                 ),
                 features[held, data.transferred.shape[1] :],
             ]
@@ -321,7 +326,7 @@ class _Accumulator:
             history=self.history,
             versions=self.versions,
             chosen=tuple(self.chosen),
-            terms=tuple(transferred_terms(w) for w in self.is_water),
+            terms=tuple(transferred_terms(self.table.terms, w) for w in self.is_water),
             effects=tuple(self.regional[None]),
             jackknife=tuple(jackknife),
             circles=tuple(self.circles),

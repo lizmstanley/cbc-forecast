@@ -43,6 +43,8 @@ TEMPERATURE = Variable("temperature_2m", "°F", is_amount=False)
 WIND_SPEED = Variable("wind_speed_10m", "mp/h", is_amount=False)
 PRECIPITATION = Variable("precipitation", "inch", is_amount=True)
 SNOWFALL = Variable("snowfall", "inch", is_amount=True)
+CLOUD_COVER = Variable("cloud_cover", "%", is_amount=False)
+WIND_DIRECTION = Variable("wind_direction_10m", "°", is_amount=False)
 WEATHER_CODE = "weather_code"
 # WMO weather codes: fog, then drizzle, rain, and showers, then snow, each with its level.
 FOG_CODES = frozenset({45, 48})
@@ -71,7 +73,20 @@ def forecast_url(lat: float, lon: float) -> str:
         "latitude": f"{lat:.4f}",
         "longitude": f"{lon:.4f}",
         "hourly": ",".join(
-            (*(v.key for v in (TEMPERATURE, WIND_SPEED, PRECIPITATION, SNOWFALL)), WEATHER_CODE)
+            (
+                *(
+                    v.key
+                    for v in (
+                        TEMPERATURE,
+                        WIND_SPEED,
+                        PRECIPITATION,
+                        SNOWFALL,
+                        CLOUD_COVER,
+                        WIND_DIRECTION,
+                    )
+                ),
+                WEATHER_CODE,
+            )
         ),
         "temperature_unit": "fahrenheit",
         "wind_speed_unit": "mph",
@@ -100,7 +115,24 @@ def parse_forecast(body: bytes, url: str) -> HourlyForecast:
         precip_in=_values(hourly, units, times, PRECIPITATION, url),
         snowfall_in=_values(hourly, units, times, SNOWFALL, url),
         conditions=_conditions(hourly, times),
+        sky_cover=_pooled_only(hourly, units, times, CLOUD_COVER, url),
+        wind_direction_deg=_pooled_only(hourly, units, times, WIND_DIRECTION, url),
     )
+
+
+def _pooled_only(
+    hourly: Mapping[str, object],
+    units: Mapping[str, object],
+    times: list[datetime],
+    variable: Variable,
+    url: str,
+) -> dict[datetime, float]:
+    """A variable only the pooled forecast reads, so one that is missing or doesn't parse
+    leaves its hours out instead of stopping the forecast."""
+    try:
+        return _values(hourly, units, times, variable, url)
+    except OpenMeteoFormatError:
+        return {}
 
 
 def _conditions(hourly: Mapping[str, object], times: list[datetime]) -> dict[datetime, Conditions]:

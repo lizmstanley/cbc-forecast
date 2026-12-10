@@ -80,13 +80,14 @@ def test_the_example_model_is_downloaded_once_a_day(tmp_path: Path) -> None:
 
 def _iem_hourly(url: str) -> bytes:
     """20 °F and 5 kt at MSP every hour from the window's start until NOW; none at FCM."""
-    header = "station,valid,tmpf,sknt,drct,gust,wxcodes\n"
+    header = "station,valid,tmpf,sknt,drct,gust,wxcodes,skyc1,skyc2,skyc3,skyc4\n"
     if "station=MSP" not in url:
         return header.encode()
     start = datetime(2026, 12, 5, 6, tzinfo=UTC)
     hours = int((NOW - start) / timedelta(hours=1))
     rows = (
-        f"MSP,{start + timedelta(hours=h):%Y-%m-%d %H:%M},20.00,5.00,M,M,M\n" for h in range(hours)
+        f"MSP,{start + timedelta(hours=h):%Y-%m-%d %H:%M},20.00,5.00,M,M,M,M,M,M,M\n"
+        for h in range(hours)
     )
     return (header + "".join(rows)).encode()
 

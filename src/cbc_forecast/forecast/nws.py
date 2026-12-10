@@ -41,6 +41,8 @@ PRECIPITATION = Layer(
     "quantitativePrecipitation", "wmoUnit:mm", lambda mm: mm / MM_PER_INCH, is_amount=True
 )
 SNOWFALL = Layer("snowfallAmount", "wmoUnit:mm", lambda mm: mm / MM_PER_INCH, is_amount=True)
+SKY_COVER = Layer("skyCover", "wmoUnit:percent", float, is_amount=False)
+WIND_DIRECTION = Layer("windDirection", "wmoUnit:degree_(angle)", float, is_amount=False)
 WEATHER = "weather"
 # Coverages that say only that weather may come; an hour with nothing likelier reads as clear.
 UNLIKELY_COVERAGES = frozenset({"slight_chance", "chance", "isolated", "scattered", "few"})
@@ -59,6 +61,9 @@ class HourlyForecast:
     An amount (precipitation, snowfall) given over several hours is split evenly across them.
 
     @param conditions: each hour's snow, rain, and fog, where the forecast gives them.
+    @param sky_cover: each hour's percent of sky covered, where the forecast gives it.
+    @param wind_direction_deg: where each hour's wind blows from, in degrees clockwise from
+        north, where the forecast gives it.
     @param long_range_from: for each layer extended past the NWS forecast, by field name, the
         first hour taken from the longer-range forecast; empty for the NWS forecast alone.
     """
@@ -68,6 +73,8 @@ class HourlyForecast:
     precip_in: HourlyValues
     snowfall_in: HourlyValues
     conditions: Mapping[datetime, Conditions] = field(default_factory=dict)
+    sky_cover: HourlyValues = field(default_factory=dict)
+    wind_direction_deg: HourlyValues = field(default_factory=dict)
     long_range_from: Mapping[str, datetime] = field(default_factory=dict)
 
 
@@ -105,6 +112,8 @@ def parse_grid_data(body: bytes, url: str) -> HourlyForecast:
         precip_in=_hourly(properties, PRECIPITATION, url),
         snowfall_in=_hourly(properties, SNOWFALL, url),
         conditions=_conditions(properties, url),
+        sky_cover=_pooled_only(properties, SKY_COVER, url),
+        wind_direction_deg=_pooled_only(properties, WIND_DIRECTION, url),
     )
 
 
@@ -154,6 +163,15 @@ def _hourly(properties: Mapping[str, object], layer: Layer, url: str) -> dict[da
     if not hourly:
         raise NwsFormatError(url, f"no {layer.key} values")
     return hourly
+
+
+def _pooled_only(properties: Mapping[str, object], layer: Layer, url: str) -> HourlyValues:
+    """A layer only the pooled forecast reads, so one that is missing or doesn't parse leaves
+    its hours out instead of stopping the forecast."""
+    try:
+        return _hourly(properties, layer, url)
+    except NwsFormatError:
+        return {}
 
 
 def _conditions(properties: Mapping[str, object], url: str) -> dict[datetime, Conditions]:

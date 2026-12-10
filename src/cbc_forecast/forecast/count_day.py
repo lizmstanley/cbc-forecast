@@ -17,11 +17,13 @@ from cbc_forecast.forecast.nws import (
     local_day,
     local_midnight,
 )
-from cbc_forecast.pooled.stand_ins import Hour, count_day_stand_ins
+from cbc_forecast.pooled.stand_ins import Hour, count_day_stand_ins, percent_sky
 
 # The same rule as airport_weather_on: a day with fewer hours gets no low, high, or mean.
 MIN_HOURS = 20
 FREEZING_F = 32.0
+# Layers read only over the count hours: each comes whole from one forecast.
+COUNT_HOUR_LAYERS = ("conditions", "sky_cover", "wind_direction_deg")
 # NWS stations read daily snow depth at 12Z (6 AM Central in winter), so the count day's
 # depth is the depth as counters head out.
 SNOW_DEPTH_READ_AT = time(12, tzinfo=UTC)
@@ -156,20 +158,24 @@ def extend(
     precip, precip_from = _extend_layer(needs["precip_in"], long_range.precip_in, count_day_start)
     snowfall, snowfall_from = _extend_layer(needs["snowfall_in"], long_range.snowfall_in, snow_time)
     count_hours = _count_hours(count_date, zone)
-    is_nws_conditions = all(hour in nws.conditions for hour in count_hours)
+    sources = {
+        name: nws if all(hour in getattr(nws, name) for hour in count_hours) else long_range
+        for name in COUNT_HOUR_LAYERS
+    }
     starts = {
         "temperature_f": temperature_from,
         "wind_mph": wind_from,
         "precip_in": precip_from,
         "snowfall_in": snowfall_from,
-        "conditions": None if is_nws_conditions else count_hours[0],
-    }
+    } | {name: count_hours[0] for name, source in sources.items() if source is long_range}
     return HourlyForecast(
         temperature_f=temperature,
         wind_mph=wind,
         precip_in=precip,
         snowfall_in=snowfall,
-        conditions=nws.conditions if is_nws_conditions else long_range.conditions,
+        conditions=sources["conditions"].conditions,
+        sky_cover=sources["sky_cover"].sky_cover,
+        wind_direction_deg=sources["wind_direction_deg"].wind_direction_deg,
         long_range_from={name: start for name, start in starts.items() if start is not None},
     )
 
@@ -183,22 +189,42 @@ def forecast_stand_ins(
 ) -> dict[str, float]:
     """The count's weather as the pooled fit reads it, from `count_day_stand_ins`: observed
     count-day hours where there are any, forecast hours for the rest, and the forecast's
-    conditions. A term with too few hours is absent."""
+    conditions, sky cover, and wind direction. A term with too few hours is absent.
+
+    An observed hour takes no forecast direction, so each hour's speed and direction
+    come from one source.
+    """
     temperatures = {**forecast.temperature_f, **observed.temperature_f}
     winds = {**forecast.wind_mph, **observed.wind_mph}
+    skies = {hour: percent_sky(percent) for hour, percent in forecast.sky_cover.items()}
+    every_hour = temperatures.keys() | winds.keys() | forecast.conditions.keys() | skies.keys()
     hours = [
-        Hour(hour, temperatures.get(hour), winds.get(hour), forecast.conditions.get(hour))
-        for hour in sorted(temperatures.keys() | winds.keys() | forecast.conditions.keys())
+        Hour(
+            hour,
+            temperatures.get(hour),
+            winds.get(hour),
+            forecast.conditions.get(hour),
+            skies.get(hour),
+            None if hour in observed.wind_mph else forecast.wind_direction_deg.get(hour),
+        )
+        for hour in sorted(every_hour)
         if local_day(hour, zone) == count_date
     ]
     return count_day_stand_ins(hours, count_date, zone, weather.snow_depth_in)
 
 
 def conditions_from(forecast: HourlyForecast) -> tuple[Provider, ...]:
-    """The forecast the count's conditions came from."""
-    if "conditions" in forecast.long_range_from:
-        return (Provider.OPEN_METEO,)
-    return (Provider.NWS,)
+    """The forecasts the count's conditions, sky cover, and wind direction came from, NWS
+    first."""
+    is_long_range = [name in forecast.long_range_from for name in COUNT_HOUR_LAYERS]
+    return tuple(
+        provider
+        for provider, is_used in (
+            (Provider.NWS, not all(is_long_range)),
+            (Provider.OPEN_METEO, any(is_long_range)),
+        )
+        if is_used
+    )
 
 
 def count_day_weather(

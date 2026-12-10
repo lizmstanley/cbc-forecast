@@ -48,11 +48,13 @@ def _store(
     direction: float = 0.0,
     gust_kt: float | None = None,
     codes: str | None = None,
+    sky: str | None = None,
 ) -> None:
     """Made-up reports at :53 past each local hour, 10 kt wind."""
     conn.cursor().executemany(
         "INSERT INTO public.weather_hourly (station, observed_at, temperature_f, wind_speed_kt,"
-        " wind_direction_deg, gust_kt, present_weather) VALUES (%s, %s, 20, 10, %s, %s, %s)",
+        " wind_direction_deg, gust_kt, present_weather, sky_cover)"
+        " VALUES (%s, %s, 20, 10, %s, %s, %s, %s)",
         [
             (
                 station,
@@ -60,6 +62,7 @@ def _store(
                 direction,
                 gust_kt,
                 codes,
+                sky,
             )
             for hour in hours
         ],
@@ -99,8 +102,9 @@ def test_past_stand_ins_take_each_term_from_the_first_station_with_enough_count_
     conn: psycopg.Connection,
 ) -> None:
     # MSP reported only three count hours, too few; FCM reported all of them.
-    _store(conn, "MSP", COUNT_DATE, range(7, 10), codes="+SN")
-    _store(conn, "FCM", COUNT_DATE, range(7, 17), codes="-SN FG")
+    _store(conn, "MSP", COUNT_DATE, range(7, 10), codes="+SN", sky="OVC")
+    _store(conn, "FCM", COUNT_DATE, range(7, 12), direction=90.0, codes="-SN", sky="FEW SCT")
+    _store(conn, "FCM", COUNT_DATE, range(12, 17), direction=90.0, codes="-SN FG", sky="FEW")
     conn.execute(
         "UPDATE public.weather_hourly SET temperature_f = 5 WHERE station = 'FCM'"
         " AND observed_at = %s",
@@ -119,9 +123,13 @@ def test_past_stand_ins_take_each_term_from_the_first_station_with_enough_count_
             "low_f": 5.0,
             "high_f": 20.0,
             "max_wind_mph": pytest.approx(10 * KNOTS_TO_MPH),
+            "min_wind_mph": pytest.approx(10 * KNOTS_TO_MPH),
             "snow_falling": 1.0,
             "rain_falling": 0.0,
             "fog": 1.0,
+            "cloud_cover": 1.5,
+            "wind_from_north": pytest.approx(0.0),
+            "wind_from_east": 1.0,
             "snow_depth_in": 4.0,
         }
     }
@@ -135,4 +143,4 @@ def test_past_reports_with_no_wind_direction_give_no_conditions(
 
     past = load_past_stand_ins(conn, CIRCLE_ID, EXAMPLE_CIRCLE)
 
-    assert set(past[2024]) == {"low_f", "high_f", "max_wind_mph"}
+    assert set(past[2024]) == {"low_f", "high_f", "max_wind_mph", "min_wind_mph"}

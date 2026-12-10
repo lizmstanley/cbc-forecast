@@ -5,21 +5,28 @@ import numpy as np
 from numpy.typing import NDArray
 
 from cbc_forecast.pooled.solve import Array, Design, Family, Penalty, fit, fit_one, mean_response
-from cbc_forecast.pooled.table import SHARED_TERMS, WEATHER_TERMS, RegionTable
+from cbc_forecast.pooled.table import EFFORT_TERMS, RegionTable
 
 # The current model's strengths on standardized inputs: C = 0.1 and ridge alpha = 10.
 PENALTY = 10.0
 # Weak, so a circle that found a species on every count still has a finite baseline.
 INTERCEPT_PENALTY = 0.1
 MIN_CIRCLE_COUNTS = 10
-WEATHER = len(WEATHER_TERMS)
 
 
-def transferred_terms(is_water: bool) -> tuple[str, ...]:
+def transferred_terms(terms: Sequence[str], is_water: bool) -> tuple[str, ...]:
     """The inputs whose regional effects a circle's fit shrinks toward: weather and effort,
-    and for a water species, each weather input times the circle's open-water share."""
-    interactions = tuple(f"{t}_x_open_water" for t in WEATHER_TERMS) if is_water else ()
-    return (*SHARED_TERMS, *interactions)
+    and for a water species, each weather input times the circle's open-water share.
+
+    @param terms: the shared terms, weather first, as `pooled_terms` gives them.
+    """
+    weather = terms[: _weather_count(terms)]
+    interactions = tuple(f"{t}_x_open_water" for t in weather) if is_water else ()
+    return (*terms, *interactions)
+
+
+def _weather_count(terms: Sequence[str]) -> int:
+    return sum(t not in EFFORT_TERMS for t in terms)
 
 
 @dataclass(frozen=True)
@@ -27,14 +34,16 @@ class Fold:
     """The region with one count year left out of everything fitted: the rows, their
     histories, the inputs' standardization, and each circle's open-water share.
 
+    @param terms: the table's shared terms.
     @param fitted: rows fitted in this fold: not in the held-out year, with a history.
-    @param z: row, then `SHARED_TERMS`: standardized on the fitted rows, unknown values at 0,
+    @param z: row, then `terms`: standardized on the fitted rows, unknown values at 0,
         the fitted rows' mean.
     @param open_share: each row's circle's share of fitted counts with moving water open or
         partly open, less the mean over circles.
     """
 
     held_out: int | None
+    terms: tuple[str, ...]
     fitted: NDArray[np.bool_]
     z: Array
     open_share: Array
@@ -54,6 +63,7 @@ def make_fold(table: RegionTable, held_out: int | None) -> Fold:
     z = np.nan_to_num((table.shared - mean) / spread, nan=0.0)
     return Fold(
         held_out,
+        table.terms,
         fitted,
         z,
         _open_share(table, fitted),
@@ -84,7 +94,7 @@ def _known_mean(values: Array) -> Array:
 def regional_fit(
     table: RegionTable, fold: Fold, species: int, family: Family, is_water: bool
 ) -> Array:
-    """The species' regional effects of `transferred_terms(is_water)`, per standard deviation.
+    """The species' regional effects of `transferred_terms`, per standard deviation.
 
     Fits the fold's rows of each circle that found the species on one of them and has at least
     `MIN_CIRCLE_COUNTS`; each circle has its own baseline and its own log(participants) effect.
@@ -92,7 +102,7 @@ def regional_fit(
     """
     rows = _regional_rows(table, fold, species)
     if not rows.any():
-        return np.zeros(len(transferred_terms(is_water)))
+        return np.zeros(len(transferred_terms(table.terms, is_water)))
     circles = table.circle[rows]
     group = np.cumsum(np.r_[0, circles[1:] != circles[:-1]]).astype(np.intp)
     participants = table.log_participants[rows]
@@ -263,18 +273,24 @@ def circle_predict(
 
 
 def transferred_row(
-    values: Array, mean: Array, spread: Array, open_share: float, is_water: bool
+    values: Array,
+    mean: Array,
+    spread: Array,
+    open_share: float,
+    is_water: bool,
+    terms: Sequence[str],
 ) -> Array:
-    """`SHARED_TERMS` values as transferred terms, standardized by `mean` and `spread`; an
+    """Shared term values as transferred terms, standardized by `mean` and `spread`; an
     unknown value (NaN) sits at the mean.
 
+    @param values: by `terms`, as `pooled_terms` gives them.
     @param open_share: the circle's open-water share less the mean over circles, as `Fold`
         gives it.
     """
     z = np.nan_to_num((values - mean) / spread, nan=0.0)
     if not is_water:
         return z
-    return np.asarray(np.r_[z, z[:WEATHER] * open_share])
+    return np.asarray(np.r_[z, z[: _weather_count(terms)] * open_share])
 
 
 def _local_values(data: CircleData, history: Array) -> Array:
@@ -285,7 +301,7 @@ def _transferred(fold: Fold, rows: NDArray[np.bool_], is_water: bool) -> Array:
     z = fold.z[rows]
     if not is_water:
         return z
-    return np.column_stack([z, z[:, :WEATHER] * fold.open_share[rows, None]])
+    return np.column_stack([z, z[:, : _weather_count(fold.terms)] * fold.open_share[rows, None]])
 
 
 def _history(fold: Fold, family: Family) -> Array:

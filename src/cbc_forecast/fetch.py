@@ -1,3 +1,4 @@
+import hashlib
 import http.client
 import logging
 import re
@@ -8,6 +9,10 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
+
+# File systems allow 255 bytes, less the suffix of a download in progress.
+MAX_NAME_LENGTH = 240
+HASH_LENGTH = 16
 
 logger = logging.getLogger(__name__)
 
@@ -181,6 +186,11 @@ class CachedFetcher:
 
 
 def cache_file_name(url: str) -> str:
-    """One flat file name per URL, readable and safe on any file system."""
+    """One flat file name per URL, readable and safe on any file system. A name past
+    `MAX_NAME_LENGTH` keeps its start and ends in a hash of the whole URL."""
     parts = urlsplit(url)
-    return re.sub(r"[^A-Za-z0-9.=-]+", "_", f"{parts.netloc}/{parts.path}?{parts.query}")
+    name = re.sub(r"[^A-Za-z0-9.=-]+", "_", f"{parts.netloc}/{parts.path}?{parts.query}")
+    if len(name) <= MAX_NAME_LENGTH:
+        return name
+    digest = hashlib.sha256(url.encode()).hexdigest()[:HASH_LENGTH]
+    return f"{name[: MAX_NAME_LENGTH - HASH_LENGTH - 1]}_{digest}"

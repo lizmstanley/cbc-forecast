@@ -224,6 +224,9 @@ class CountDayWeather:
     @param snow_falling: the heaviest snow any party reported, from `FALL_LEVELS`.
     @param rain_falling: the heaviest rain any party reported, from `FALL_LEVELS`.
     @param fog: whether either half day was foggy.
+    @param min_wind_mph: the weakest wind.
+    @param wind_direction: the day's one wind direction, as `WIND_DIRECTIONS` names it.
+    @param cloud: the morning's and the afternoon's cloud, as `CLOUD` names it.
     """
 
     low_f: int | None
@@ -235,6 +238,9 @@ class CountDayWeather:
     snow_falling: str | None
     rain_falling: str | None
     fog: bool | None
+    min_wind_mph: int | None = None
+    wind_direction: str | None = None
+    cloud: tuple[str | None, str | None] = (None, None)
 
 
 @dataclass(frozen=True)
@@ -479,7 +485,7 @@ def _region_weather(download: Path, codes: Set[str]) -> dict[tuple[str, int], Co
 
 def _count_day_weather(row: Row) -> CountDayWeather:
     halves = ("AM", "PM")
-    fog = [_coded(row, f"{half} CLOUD", CLOUD) for half in halves]
+    am, pm = (_coded(row, f"{half} CLOUD", CLOUD) for half in halves)
     return CountDayWeather(
         low_f=_whole(_number(row, "MIN TEMP")),
         high_f=_whole(_number(row, "MAX TEMP")),
@@ -489,9 +495,10 @@ def _count_day_weather(row: Row) -> CountDayWeather:
         moving_water=_coded(row, "MOVING WATER", WATER),
         snow_falling=_heaviest(_fall_level(row, f"{half} SNOW COND NAMES") for half in halves),
         rain_falling=_heaviest(_fall_level(row, f"{half} RAIN COND NAMES") for half in halves),
-        fog=None
-        if all(cloud is None for cloud in fog)
-        else any(cloud in ("fog", "local_fog") for cloud in fog),
+        fog=None if am is None and pm is None else "fog" in (am, pm) or "local_fog" in (am, pm),
+        min_wind_mph=_wind(row, "MIN WIND"),
+        wind_direction=_coded(row, "WIND DIRECTION", WIND_DIRECTIONS),
+        cloud=(am, pm),
     )
 
 

@@ -12,7 +12,7 @@ from cbc_forecast.model.candidates import LAKES_FROZEN
 from cbc_forecast.pooled.iemre import BEFORE_TERMS
 from cbc_forecast.pooled.solve import Array
 from cbc_forecast.pooled.stand_ins import MIN_CHECKED_COUNTS
-from cbc_forecast.pooled.table import SHARED_TERMS, RegionTable
+from cbc_forecast.pooled.table import RegionTable
 
 COUNT_DAY_TERMS = ("low_f", "high_f", "snow_depth_in")
 WEATHER_INPUTS = (*BEFORE_TERMS, *COUNT_DAY_TERMS)
@@ -176,8 +176,8 @@ def ice_rows(
     table: RegionTable, before: Mapping[tuple[str, int], Mapping[str, float]], term: str
 ) -> IceRows:
     """@param before: `BEFORE_TERMS` values by circle code and count year."""
-    level = table.shared[:, SHARED_TERMS.index(term)]
-    count_day = table.shared[:, [SHARED_TERMS.index(t) for t in COUNT_DAY_TERMS]]
+    level = table.column(term)
+    count_day = table.shared[:, [table.terms.index(t) for t in COUNT_DAY_TERMS]]
     weather = np.full((len(level), len(WEATHER_INPUTS)), np.nan)
     for row, (circle, year) in enumerate(zip(table.circle, table.year, strict=True)):
         values = before.get((table.codes[circle], int(year)))
@@ -190,7 +190,7 @@ def ice_rows(
 def _circle_sums(table: RegionTable, term: str, left_out: int | None) -> tuple[Array, Array]:
     """Each circle's total and number of recorded levels over its fitted counts, leaving out
     the year."""
-    level = table.shared[:, SHARED_TERMS.index(term)]
+    level = table.column(term)
     known = ~np.isnan(level) & (table.year != left_out)
     circles = len(table.codes)
     counts = np.bincount(table.circle[known], minlength=circles).astype(np.float64)
@@ -286,7 +286,7 @@ def check_ice(
         before; empty when it tracks none.
     """
     circle = table.code_index(code)
-    level = table.shared[:, SHARED_TERMS.index(term)]
+    level = table.column(term)
     own = (table.circle == circle) & ~np.isnan(level)
     recorded = dict(zip(table.year[own].tolist(), level[own].tolist(), strict=True))
     years = sorted(own_weather)
@@ -370,7 +370,7 @@ def final_ice_estimate(
     circle = table.code_index(code)
     lakes = None
     if choice.uses_lakes:
-        level = table.shared[:, SHARED_TERMS.index(term)]
+        level = table.column(term)
         own = (table.circle == circle) & ~np.isnan(level)
         recorded = dict(zip(table.year[own].tolist(), level[own].tolist(), strict=True))
         scored = [y for y in sorted(own_weather) if y in recorded]

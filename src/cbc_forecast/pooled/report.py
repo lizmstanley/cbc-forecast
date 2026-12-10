@@ -69,6 +69,7 @@ def pooled_summary(
             for region, c in sorted(cutoffs.items())
         },
         "region": _region(table),
+        "terms": list(table.terms),
         "circle_counts_scored": len(result.chances.years),
         "years_scored": [min(result.chances.years), max(result.chances.years)]
         if result.chances.years
@@ -101,6 +102,7 @@ def _forecast(result: PooledResult, checks: StandInChecks) -> dict[str, Any]:
         },
         "stand_ins": {name: _rounded_fields(asdict(c)) for name, c in checks.terms.items()},
         "conditions": {name: asdict(c) for name, c in checks.levels.items()},
+        "wind_direction": None if checks.direction is None else asdict(checks.direction),
         "water_ice": {
             "inputs": list(ICE_INPUTS),
             "source": IEMRE_CREDIT,

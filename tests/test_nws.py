@@ -171,3 +171,25 @@ def test_a_weather_layer_that_does_not_parse_leaves_conditions_out() -> None:
 
     assert forecast.conditions == {}
     assert forecast.temperature_f
+
+
+def test_sky_cover_and_wind_direction_hold_for_each_hour_of_their_interval() -> None:
+    interval = [{"validTime": "2026-12-18T12:00:00+00:00/PT2H", "value": 90}]
+    body = _grid("skyCover", "wmoUnit:percent", interval)
+    document = json.loads(body)
+    document["properties"]["windDirection"] = {"uom": "wmoUnit:degree_(angle)", "values": interval}
+
+    forecast = parse_grid_data(json.dumps(document).encode(), GRID_URL)
+
+    start = datetime(2026, 12, 18, 12, tzinfo=UTC)
+    assert forecast.sky_cover == {start: 90.0, start.replace(hour=13): 90.0}
+    assert forecast.wind_direction_deg == forecast.sky_cover
+
+
+def test_a_sky_cover_layer_in_another_unit_is_left_out_and_the_rest_parses() -> None:
+    interval = [{"validTime": "2026-12-18T12:00:00+00:00/PT2H", "value": 0.9}]
+
+    forecast = parse_grid_data(_grid("skyCover", "wmoUnit:fraction", interval), GRID_URL)
+
+    assert forecast.sky_cover == {}
+    assert forecast.temperature_f
