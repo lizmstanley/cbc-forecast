@@ -13,10 +13,14 @@ from cbc_forecast.pooled.fit import (
     CircleData,
     Fold,
     circle_data,
+    circle_features,
+    circle_fits,
     circle_predict,
+    local_scale,
     make_fold,
     regional_circles,
     regional_fit,
+    transferred_row,
     transferred_terms,
 )
 from cbc_forecast.pooled.solve import Array, Family
@@ -35,6 +39,18 @@ NESTED = "pooled_nested"
 
 def pooled_version(strength: float) -> str:
     return f"pooled_{strength:g}"
+
+
+def forecast_strength(result: FamilyResult) -> float:
+    """The strength whose pooled fit, fed the weather the counters recorded, scores best over
+    every held-out year: one strength for every year, so a forecast need not pick one."""
+    return min(STRENGTHS, key=lambda s: result.scores(pooled_version(s)))
+
+
+def stand_in_version(strength: float) -> str:
+    """The pooled fit at the strength, its held-out count fed forecast stand-ins for weather
+    and effort."""
+    return f"stand_ins_{strength:g}"
 
 
 @dataclass(frozen=True)
@@ -111,6 +127,7 @@ def pooled_validation(
     chances: Sequence[str],
     numbers: Sequence[str],
     groups: Mapping[str, str],
+    stand_ins: Mapping[int, Array],
 ) -> PooledResult:
     """Holds out each count year in turn, from every circle, and refits the region; then, for
     each of the circle's counts, fits the circle without that year and predicts it.
@@ -124,13 +141,16 @@ def pooled_validation(
     @param chances: the species to fit chances for; `chance_species` on `circle_rows`.
     @param numbers: the species to fit numbers for; `number_species` on `circle_rows`.
     @param groups: species group by species; waterfowl and gulls get the open-water terms.
+    @param stand_ins: by count year, the `SHARED_TERMS` values a forecast would have had for
+        the circle's count, NaN where unknown; a year not given has none known. Each pooled
+        strength also predicts each held-out count from them, as `stand_in_version`.
     """
     own = circle_rows(table, code)
     circle = table.code_index(code)
     scored = sorted(set(table.year[own].tolist()))
     families = {
-        Family.LOGISTIC: _Accumulator(table, Family.LOGISTIC, chances, groups, scored),
-        Family.GAUSSIAN: _Accumulator(table, Family.GAUSSIAN, numbers, groups, scored),
+        family: _Accumulator(table, family, species, groups, scored, stand_ins)
+        for family, species in ((Family.LOGISTIC, chances), (Family.GAUSSIAN, numbers))
     }
     spread: dict[str, float] = {}
     for held_out in (None, *sorted(set(table.year.tolist()))):
@@ -165,17 +185,25 @@ class _Accumulator:
         species: Sequence[str],
         groups: Mapping[str, str],
         scored: Sequence[int],
+        stand_ins: Mapping[int, Array],
     ) -> None:
         self.table = table
         self.family = family
         self.species = tuple(species)
         self.scored = tuple(scored)
+        self.stand_ins = stand_ins
         self.index = [table.species.index(s) for s in species]
         self.is_water = [groups.get(s) in WATER_GROUPS for s in species]
         shape = (len(scored), len(species))
         self.actual = np.zeros(shape)
         self.history = np.zeros(shape)
-        names = (WITHOUT_WEATHER, ALONE, *(pooled_version(s) for s in STRENGTHS), NESTED)
+        names = (
+            WITHOUT_WEATHER,
+            ALONE,
+            *(pooled_version(s) for s in STRENGTHS),
+            NESTED,
+            *(stand_in_version(s) for s in STRENGTHS),
+        )
         self.versions = {name: np.zeros(shape) for name in names}
         self.chosen: list[float] = []
         self.regional: dict[int | None, list[Array]] = {}
@@ -206,18 +234,31 @@ class _Accumulator:
             if other != year
         ]
         errors = np.zeros((len(self.species), len(STRENGTHS)))
+        table_row = int(
+            np.flatnonzero((self.table.circle == circle) & (self.table.year == year))[0]
+        )
+        stand_in = self.stand_ins.get(year, np.full(len(SHARED_TERMS), np.nan))
         for i, (s, is_water) in enumerate(zip(self.index, self.is_water, strict=True)):
             data = circle_data(self.table, fold, circle, s, self.family, is_water)
             regional = self.regional[year][i]
             held = int(np.searchsorted(data.years, year))
             fitted = (data.years != year) & ~np.isnan(outer[:, s])
+            features = circle_features(data, outer[:, s], local_scale(data, outer[:, s], fitted))
             pulls = [None, (PENALTY, np.zeros_like(regional)), *((x, regional) for x in STRENGTHS)]
-            predicted = circle_predict(data, outer[:, s], fitted, held, self.family, pulls)
+            fits = circle_fits(data, features, fitted, self.family, pulls)
             self.actual[row, i] = data.target[held]
             self.history[row, i] = outer[held, s]
             names = (WITHOUT_WEATHER, ALONE, *(pooled_version(x) for x in STRENGTHS))
-            for name, value in zip(names, predicted, strict=True):
-                self.versions[name][row, i] = value
+            for name, f in zip(names, fits, strict=True):
+                self.versions[name][row, i] = f.predict(features[held], self.family)
+            forecast = np.r_[
+                transferred_row(
+                    stand_in, fold.mean, fold.spread, fold.open_share[table_row], is_water
+                ),
+                features[held, data.transferred.shape[1] :],
+            ]
+            for x, f in zip(STRENGTHS, fits[2:], strict=True):
+                self.versions[stand_in_version(x)][row, i] = f.predict(forecast, self.family)
             errors[i] = self._inner_errors(data, inner, i, s, year)
         best = int(np.argmin(errors.mean(axis=0)))
         self.chosen.append(STRENGTHS[best])

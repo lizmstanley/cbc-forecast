@@ -326,7 +326,7 @@ Most details lean the expected way, but none by enough to beat the shuffles. Wit
 
 [`pooled_fit.json`](../results/pooled_fit.json), from `cbc-forecast pooled-fit` (see the [README](../README.md#learn-weather-from-nearby-circles)).
 
-About 50 counts can't separate a real weather effect from noise, which is why weather makes Bloomington's chances worse above. Every other circle in the Audubon download has count-day weather and effort too. So this fit learns the weather and effort effects from many circles, then fits Bloomington leaning on them, and scores that on Bloomington's held-out counts. It doesn't change the forecast.
+About 50 counts can't separate a real weather effect from noise, which is why weather makes Bloomington's chances worse above. Every other circle in the Audubon download has count-day weather and effort too. So this fit learns the weather and effort effects from many circles, then fits Bloomington leaning on them, and scores that on Bloomington's held-out counts. When it still wins fed what a forecast can know, the forecast uses it (see [Forecasting from the pooled fit](#forecasting-from-the-pooled-fit)).
 
 **Circles and counts.** Every circle in Minnesota, Wisconsin, and Iowa with at least 10 fitted counts: 187 circles and 6,557 counts from 1950 to 2024 (62 circles and 2,104 counts in Minnesota, 87 and 3,202 in Wisconsin, 38 and 1,251 in Iowa). A count is fitted when the download gives its field counters, low and high temperature, strongest wind, and snow depth, and the circle has a count before it. 29 counts in 13 circles are left out because each lists the same reported name twice with different numbers, which can't be added up safely. The rest of those circles stay in. The count goes whole, since dropping only that species would read as not found. Each species is fitted on the circles that found it in the years kept, a median of 129 circles and 4,930 counts for chances, and 170 circles and about 6,190 counts for numbers. Bloomington is scored on 50 of its 59 counts in the download, 1967 to 2024: 8 have no weather row, and the first has no count before it. So it scores 71 chance species and 72 number species, against 75 and 80 on the 58 counts above.
 
@@ -401,6 +401,60 @@ So weather learned from 187 circles stops weather from hurting Bloomington's pre
 
 The species behind each clear effect are in `pooled_fit.json`.
 
+#### Forecasting from the pooled fit
+
+The fit above learns from the weather the counters recorded, which no forecast gives. So each held-out count is scored again with what a forecast can stand in for it: airport weather over the count hours, and effort from the counts before. The stand-ins are airport observations, not a forecast, so a live forecast's errors run larger by however far the forecast misses them.
+
+**Stand-ins for the counters' fields.** On count day the forecast reads, over 7 a.m. to 5 p.m. local time, the NWS hourly forecast within a week and Open-Meteo's past it. Past counts read the same hours from the airport reports (MSP, then FCM, for Bloomington). How far each was from what Bloomington's counters recorded, on its 50 scored counts:
+
+| Counters' field | Stand-in | Mean absolute error | Counters minus stand-in, mean | Error with that offset added | Offset used |
+|---|---|---|---|---|---|
+| Low temperature | lowest count-hour temperature | 2.8 °F | -1.3 °F | 2.7 °F | yes |
+| High temperature | highest count-hour temperature | 2.3 °F | -0.2 °F | 2.4 °F | no |
+| Strongest wind | strongest count-hour sustained wind | 6.0 mph | -5.3 mph | 4.5 mph | yes |
+| Snow depth | the count-day depth estimate | 2.2 in | +1.3 in | 2.3 in | no |
+
+Each offset's error takes the offset from the other counts. An offset is added only where that lowers the error. Counters record about 5 mph less wind than the airport: they walk in woods and along streets, not across open runways. The count hours fit better than the whole day: over the whole day the low was off by 4.3 °F and the high by 3.2 °F.
+
+| Counters' field | Stand-in | Counts with both | Matched | Counters recorded some | Stand-in had some |
+|---|---|---|---|---|---|
+| Snow falling (none, light, heavy) | heaviest snow in the count hours | 32 | 27 | 12 | 11 |
+| Rain falling (none, light, heavy) | heaviest rain or drizzle in the count hours | 31 | 30 | 3 | 4 |
+| Fog | fog in any count hour | 50 | 43 | 2 | 9 |
+
+The airport reports' weather codes stand in for the forecast's: light (`-`) is light, moderate or heavy is heavy, freezing rain is rain, and mist (`BR`) isn't fog. A count's snow and rain are compared only when its airport reports carry weather codes. In the forecast, the NWS weather layer counts only coverage words that say it will happen (likely, definite, areas, and the like), never a "chance". Fog is called far more often by the airport than by the counters, so fog rarely matches when it is called.
+
+**Water ice is left out.** No forecast gives ice. What is known before count day: freezing degree-days over the 14 days before, and the share of tracked lakes DNR reported frozen by the day before. USGS's ice marks on river gauges come only once a value is approved, months later, so they're never known before a count. Each was fitted, leaving each count year out, as a straight line to the counters' level (0 open to 3 frozen):
+
+| Leave-one-year-out mean absolute error, in levels | Still water (48 counts) | Moving water (47 counts) |
+|---|---|---|
+| The other counts' mean level | 0.886 | 0.648 |
+| Freezing degree-days | 0.876 | 0.665 |
+| Lakes frozen | 0.895 | 0.632 |
+| Both | 0.910 | 0.650 |
+
+The best estimate cuts the error by 1% for still water and 2% for moving water, and it is the best of three picked after scoring them. That isn't enough to count: ice is estimable only when the best estimate cuts the mean's error by at least a tenth. So the forecast leaves ice out, and the fit reads it as a count that didn't record it: the fitted counts' mean. `pooled_fit.json` gives these errors for any circle under `forecast.water_ice`; the forecast leaves ice out on every circle, even one whose estimate would count.
+
+**Effort.** Each held-out count takes the mean of the 5 counts before it with a value, for each kind of party hours, and the forecast takes the 5 before the count year. Participants stay as recorded, as everywhere above; the forecast takes `--participants` or the 5-count mean.
+
+**One strength.** The forecast fits Bloomington once, on every year, at one strength for each model: the one that scored best over the 50 counts with the recorded weather, 100 for chances and 300 for numbers. The per-year pick above chose these same strengths in all 50 years, so taking the one after seeing the scores adds no optimism here.
+
+**Scores with the stand-ins**, on the same 50 counts:
+
+| | Without weather | Pooled, recorded weather | Pooled, stand-ins |
+|---|---|---|---|
+| 71 chance species, mean Brier score | 0.150 | 0.148 | 0.147 |
+| 72 number species, mean squared error of log(number + 1) | 0.754 | 0.723 | 0.739 |
+
+| Fixed strength, with stand-ins | 1 | 3 | 10 | 30 | 100 | 300 |
+|---|---|---|---|---|---|---|
+| Chances, mean Brier score | 0.173 | 0.160 | 0.151 | 0.148 | 0.147 | 0.147 |
+| Numbers, mean squared error | 1.104 | 0.986 | 0.857 | 0.780 | 0.746 | 0.739 |
+
+With the stand-ins, the pooled fit still beats the version without weather on both. Numbers lose about half their gain, since the stand-ins miss the recorded weather. Chances do as well as with the recorded weather, which is within noise on 50 counts. So `pooled-fit --model` adds the pooled fit to Bloomington's model file, and the forecast takes each of its 71 chance and 72 number species from it. The rest keep the current model. A circle whose pooled fit doesn't beat the version without weather with its stand-ins keeps the current model alone.
+
+The species total takes the pooled fit's own held-out check: its error on the 50 counts with the stand-ins, with each species not in the fit at its found rate over the 10 counts before.
+
 > CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
 
 ## Known limits
@@ -420,4 +474,4 @@ The species behind each clear effect are in `pooled_fit.json`.
 - **Regional freeze-up is tested on one load.** Its results come from the Audubon load. The fit behind the other results files loaded the MOU's published results and doesn't include it.
 - **No seed crops in the model.** Redpolls, siskins, crossbills, and grosbeaks swing with northern seed crops, which the model doesn't see. The forecast shows the Finch Research Network's Winter Finch Forecast next to them but doesn't change any chance with it.
 - **One circle's results.** Everything here is fitted and tested on Bloomington, except the regional effects under [Weather learned from nearby circles](#weather-learned-from-nearby-circles), which come from 187 circles. Another circle loads from its own Audubon download and runs the same way, but these results don't carry over to it.
-- **The pooled fit can't forecast yet.** It learns from the weather the counters recorded: water ice, snow depth, snow and rain falling, fog. A live forecast from it needs forecast weather that matches those fields, and no source for them is loaded. Water ice is the hardest of them: no forecast gives it.
+- **The pooled fit forecasts from stand-ins.** It learns from the weather the counters recorded, and the forecast feeds it forecast weather over the count hours in place of those fields, with no water ice at all. It was scored on airport observations standing in, not on past forecasts, so a live forecast misses by more. Fog and the falling-snow level match the counters least well.

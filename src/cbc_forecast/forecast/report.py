@@ -26,6 +26,7 @@ from cbc_forecast.model.candidates import (
     display,
 )
 from cbc_forecast.model.numbers import MIN_YEARS_COUNTED
+from cbc_forecast.pooled.table import WEATHER_TERMS
 
 AUDUBON_SOURCE = (
     "Bird data: the National Audubon Society's Christmas Bird Count"
@@ -53,6 +54,7 @@ SOURCE_LABELS = {
     ChanceSource.WEATHER: "weather",
     ChanceSource.WITHOUT_WEATHER: "without weather",
     ChanceSource.FOUND_RATE: "found rate",
+    ChanceSource.POOLED: "pooled weather fit",
 }
 
 
@@ -93,6 +95,21 @@ class AddedInput:
 
 
 @dataclass(frozen=True)
+class PooledInputs:
+    """What the pooled fit took for the count.
+
+    @param weather: each weather term's forecast stand-in, by name, before any offset; a term
+        absent had too few hours and sat at the region's mean, as water ice always does.
+    @param conditions_from: the forecast snow, rain, and fog came from.
+    """
+
+    weather: Mapping[str, float]
+    conditions_from: tuple[Provider, ...]
+    chance_strength: float
+    number_strength: float
+
+
+@dataclass(frozen=True)
 class Forecast:
     """A count's forecast, everything the JSON, markdown, and HTML files say.
 
@@ -124,6 +141,7 @@ class Forecast:
     discussion: WeatherDiscussion
     outlook: IrruptionOutlook | None
     worth_noting: WorthNoting
+    pooled: PooledInputs | None = None
 
     @property
     def total_low(self) -> int:
@@ -136,7 +154,9 @@ class Forecast:
     @property
     def uses_long_range(self) -> bool:
         """Whether any weather input took hours from Open-Meteo in place of the NWS forecast."""
-        return any(Provider.OPEN_METEO in p for p in self.weather.forecast_from.values())
+        conditions = () if self.pooled is None else (self.pooled.conditions_from,)
+        providers = (*self.weather.forecast_from.values(), *conditions)
+        return any(Provider.OPEN_METEO in p for p in providers)
 
     @property
     def attribution(self) -> tuple[str, ...]:
@@ -184,6 +204,7 @@ def to_json(forecast: Forecast) -> dict[str, object]:
         if forecast.uses_long_range
         else None,
         "inputs": _inputs_json(forecast),
+        "pooled": None if forecast.pooled is None else _pooled_json(forecast.pooled),
         "added_inputs": [
             {
                 "name": a.candidate.name,
@@ -203,6 +224,17 @@ def to_json(forecast: Forecast) -> dict[str, object]:
         "ebird": None if sightings is None else {"unmatched_names": list(sightings.unmatched)},
         "attribution": list(forecast.attribution),
         "method_url": METHOD_URL,
+    }
+
+
+def _pooled_json(pooled: PooledInputs) -> dict[str, object]:
+    return {
+        "inputs": {
+            term: None if term not in pooled.weather else round(pooled.weather[term], 1)
+            for term in WEATHER_TERMS
+        },
+        "conditions_from": list(pooled.conditions_from),
+        "strength": {"chances": pooled.chance_strength, "numbers": pooled.number_strength},
     }
 
 
@@ -564,9 +596,26 @@ def _details_markdown(forecast: Forecast) -> list[str]:
         " added to that version where it beat chance for the species' group. Number model: the"
         " same, from the same tests run on numbers.",
         "",
+        *_pooled_markdown(forecast.pooled),
         _row(header),
         _row(["---"] * len(header)),
         *map(_row, rows),
+    ]
+
+
+def _pooled_markdown(pooled: PooledInputs | None) -> list[str]:
+    if pooled is None:
+        return []
+    known = ", ".join(
+        f"{term} {pooled.weather[term]:.1f}" for term in WEATHER_TERMS if term in pooled.weather
+    )
+    return [
+        "*Pooled weather fit*: weather and effort effects learned from nearby circles, with this"
+        f" circle's own fit held close to them (strength {pooled.chance_strength:g} for chances,"
+        f" {pooled.number_strength:g} for numbers). It took the count-hour forecast as counters"
+        f" would record it: {known or 'none'}. Water ice, and any of these with too few forecast"
+        " hours, sit at the region's average, since no forecast gives them.",
+        "",
     ]
 
 

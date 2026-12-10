@@ -1,0 +1,241 @@
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass
+from statistics import fmean, quantiles
+
+import numpy as np
+
+from cbc_forecast.forecast.choose import TotalCheck
+from cbc_forecast.model.numbers import error_range
+from cbc_forecast.pooled.fit import (
+    CircleFit,
+    circle_data,
+    circle_features,
+    circle_fits,
+    local_scale,
+    make_fold,
+    transferred_row,
+)
+from cbc_forecast.pooled.solve import Family
+from cbc_forecast.pooled.stand_ins import stand_in_vector
+from cbc_forecast.pooled.table import HISTORY_COUNTS, SHARED_TERMS, RegionTable
+from cbc_forecast.pooled.validate import (
+    WITHOUT_WEATHER,
+    FamilyResult,
+    PooledResult,
+    forecast_strength,
+    pooled_version,
+    stand_in_version,
+)
+
+
+@dataclass(frozen=True)
+class PooledSpecies:
+    """One species' pooled fit on every count of the circle.
+
+    @param coefficients: on the transferred terms, then log(participants), count year, and
+        history, each of the last three standardized by `local_mean` and `local_spread`.
+    @param history: the species' found rate, or mean log(number + 1), over the circle's last
+        `HISTORY_COUNTS` counts before the forecast year.
+    """
+
+    coefficients: tuple[float, ...]
+    intercept: float
+    local_mean: tuple[float, ...]
+    local_spread: tuple[float, ...]
+    is_water: bool
+    history: float
+
+
+@dataclass(frozen=True)
+class PooledFamily:
+    """@param error_low: numbers only: by species, the 10th percentile of its held-out errors
+        on log(number + 1) with forecast stand-ins; empty for chances.
+    @param error_high: the 90th percentile.
+    """
+
+    strength: float
+    species: Mapping[str, PooledSpecies]
+    error_low: Mapping[str, float]
+    error_high: Mapping[str, float]
+
+
+@dataclass(frozen=True)
+class PooledModel:
+    """The pooled fit's derived values a forecast needs.
+
+    @param term_mean: by `SHARED_TERMS`, the region's mean over its fitted counts.
+    @param term_spread: the same, standard deviations.
+    @param open_share: the circle's open-water share less the mean over circles.
+    @param offsets: by term, what is added to a forecast stand-in to put it on the counters'
+        scale.
+    @param effort: by effort term, log(1 + mean party hours) over the circle's recent counts.
+    @param total: the species total's held-out errors with forecast stand-ins.
+    """
+
+    term_mean: tuple[float, ...]
+    term_spread: tuple[float, ...]
+    open_share: float
+    offsets: Mapping[str, float]
+    effort: Mapping[str, float]
+    chances: PooledFamily
+    numbers: PooledFamily
+    total: TotalCheck
+
+    def predict(
+        self, weather: Mapping[str, float], participants: int, count_year: int
+    ) -> tuple[dict[str, float], dict[str, tuple[float, float, float]]]:
+        """Each pooled species' chance, and its log(number + 1) with its 80% range.
+
+        @param weather: the forecast stand-in for each weather term it has, by name.
+        """
+        values = stand_in_vector(weather, self.offsets, self.effort)
+        mean, spread = np.array(self.term_mean), np.array(self.term_spread)
+
+        def predicted(species: PooledSpecies, family: Family) -> float:
+            row = transferred_row(values, mean, spread, self.open_share, species.is_water)
+            local = (
+                np.array([math.log(participants), count_year, species.history])
+                - np.array(species.local_mean)
+            ) / np.array(species.local_spread)
+            fit = CircleFit(np.array(species.coefficients), species.intercept)
+            return fit.predict(np.r_[row, local], family)
+
+        chances = {s: predicted(p, Family.LOGISTIC) for s, p in self.chances.species.items()}
+        numbers = {}
+        for s, p in self.numbers.species.items():
+            log = predicted(p, Family.GAUSSIAN)
+            numbers[s] = (log, log + self.numbers.error_low[s], log + self.numbers.error_high[s])
+        return chances, numbers
+
+
+def recent_histories(
+    found: Mapping[int, frozenset[str]],
+    numbers: Mapping[int, Mapping[str, int]],
+    year: int,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """Each species' found rate and mean log(number + 1) over the last `HISTORY_COUNTS` counts
+    before the year, by species; a species none of them found is absent.
+
+    @param found: species found on count day by count year, for every count.
+    @param numbers: the number seen of each species found, by count year.
+    """
+    years = sorted(y for y in found if y < year)[-HISTORY_COUNTS:]
+    species = {s for y in years for s in found[y]}
+    rates = {s: fmean(s in found[y] for y in years) for s in species}
+    logs = {s: fmean(math.log1p(numbers.get(y, {}).get(s, 0)) for y in years) for s in species}
+    return rates, logs
+
+
+def build_pooled_model(
+    table: RegionTable,
+    result: PooledResult,
+    stand_ins: tuple[Mapping[str, float], Mapping[str, float]],
+    histories: tuple[Mapping[str, float], Mapping[str, float]],
+) -> PooledModel:
+    """Fits the circle on every count at each model's `forecast_strength`, toward the regional
+    effects fitted on every year.
+
+    @param stand_ins: the offsets and the recent effort the forecast adds to its weather.
+    @param histories: found rates and mean log(number + 1) before the forecast year, from
+        `recent_histories`.
+    """
+    fold = make_fold(table, None)
+    circle = table.code_index(result.circle)
+    own = np.flatnonzero(table.circle == circle)
+    return PooledModel(
+        term_mean=tuple(float(v) for v in fold.mean),
+        term_spread=tuple(float(v) for v in fold.spread),
+        open_share=float(fold.open_share[own[0]]),
+        offsets=dict(stand_ins[0]),
+        effort=dict(stand_ins[1]),
+        chances=_family(table, result.chances, circle, histories[0]),
+        numbers=_family(table, result.numbers, circle, histories[1]),
+        total=stand_in_total(table, result),
+    )
+
+
+def _family(
+    table: RegionTable, result: FamilyResult, circle: int, histories: Mapping[str, float]
+) -> PooledFamily:
+    fold = make_fold(table, None)
+    strength = forecast_strength(result)
+    past = (fold.rates if result.family is Family.LOGISTIC else fold.log_numbers)[
+        table.circle == circle
+    ]
+    species = {}
+    for name, terms, effects in zip(result.species, result.terms, result.effects, strict=True):
+        s = table.species.index(name)
+        is_water = len(terms) > len(SHARED_TERMS)
+        data = circle_data(table, fold, circle, s, result.family, is_water)
+        fitted = ~np.isnan(past[:, s])
+        scale = local_scale(data, past[:, s], fitted)
+        features = circle_features(data, past[:, s], scale)
+        (fit,) = circle_fits(data, features, fitted, result.family, [(strength, effects)])
+        species[name] = PooledSpecies(
+            tuple(float(v) for v in fit.coefficients),
+            fit.intercept,
+            tuple(float(v) for v in scale.mean),
+            tuple(float(v) for v in scale.spread),
+            is_water,
+            histories.get(name, 0.0),
+        )
+    if result.family is Family.LOGISTIC:
+        return PooledFamily(strength, species, {}, {})
+    low, high = error_range(result.actual - result.versions[stand_in_version(strength)])
+    return PooledFamily(
+        strength,
+        species,
+        dict(zip(result.species, (float(v) for v in low), strict=True)),
+        dict(zip(result.species, (float(v) for v in high), strict=True)),
+    )
+
+
+def stand_in_total(table: RegionTable, result: PooledResult) -> TotalCheck:
+    """The species total's held-out errors: each year's pooled chances with forecast stand-ins,
+    plus the found rate of every other species the circle has found, against the species it
+    found. History is every species' found rate."""
+    chances = result.chances
+    circle = table.code_index(result.circle)
+    years = table.year[table.circle == circle]
+    found = table.found[table.circle == circle]
+    modeled = [table.species.index(s) for s in chances.species]
+    predicted = chances.versions[stand_in_version(forecast_strength(chances))]
+    errors, history_errors = [], []
+    for row, year in enumerate(chances.years):
+        rates, _ = table.circle_histories(circle, (year,))
+        held = int(np.searchsorted(years, year))
+        history = np.nan_to_num(rates[held])
+        actual = float(found[held].sum())
+        others = history.sum() - history[modeled].sum()
+        errors.append(actual - (predicted[row].sum() + others))
+        history_errors.append(abs(actual - history.sum()))
+    deciles = quantiles(errors, n=10, method="inclusive")
+    return TotalCheck(
+        years=len(errors),
+        error_low=deciles[0],
+        error_high=deciles[-1],
+        mae=fmean(abs(e) for e in errors),
+        mae_history=fmean(history_errors),
+    )
+
+
+def ships(result: PooledResult) -> bool:
+    """Whether the pooled fit fed forecast stand-ins beats the version without weather on both
+    models' held-out scores."""
+    return all(
+        family.scores(stand_in_version(forecast_strength(family))) < family.scores(WITHOUT_WEATHER)
+        for family in (result.chances, result.numbers)
+    )
+
+
+def scores(family: FamilyResult) -> dict[str, float]:
+    """The held-out scores a forecast weighs: history, without weather, the pooled fit at its
+    forecast strength on recorded weather, and the same fed forecast stand-ins."""
+    strength = forecast_strength(family)
+    return {
+        "history": family.scores("history"),
+        WITHOUT_WEATHER: family.scores(WITHOUT_WEATHER),
+        "pooled": family.scores(pooled_version(strength)),
+        "stand_ins": family.scores(stand_in_version(strength)),
+    }

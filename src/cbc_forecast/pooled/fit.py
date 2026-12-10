@@ -164,6 +164,84 @@ def circle_data(
     )
 
 
+@dataclass(frozen=True)
+class LocalScale:
+    """The standardization of a circle's own inputs on its fitted counts: log(participants),
+    count year, and the species' history."""
+
+    mean: Array
+    spread: Array
+
+    def apply(self, values: Array) -> Array:
+        return np.asarray((values - self.mean) / self.spread)
+
+
+def local_scale(data: CircleData, history: Array, fitted: NDArray[np.bool_]) -> LocalScale:
+    """A constant input is only centered."""
+    values = _local_values(data, history)[fitted]
+    spread = values.std(axis=0)
+    spread[~(spread > 0)] = 1.0
+    return LocalScale(values.mean(axis=0), spread)
+
+
+@dataclass(frozen=True)
+class CircleFit:
+    """A circle's fit for one pull: coefficients on the transferred terms, then on its own
+    standardized inputs, and the intercept. A version without weather or effort has 0 on every
+    transferred term."""
+
+    coefficients: Array
+    intercept: float
+
+    def predict(self, features: Array, family: Family) -> float:
+        """@param features: transferred terms, then the circle's own standardized inputs."""
+        link = np.array([features @ self.coefficients + self.intercept])
+        return float(mean_response(link, family)[0])
+
+
+def circle_features(data: CircleData, history: Array, scale: LocalScale) -> Array:
+    """Count, then the transferred terms and the circle's own standardized inputs."""
+    return np.column_stack([data.transferred, scale.apply(_local_values(data, history))])
+
+
+def circle_fits(
+    data: CircleData,
+    features: Array,
+    fitted: NDArray[np.bool_],
+    family: Family,
+    pulls: Sequence[tuple[float, Array] | None],
+) -> list[CircleFit]:
+    """Fits the circle's `fitted` counts alone, once per pull.
+
+    Participants, count year, and the species' history always enter, shrunk toward 0 at
+    `PENALTY`. With a pull, weather and effort enter too, shrunk at its strength toward its
+    prior: 0 for the circle alone, the regional effects for the pooled fit. With None, the
+    version has no weather or effort.
+
+    @param features: as `circle_features` gives them.
+    """
+    terms = data.transferred.shape[1]
+    fits = []
+    for pull in pulls:
+        if pull is None:
+            coefficients, intercept = fit_one(
+                features[fitted, terms:],
+                data.target[fitted],
+                np.full(3, PENALTY),
+                np.zeros(3),
+                family,
+            )
+            fits.append(CircleFit(np.r_[np.zeros(terms), coefficients], intercept))
+            continue
+        strength = np.r_[np.full(terms, pull[0]), np.full(3, PENALTY)]
+        prior = np.r_[pull[1], np.zeros(3)]
+        coefficients, intercept = fit_one(
+            features[fitted], data.target[fitted], strength, prior, family
+        )
+        fits.append(CircleFit(coefficients, intercept))
+    return fits
+
+
 def circle_predict(
     data: CircleData,
     history: Array,
@@ -172,36 +250,35 @@ def circle_predict(
     family: Family,
     pulls: Sequence[tuple[float, Array] | None],
 ) -> list[float]:
-    """Fits the circle's `fitted` counts alone and predicts count `held`, once per pull: found
-    chance or log(number + 1).
+    """`circle_fits`, then each fit's prediction of count `held`: found chance or
+    log(number + 1).
 
-    Participants, count year, and the species' history (`history`, by count) always enter,
-    shrunk toward 0 at `PENALTY`. With a pull, weather and effort enter too, shrunk at its
-    strength toward its prior: 0 for the circle alone, the regional effects for the pooled fit.
-    With None, the version has no weather or effort.
+    @param history: the species' history, by count.
     """
-    local = np.column_stack(
-        [
-            _standardized(data.log_participants, fitted),
-            _standardized(data.years.astype(np.float64), fitted),
-            _standardized(history, fitted),
-        ]
-    )
-    terms = data.transferred.shape[1]
-    both = np.column_stack([data.transferred, local])
-    predictions = []
-    for pull in pulls:
-        features, strength, prior = local, np.full(3, PENALTY), np.zeros(3)
-        if pull is not None:
-            features = both
-            strength = np.r_[np.full(terms, pull[0]), strength]
-            prior = np.r_[pull[1], prior]
-        coefficients, intercept = fit_one(
-            features[fitted], data.target[fitted], strength, prior, family
-        )
-        link = np.array([features[held] @ coefficients + intercept])
-        predictions.append(float(mean_response(link, family)[0]))
-    return predictions
+    features = circle_features(data, history, local_scale(data, history, fitted))
+    return [
+        f.predict(features[held], family)
+        for f in circle_fits(data, features, fitted, family, pulls)
+    ]
+
+
+def transferred_row(
+    values: Array, mean: Array, spread: Array, open_share: float, is_water: bool
+) -> Array:
+    """`SHARED_TERMS` values as transferred terms, standardized by `mean` and `spread`; an
+    unknown value (NaN) sits at the mean.
+
+    @param open_share: the circle's open-water share less the mean over circles, as `Fold`
+        gives it.
+    """
+    z = np.nan_to_num((values - mean) / spread, nan=0.0)
+    if not is_water:
+        return z
+    return np.asarray(np.r_[z, z[:WEATHER] * open_share])
+
+
+def _local_values(data: CircleData, history: Array) -> Array:
+    return np.column_stack([data.log_participants, data.years.astype(np.float64), history])
 
 
 def _transferred(fold: Fold, rows: NDArray[np.bool_], is_water: bool) -> Array:
@@ -221,8 +298,7 @@ def _target(table: RegionTable, family: Family) -> Array:
     return table.log_numbers
 
 
-def _standardized(values: Array, rows: NDArray[np.bool_] | None = None) -> Array:
-    """Standardized on `rows`, or on every value; a constant is only centered."""
-    basis = values if rows is None else values[rows]
-    spread = float(basis.std())
-    return np.asarray((values - basis.mean()) / (spread if spread > 0 else 1.0))
+def _standardized(values: Array) -> Array:
+    """A constant is only centered."""
+    spread = float(values.std())
+    return np.asarray((values - values.mean()) / (spread if spread > 0 else 1.0))

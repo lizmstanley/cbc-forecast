@@ -1,5 +1,7 @@
 import json
+import math
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -9,6 +11,8 @@ from numpy.typing import NDArray
 
 from cbc_forecast.forecast.report import AUDUBON_CREDIT, AUDUBON_SOURCE
 from cbc_forecast.pooled.fit import MIN_CIRCLE_COUNTS, make_fold
+from cbc_forecast.pooled.forecast_model import scores, ships
+from cbc_forecast.pooled.stand_in_checks import StandInChecks
 from cbc_forecast.pooled.table import RegionTable
 from cbc_forecast.pooled.validate import (
     BORDERLINE_FOUND,
@@ -17,6 +21,7 @@ from cbc_forecast.pooled.validate import (
     FamilyResult,
     PooledResult,
     borderline,
+    forecast_strength,
     regional_effects,
 )
 
@@ -30,17 +35,24 @@ def write_pooled_results(
     table: RegionTable,
     regions: Sequence[str],
     groups: Mapping[str, str],
+    checks: StandInChecks,
 ) -> Path:
-    """Writes summary scores and effect sizes only: no count's own values."""
+    """Writes summary scores, effect sizes, and stand-in errors only: no count's own values."""
     out.mkdir(parents=True, exist_ok=True)
     path = out / RESULTS_FILE
-    summary = pooled_summary(result, table, regions, groups)
-    path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    summary = pooled_summary(result, table, regions, groups, checks)
+    path.write_text(
+        json.dumps(summary, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+    )
     return path
 
 
 def pooled_summary(
-    result: PooledResult, table: RegionTable, regions: Sequence[str], groups: Mapping[str, str]
+    result: PooledResult,
+    table: RegionTable,
+    regions: Sequence[str],
+    groups: Mapping[str, str],
+    checks: StandInChecks,
 ) -> dict[str, Any]:
     return {
         "source": AUDUBON_SOURCE,
@@ -62,7 +74,43 @@ def pooled_summary(
             }
         },
         "numbers": _family(result.numbers, groups),
+        "forecast": _forecast(result, checks),
     }
+
+
+def _forecast(result: PooledResult, checks: StandInChecks) -> dict[str, Any]:
+    """The pooled fit as a forecast would run it: one strength per model, the held-out scores
+    with forecast stand-ins, and how far each stand-in was from what the counters recorded."""
+    return {
+        "ships": ships(result),
+        **{
+            name: {
+                "strength": forecast_strength(family),
+                "scores": _rounded(scores(family)) if family.years else None,
+            }
+            for name, family in (("chances", result.chances), ("numbers", result.numbers))
+        },
+        "stand_ins": {name: _rounded_fields(asdict(c)) for name, c in checks.terms.items()},
+        "conditions": {name: asdict(c) for name, c in checks.levels.items()},
+        "water_ice": {
+            name: {
+                "counts": c.counts,
+                "mean_only": _finite(c.mean_only),
+                "estimates": _rounded(c.estimates),
+                "is_estimable": c.is_estimable,
+            }
+            for name, c in checks.ice.items()
+        },
+    }
+
+
+def _rounded_fields(values: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: _finite(v) if isinstance(v, float) else v for k, v in values.items()}
+
+
+def _finite(value: float) -> float | None:
+    """Rounded, or None for a check with too few counts: JSON has no NaN."""
+    return round(value, DIGITS) if math.isfinite(value) else None
 
 
 def _region(table: RegionTable) -> dict[str, Any]:

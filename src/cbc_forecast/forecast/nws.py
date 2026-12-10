@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from cbc_forecast.pooled.stand_ins import HEAVY, LIGHT, NONE, Conditions
+
 NWS_URL = "https://api.weather.gov/"
 HOUR = timedelta(hours=1)
 DURATION = re.compile(r"P(?:(?P<days>[0-9]+)D)?(?:T(?:(?P<hours>[0-9]+)H)?)?")
@@ -39,6 +41,15 @@ PRECIPITATION = Layer(
     "quantitativePrecipitation", "wmoUnit:mm", lambda mm: mm / MM_PER_INCH, is_amount=True
 )
 SNOWFALL = Layer("snowfallAmount", "wmoUnit:mm", lambda mm: mm / MM_PER_INCH, is_amount=True)
+WEATHER = "weather"
+# Coverages that say only that weather may come; an hour with nothing likelier reads as clear.
+UNLIKELY_COVERAGES = frozenset({"slight_chance", "chance", "isolated", "scattered", "few"})
+SNOW_KINDS = frozenset({"snow", "snow_showers"})
+RAIN_KINDS = frozenset(
+    {"rain", "rain_showers", "drizzle", "freezing_rain", "freezing_drizzle", "thunderstorms"}
+)
+FOG_KINDS = frozenset({"fog", "freezing_fog", "ice_fog"})
+LIGHT_INTENSITIES = frozenset({None, "very_light", "light"})
 
 
 @dataclass(frozen=True)
@@ -47,6 +58,7 @@ class HourlyForecast:
 
     An amount (precipitation, snowfall) given over several hours is split evenly across them.
 
+    @param conditions: each hour's snow, rain, and fog, where the forecast gives them.
     @param long_range_from: for each layer extended past the NWS forecast, by field name, the
         first hour taken from the longer-range forecast; empty for the NWS forecast alone.
     """
@@ -55,6 +67,7 @@ class HourlyForecast:
     wind_mph: HourlyValues
     precip_in: HourlyValues
     snowfall_in: HourlyValues
+    conditions: Mapping[datetime, Conditions] = field(default_factory=dict)
     long_range_from: Mapping[str, datetime] = field(default_factory=dict)
 
 
@@ -91,6 +104,7 @@ def parse_grid_data(body: bytes, url: str) -> HourlyForecast:
         wind_mph=_hourly(properties, WIND_SPEED, url),
         precip_in=_hourly(properties, PRECIPITATION, url),
         snowfall_in=_hourly(properties, SNOWFALL, url),
+        conditions=_conditions(properties, url),
     )
 
 
@@ -140,6 +154,48 @@ def _hourly(properties: Mapping[str, object], layer: Layer, url: str) -> dict[da
     if not hourly:
         raise NwsFormatError(url, f"no {layer.key} values")
     return hourly
+
+
+def _conditions(properties: Mapping[str, object], url: str) -> dict[datetime, Conditions]:
+    """Each hour's conditions from the weather layer. Only the pooled forecast reads them, so a
+    missing layer or an entry that doesn't parse leaves its hours out instead of stopping the
+    forecast."""
+    grid = properties.get(WEATHER)
+    entries = grid.get("values") if isinstance(grid, dict) else None
+    if not isinstance(entries, list):
+        return {}
+    conditions: dict[datetime, Conditions] = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("value"), list):
+            continue
+        try:
+            hours = _interval_hours(entry.get("validTime"), url)
+        except NwsFormatError:
+            continue
+        hour_conditions = _weather_conditions(entry["value"])
+        conditions.update((hour, hour_conditions) for hour in hours)
+    return conditions
+
+
+def _weather_conditions(reports: list[object]) -> Conditions:
+    snow = rain = NONE
+    is_foggy = False
+    for report in reports:
+        if not isinstance(report, dict):
+            continue
+        coverage, kind, intensity = (
+            value if isinstance(value, str) else None
+            for value in (report.get("coverage"), report.get("weather"), report.get("intensity"))
+        )
+        if coverage in UNLIKELY_COVERAGES:
+            continue
+        level = LIGHT if intensity in LIGHT_INTENSITIES else HEAVY
+        if kind in SNOW_KINDS:
+            snow = max(snow, level)
+        if kind in RAIN_KINDS:
+            rain = max(rain, level)
+        is_foggy = is_foggy or kind in FOG_KINDS
+    return Conditions(snow, rain, is_foggy)
 
 
 def _interval_hours(valid_time: object, url: str) -> list[datetime]:

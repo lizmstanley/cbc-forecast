@@ -14,6 +14,7 @@ from cbc_forecast.forecast.nws import (
     parse_grid_data_url,
     points_url,
 )
+from cbc_forecast.pooled.stand_ins import CLEAR, HEAVY, LIGHT, NONE, Conditions
 
 FIXTURES = Path(__file__).parent / "fixtures" / "nws"
 POINTS_URL = "https://api.weather.gov/points/44.8127,-93.2199"
@@ -122,3 +123,51 @@ def test_a_layer_with_only_null_values_stops_the_parse() -> None:
 
     with pytest.raises(NwsFormatError, match="no snowfallAmount values"):
         parse_grid_data(body, GRID_URL)
+
+
+def _weather(*reports: dict[str, object]) -> list[dict[str, object]]:
+    return [{"validTime": "2026-12-18T12:00:00+00:00/PT2H", "value": list(reports)}]
+
+
+@pytest.mark.parametrize(
+    ("reports", "expected"),
+    [
+        pytest.param(
+            ({"coverage": "likely", "weather": "snow", "intensity": "light"},),
+            Conditions(LIGHT, NONE, is_foggy=False),
+            id="light snow likely",
+        ),
+        pytest.param(
+            ({"coverage": "definite", "weather": "rain", "intensity": "moderate"},),
+            Conditions(NONE, HEAVY, is_foggy=False),
+            id="moderate rain is heavy",
+        ),
+        pytest.param(
+            (
+                {"coverage": "chance", "weather": "snow", "intensity": "heavy"},
+                {"coverage": "areas", "weather": "fog", "intensity": None},
+            ),
+            Conditions(NONE, NONE, is_foggy=True),
+            id="a chance is not falling",
+        ),
+        pytest.param(({"coverage": None, "weather": None, "intensity": None},), CLEAR, id="none"),
+        pytest.param(
+            ({"coverage": "likely", "weather": ["snow"], "intensity": 3},), CLEAR, id="not text"
+        ),
+    ],
+)
+def test_the_weather_layer_reads_as_counters_record_weather(
+    reports: tuple[dict[str, object], ...], expected: Conditions
+) -> None:
+    forecast = parse_grid_data(_grid("weather", "", _weather(*reports)), GRID_URL)
+
+    start = datetime(2026, 12, 18, 12, tzinfo=UTC)
+    assert forecast.conditions[start] == forecast.conditions[start.replace(hour=13)] == expected
+    assert start.replace(hour=14) not in forecast.conditions
+
+
+def test_a_weather_layer_that_does_not_parse_leaves_conditions_out() -> None:
+    forecast = parse_grid_data(_grid("weather", "", [{"validTime": "soon", "value": []}]), GRID_URL)
+
+    assert forecast.conditions == {}
+    assert forecast.temperature_f

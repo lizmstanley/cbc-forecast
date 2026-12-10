@@ -165,5 +165,10 @@ def forecast_numbers(
     return forecasts
 
 
+def pooled_number(log: float, low: float, high: float) -> NumberForecast:
+    """@param log: the pooled fit's log(number + 1), with its 80% range from `low` to `high`."""
+    return NumberForecast(_number(log), _number(low), _number(high), ChanceSource.POOLED)
+
+
 def _number(log: float) -> float:
     return max(0.0, math.expm1(log))

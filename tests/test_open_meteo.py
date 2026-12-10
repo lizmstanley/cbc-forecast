@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -12,11 +12,12 @@ from cbc_forecast.forecast.open_meteo import (
     forecast_url,
     parse_forecast,
 )
+from cbc_forecast.pooled.stand_ins import CLEAR, HEAVY, LIGHT, NONE, Conditions
 
 FIXTURE = Path(__file__).parent / "fixtures" / "open_meteo" / "forecast.json"
 URL = (
     "https://api.open-meteo.com/v1/forecast?latitude=44.8127&longitude=-93.2199"
-    "&hourly=temperature_2m%2Cwind_speed_10m%2Cprecipitation%2Csnowfall"
+    "&hourly=temperature_2m%2Cwind_speed_10m%2Cprecipitation%2Csnowfall%2Cweather_code"
     "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch"
     "&timezone=GMT&forecast_days=16&past_days=1"
 )
@@ -70,6 +71,31 @@ def test_null_values_are_skipped() -> None:
 
     assert FIRST not in forecast.temperature_f
     assert forecast.temperature_f[datetime(2026, 12, 14, 1, tzinfo=UTC)] == 12.0
+
+
+def test_weather_codes_give_each_hour_its_snow_rain_and_fog() -> None:
+    document = _document()
+    times = len(document["hourly"]["time"])
+    document["hourly"]["weather_code"] = [73, 61, 45, None, *([0] * (times - 4))]
+
+    conditions = parse_forecast(_body(document), URL).conditions
+
+    hour = timedelta(hours=1)
+    assert conditions[FIRST] == Conditions(HEAVY, NONE, is_foggy=False)
+    assert conditions[FIRST + hour] == Conditions(NONE, LIGHT, is_foggy=False)
+    assert conditions[FIRST + 2 * hour] == Conditions(NONE, NONE, is_foggy=True)
+    assert FIRST + 3 * hour not in conditions
+    assert conditions[FIRST + 4 * hour] == CLEAR
+
+
+def test_missing_weather_codes_leave_conditions_out_and_the_rest_parses() -> None:
+    document = _document()
+    document["hourly"].pop("weather_code", None)
+
+    forecast = parse_forecast(_body(document), URL)
+
+    assert forecast.conditions == {}
+    assert forecast.temperature_f[FIRST] == 8.0
 
 
 @pytest.mark.parametrize(
