@@ -76,6 +76,7 @@ from cbc_forecast.forecast.count_day import (
 )
 from cbc_forecast.forecast.data import (
     CenterNotLoadedError,
+    NoAudubonDateError,
     NoCountsLoadedError,
     NoMouStatusesError,
     NoParticipantsError,
@@ -505,6 +506,11 @@ def _log_loaded(results: CircleResults) -> None:
         sum(len(c.species) for c in results.counts),
         missing_participants or "no years",
     )
+    if results.accessed_on is not None:
+        logger.info(
+            "Audubon data dated %s, the date the forecast's Audubon citation gives",
+            results.accessed_on,
+        )
 
 
 def _log_unmapped(results: CircleResults) -> None:
@@ -719,7 +725,12 @@ def _fit_model(settings: CircleSettings, out: Path, model_path: Path) -> None:
             circle = load_circle(conn, circle_id)
             for_year = last_count_year(conn, circle_id) + 1
             records = load_count_records(conn, circle_id, circle, settings, for_year)
-    except (CenterNotLoadedError, NoCountsLoadedError, NoMouStatusesError) as err:
+    except (
+        CenterNotLoadedError,
+        NoAudubonDateError,
+        NoCountsLoadedError,
+        NoMouStatusesError,
+    ) as err:
         raise SystemExit(str(err)) from err
     logger.info(
         "fitting and validating both model versions and testing weather and each candidate"
@@ -892,6 +903,7 @@ def _forecast(settings: CircleSettings, args: argparse.Namespace) -> None:
         ModelCircleError,
         ModelFileError,
         ModelYearError,
+        NoAudubonDateError,
         NoCountsLoadedError,
         NoMouStatusesError,
         NoParticipantsError,

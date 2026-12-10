@@ -1,5 +1,6 @@
 import re
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 from test_report import FORECAST, FOUND, OUTLOOK, SPECIES, WITH_EBIRD
@@ -12,6 +13,7 @@ from cbc_forecast.forecast.page import to_html
 AUDUBON = replace(
     FORECAST,
     count_sources=(ResultsSource.AUDUBON,),
+    audubon_accessed_on=date(2026, 2, 5),
     mou_statuses={},
     worth_noting=note(SPECIES, None, FOUND, 2.0999, None, {}),
 )
@@ -91,7 +93,14 @@ def test_an_audubon_circle_carries_audubon_s_credit_line_and_both_links() -> Non
         " generous efforts of Birds Canada and countless volunteers across the Western"
         " Hemisphere."
     ) in page
-    assert '<a href="https://www.christmasbirdcount.org">' in page
+    assert (
+        '(<a href="https://www.audubon.org">https://www.audubon.org</a>,'
+        ' <a href="https://www.christmasbirdcount.org">https://www.christmasbirdcount.org</a>)'
+    ) in page
+    assert (
+        'Available <a href="https://www.christmasbirdcount.org">'
+        "https://www.christmasbirdcount.org</a> [February 5, 2026]"
+    ) in page
     assert "MOU" not in page
 
 

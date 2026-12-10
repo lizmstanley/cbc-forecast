@@ -28,7 +28,7 @@ BAND_NOTES = {
     Band.LONG_SHOT: "A good find if your party gets one.",
 }
 MOU_MARKS = {MouStatus.RARE: "rare", MouStatus.FIRST: "first record"}
-LINKED_URL = re.compile(r"\((https://[^\s)]+)\)")
+LINKED_URL = re.compile(r"https://[^\s),\]]+")
 STYLE = """
 :root {
   color-scheme: light dark;
@@ -315,8 +315,8 @@ def _sources(attribution: Iterable[str]) -> str:
 
 
 def _credit_html(line: str) -> str:
-    """A credit line with each URL in parentheses linked, and Audubon's name linked to its site."""
-    linked = LINKED_URL.sub(r'(<a href="\1">\1</a>)', escape(line))
+    """A credit line with each URL linked, and Audubon's name linked to its site."""
+    linked = LINKED_URL.sub(r'<a href="\g<0>">\g<0></a>', escape(line))
     return linked.replace(
         "National Audubon Society", _a(AUDUBON_URL, "National Audubon Society"), 1
     )

@@ -1,5 +1,7 @@
 import logging
+import os
 import shutil
+import time
 import zipfile
 from datetime import date
 from decimal import Decimal
@@ -11,6 +13,7 @@ from cbc_forecast.cbc_results.audubon import AudubonFileError, AudubonResultsErr
 from cbc_forecast.cbc_results.download import (
     AudubonDownloadError,
     read_download,
+    read_report_files,
 )
 from cbc_forecast.cbc_results.load import AudubonCircle, SpeciesCount
 from cbc_forecast.cbc_results.names import load_current_names
@@ -119,6 +122,53 @@ def test_weather_maps_each_audubon_value_to_the_count_weather_columns() -> None:
             precipitation_pm="heavy_rain",
         ),
     ]
+
+
+def test_a_zip_is_dated_by_its_newest_report_entry(tmp_path: Path) -> None:
+    archive = tmp_path / "download.zip"
+    with zipfile.ZipFile(archive, "w") as zipped:
+        for day, report in zip((6, 5, 4, 3), sorted(DOWNLOAD.iterdir()), strict=True):
+            zipped.writestr(
+                zipfile.ZipInfo(report.name, (2026, 2, day, 10, 0, 0)), report.read_bytes()
+            )
+        zipped.writestr(zipfile.ZipInfo("readme.txt", (2026, 3, 1, 0, 0, 0)), "not a report")
+
+    assert read_download(archive, "ZZEX", NAMES).results.accessed_on == date(2026, 2, 6)
+
+
+def test_a_folder_is_dated_by_its_newest_report_file(tmp_path: Path) -> None:
+    folder = _copy(tmp_path)
+    for day, report in zip((6, 5, 4, 3), sorted(folder.iterdir()), strict=True):
+        changed = time.mktime((2026, 2, day, 12, 0, 0, 0, 0, -1))
+        os.utime(report, (changed, changed))
+    later = time.mktime((2026, 3, 1, 12, 0, 0, 0, 0, -1))
+    (folder / "notes.txt").write_text("not a report", encoding="utf-8")
+    os.utime(folder / "notes.txt", (later, later))
+
+    assert read_download(folder, "ZZEX", NAMES).results.accessed_on == date(2026, 2, 6)
+
+
+def test_a_zip_report_with_no_date_names_the_download(tmp_path: Path) -> None:
+    archive = tmp_path / "download.zip"
+    with zipfile.ZipFile(archive, "w") as zipped:
+        for report in sorted(DOWNLOAD.iterdir()):
+            zipped.writestr(
+                zipfile.ZipInfo(report.name, (1980, 1, 1, 0, 0, 0)), report.read_bytes()
+            )
+    data = bytearray(archive.read_bytes())
+    # Zeroes the DOS date of every central directory entry, as some zip tools write.
+    start = data.find(b"PK\x01\x02")
+    while start != -1:
+        data[start + 14 : start + 16] = b"\x00\x00"
+        start = data.find(b"PK\x01\x02", start + 4)
+    archive.write_bytes(bytes(data))
+
+    with pytest.raises(AudubonDownloadError, match="has a report with no valid date"):
+        read_download(archive, "ZZEX", NAMES)
+
+
+def test_report_files_carry_no_audubon_date(tmp_path: Path) -> None:
+    assert read_report_files(DOWNLOAD, "ZZEX", NAMES).results.accessed_on is None
 
 
 def test_the_zip_loads_the_same_as_its_folder(tmp_path: Path) -> None:

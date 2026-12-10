@@ -1,6 +1,7 @@
 import json
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -81,7 +82,13 @@ MODEL = ForecastModel(
     mou_statuses={"Smew": MouStatus.RARE},
 )
 CIRCLE = Circle(
-    "Example Lake", 44.8, -93.2, "0103", ResultsSource.AUDUBON, (ResultsSource.AUDUBON,)
+    "Example Lake",
+    44.8,
+    -93.2,
+    "0103",
+    ResultsSource.AUDUBON,
+    (ResultsSource.AUDUBON,),
+    date(2026, 2, 5),
 )
 
 
@@ -114,11 +121,16 @@ def _written(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        pytest.param(lambda d: d.update(format=2), "not format 1", id="format"),
+        pytest.param(lambda d: d.update(format=1), "not format 2", id="format"),
         pytest.param(lambda d: d.pop("circle"), "has sections", id="section"),
         pytest.param(lambda d: d["circle"].pop("lat"), "circle has fields", id="field"),
         pytest.param(
             lambda d: d["circle"].update(lat="north"), "circle.lat is not of type float", id="type"
+        ),
+        pytest.param(
+            lambda d: d["circle"].update(audubon_accessed_on="February"),
+            "circle.audubon_accessed_on is not a date",
+            id="date",
         ),
         pytest.param(
             lambda d: d["model"]["counters"].update(past_counts=True),

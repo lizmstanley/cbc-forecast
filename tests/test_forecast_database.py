@@ -610,6 +610,7 @@ def test_the_model_file_keeps_no_count_by_year_but_its_weather(
         "USGS-05330000",
         "added",
         "adjusted_p_value",
+        "audubon_accessed_on",
         "beta",
         "boundary",
         "candidate",

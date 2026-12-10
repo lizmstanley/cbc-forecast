@@ -84,6 +84,7 @@ def run_forecast(
     `run_model_forecast` does.
 
     @raises CenterNotLoadedError: the circle has no center.
+    @raises NoAudubonDateError: an Audubon circle was loaded without its files' date.
     @raises NoMouStatusesError: an MOU circle was loaded without status marks.
     """
     circle = load_circle(conn, circle_id)

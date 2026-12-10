@@ -4,7 +4,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 from pathlib import Path
@@ -143,17 +143,21 @@ def read_audubon_files(paths: Sequence[Path], current_names: Mapping[str, str]) 
     effort_rows = [
         effort_row(row) for table in tables if table.kind is ReportKind.EFFORT for row in table.rows
     ]
-    return circle_results(species_rows, effort_rows, current_names)
+    accessed_on = max(modified_on(path) for path in paths)
+    return circle_results(species_rows, effort_rows, current_names, accessed_on)
 
 
 def circle_results(
     species_rows: Sequence[SpeciesRow],
     effort_rows: Sequence[EffortRow],
     current_names: Mapping[str, str],
+    accessed_on: date | None,
 ) -> CircleResults:
     """One circle's results from its parsed rows; the center is left for the caller.
 
     @param current_names: reported common name to current name.
+    @param accessed_on: the date of the Audubon files the rows came from; None for the
+        compiler's own report files.
     @raises AudubonResultsError: the rows hold more than one circle or disagree on a count.
     """
     code = _circle_code(species_rows, effort_rows)
@@ -173,7 +177,13 @@ def circle_results(
         ),
         approximate_participants=frozenset(),
         center=None,
+        accessed_on=accessed_on,
     )
+
+
+def modified_on(path: Path) -> date:
+    """The local day the file was last changed, in the local time a zip entry's date is in."""
+    return datetime.fromtimestamp(path.stat().st_mtime, UTC).astimezone().date()
 
 
 def read_table(path: Path) -> Table:
