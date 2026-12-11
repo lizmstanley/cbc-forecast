@@ -13,6 +13,7 @@ from cbc_forecast.forecast.ebird import DAYS_BACK, RecentSightings
 from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook
 from cbc_forecast.forecast.species import Band, SpeciesForecast
 from cbc_forecast.model.data import CountYear, Inputs
+from cbc_forecast.model.fit import HISTORY_YEARS, history
 from cbc_forecast.model.numbers import FREEZING
 from cbc_forecast.model.permutation import WEATHER, MeasureTest
 from cbc_forecast.rivers.load import LatestDischarge
@@ -26,6 +27,8 @@ TRACE_IN = 0.05
 # "The mildest since" a count only a few counts back says little.
 SINCE_MIN_COUNTS_AFTER = 5
 MOVED_MIN = 0.05
+# Two decimals show a median ratio; under that, 0.00 would read as none.
+MIN_SHOWN_RATIO = 0.01
 MOVED_TOP = 5
 LOW_BANDS = frozenset({Band.LONG_SHOT, Band.UNLIKELY})
 NOT_ONE_SPECIES = ("sp.", "/", " x ", "(")
@@ -88,9 +91,9 @@ class PastWeather:
 
 @dataclass(frozen=True)
 class FoundInThird:
-    """The past counts in one third for freezing degree-days against the other past counts:
-    how many, the third's span, and the mean number of fitted waterfowl and gull species
-    found."""
+    """The past counts in one third for freezing degree-days compared with the other past
+    counts: how many, the third's span, and the mean number of fitted waterfowl and gull
+    species found."""
 
     similar_counts: int
     similar_low: float
@@ -102,15 +105,24 @@ class FoundInThird:
 
 @dataclass(frozen=True)
 class TotalInThird:
-    """The past counts in one third for freezing degree-days against the other past counts:
-    how many, the third's span, and the median total individuals of one group."""
+    """The past counts in one third for freezing degree-days compared with the other past
+    counts: how many, the third's span, and the median of each count's group total over the
+    mean group total of the `HISTORY_YEARS` counts before it, as the model's recent history
+    takes them. Comparing each count with its own recent counts keeps the decades' rise and
+    fall out of the comparison.
+
+    @param similar_compared: the counts in the third with a group total before them, so with a
+        ratio; the rest had no count before or none of the group on the counts before.
+    """
 
     similar_counts: int
     similar_low: float
     similar_high: float
-    median_similar: float
+    similar_compared: int
+    median_ratio_similar: float
     other_counts: int
-    median_other: float
+    other_compared: int
+    median_ratio_other: float
 
 
 @dataclass(frozen=True)
@@ -119,7 +131,8 @@ class PastCounts:
 
     @param freeze: by freezing third, the fitted waterfowl and gull species found; a third
         with no past count in it, or with every past count, is absent.
-    @param totals: by water group, then freezing third, its total individuals, the same way.
+    @param totals: by water group, then freezing third, its totals compared with the counts
+        before them, the same way; a third with no ratio in it or out of it is also absent.
     """
 
     weather: tuple[PastWeather, ...]
@@ -151,7 +164,7 @@ class PastCounts:
                 for t, similar, other in _thirds(freezing)
             },
             {
-                group: _group_totals(group, weather, freezing, groups)
+                group: _group_totals(group, past, weather, freezing, groups)
                 for group in sorted(WATER_GROUPS)
             },
         )
@@ -172,23 +185,45 @@ def _thirds(values: Sequence[float]) -> list[tuple[Third, list[int], list[int]]]
 
 def _group_totals(
     group: str,
+    past: Sequence[CountYear],
     weather: Sequence[tuple[CountYear, Inputs]],
     freezing: Sequence[float],
     groups: Mapping[str, str],
 ) -> dict[Third, TotalInThird]:
+    """@param past: every count before the year, in year order, with or without weather."""
     members = frozenset(s for s, g in groups.items() if g == group)
-    totals = [sum(n for s, n in c.numbers.items() if s in members) for c, _ in weather]
-    return {
-        t: TotalInThird(
+
+    def total(count: CountYear) -> int:
+        return sum(n for s, n in count.numbers.items() if s in members)
+
+    ratios = [
+        _ratio_to_history(total(c), [total(h) for h in history(past, c.year)]) for c, _ in weather
+    ]
+    found: dict[Third, TotalInThird] = {}
+    for t, similar, other in _thirds(freezing):
+        similar_ratios = [r for i in similar if (r := ratios[i]) is not None]
+        other_ratios = [r for i in other if (r := ratios[i]) is not None]
+        if not similar_ratios or not other_ratios:
+            continue
+        found[t] = TotalInThird(
             len(similar),
             min(freezing[i] for i in similar),
             max(freezing[i] for i in similar),
-            float(median(totals[i] for i in similar)),
+            len(similar_ratios),
+            round(median(similar_ratios), 2),
             len(other),
-            float(median(totals[i] for i in other)),
+            len(other_ratios),
+            round(median(other_ratios), 2),
         )
-        for t, similar, other in _thirds(freezing)
-    }
+    return found
+
+
+def _ratio_to_history(total: int, before: Sequence[int]) -> float | None:
+    """None without a count before, or with none of the group on the counts before, where no
+    ratio exists."""
+    if not before or not any(before):
+        return None
+    return total / fmean(before)
 
 
 @dataclass(frozen=True)
@@ -284,7 +319,7 @@ CONDITIONS = (
 
 @dataclass(frozen=True)
 class Rank:
-    """This year's value of one input against the past counts.
+    """This year's value of one input compared with the past counts.
 
     `as_extreme_since` is the latest past count at least as extreme on this year's side of the
     middle; None when no past count was. `counts_with_none` is how many past counts read as
@@ -306,8 +341,8 @@ class Rank:
 @dataclass(frozen=True)
 class FreezeFinding:
     """How many of the waterfowl and gull species the model fits were found on past counts in
-    this year's third for freezing degree-days, against the other past counts, and how many of
-    them take the weather model's chance.
+    this year's third for freezing degree-days, compared with the other past counts, and how
+    many of them take the weather model's chance.
 
     @param groups_using_weather: the groups whose weather test passed.
     """
@@ -399,7 +434,8 @@ GENERAL_CONTEXT = (
 
 @dataclass(frozen=True)
 class RiverRank:
-    """A gauge's latest discharge before the count against its discharge on past count days."""
+    """A gauge's latest discharge before the count compared with its discharge on past count
+    days."""
 
     gauge: str
     observed_on: date
@@ -413,8 +449,9 @@ class RiverRank:
 
 @dataclass(frozen=True)
 class NumbersFinding:
-    """A water group's total individuals on past counts in this year's freezing third, against
-    the other counts, and the measures that beat chance for that total.
+    """A water group's total individuals on past counts in this year's freezing third, each
+    compared with the counts before it as `TotalInThird` gives it, compared with the other
+    counts, and the measures that beat chance for that total.
 
     @param passed: the names of the measures whose group-total test passed.
     """
@@ -423,9 +460,11 @@ class NumbersFinding:
     similar_counts: int
     freezing_degree_days_low: float
     freezing_degree_days_high: float
-    median_similar: float
+    similar_compared: int
+    median_ratio_similar: float
     other_counts: int
-    median_other: float
+    other_compared: int
+    median_ratio_other: float
     passed: tuple[str, ...]
     text: str
 
@@ -538,7 +577,7 @@ class WorthNoting:
                 names = ", ".join(f"{s.species} ({s.chance:.0%})" for s in marked)
                 items.append(f"Irruption outlook for Minnesota, {direction}: {names}.")
         items.append(
-            f"Expected species total {self.expected_total:.0f}, against the record of"
+            f"Expected species total {self.expected_total:.0f}, compared with the record of"
             f" {self.record.species} in {self.record.year} and {self.last_count.species} on"
             f" the last count, in {self.last_count.year}."
         )
@@ -657,7 +696,7 @@ def freeze_finding(
     similar, other = in_third.found_similar, in_third.found_other
     text = (
         f"{_span(this_third, in_third)}, counters found {similar:.1f} of {len(fitted)} waterfowl"
-        f" and gull species on average, against {other:.1f} in the other"
+        f" and gull species on average, compared with {other:.1f} in the other"
         f" {in_third.other_counts}. The {len(fitted)} leave out species found nearly every year"
         " or rarely. Counts also changed over the decades, so"
         " this is not the weather's effect alone. In past counts, weather predicted which"
@@ -703,23 +742,48 @@ def numbers_finding(
         else f"In past counts, nothing tested predicted total {group} better than the same"
         " values shuffled at random did."
     )
-    similar, other = in_third.median_similar, in_third.median_other
+    similar = _times(in_third.median_ratio_similar)
+    other = _times(in_third.median_ratio_other)
     text = (
-        f"{_span(this_third, in_third)}, counters tallied a median of {similar:,.0f} {group},"
-        f" against {other:,.0f} in the other {in_third.other_counts}."
-        f" Counts also changed over the decades, so this is not the weather's effect alone."
-        f" {verdict}"
+        f"{_span(this_third, in_third)}, counters tallied a median of {similar} times as many"
+        f" {group} as the average of the counts before each (up to {HISTORY_YEARS}), compared"
+        f" with {other} times in the other {in_third.other_counts}. Comparing each count with"
+        " the counts just before it keeps slow change over the decades out, but not a sudden"
+        " rise or drop in the counts just after it, so this is not the weather's effect alone."
+        f"{_left_out(in_third, group)} {verdict}"
     )
     return NumbersFinding(
         group,
         in_third.similar_counts,
         in_third.similar_low,
         in_third.similar_high,
-        in_third.median_similar,
+        in_third.similar_compared,
+        in_third.median_ratio_similar,
         in_third.other_counts,
-        in_third.median_other,
+        in_third.other_compared,
+        in_third.median_ratio_other,
         passed,
         text,
+    )
+
+
+def _times(ratio: float) -> str:
+    if ratio < MIN_SHOWN_RATIO:
+        return f"under {MIN_SHOWN_RATIO}"
+    if ratio >= 10:
+        return f"{ratio:,.0f}"
+    return f"{ratio:.1f}" if ratio >= 1 else f"{ratio:.2f}"
+
+
+def _left_out(in_third: TotalInThird, group: str) -> str:
+    """The sentence naming the counts with no ratio; empty when every count has one."""
+    similar = in_third.similar_counts - in_third.similar_compared
+    other = in_third.other_counts - in_third.other_compared
+    if not similar and not other:
+        return ""
+    return (
+        f" Left out: {similar} of the {in_third.similar_counts} and {other} of the"
+        f" {in_third.other_counts}, with no count before or no {group} on the counts before."
     )
 
 

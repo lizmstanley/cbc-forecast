@@ -13,6 +13,7 @@ from cbc_forecast.circle import AudubonResults, MouResults
 from cbc_forecast.forecast.choose import Selection, TotalCheck
 from cbc_forecast.forecast.data import Circle
 from cbc_forecast.forecast.discussion import (
+    WATER_GROUPS,
     FoundHistory,
     FoundInThird,
     PastCounts,
@@ -79,13 +80,15 @@ MODEL = ForecastModel(
     past=PastCounts(
         (PastWeather(2023, 10.0, 20.0, 5.0, 0.0, 1.0, 200.0),),
         {Third.LOW: FoundInThird(2, 10.0, 20.0, 2.0, 4, 0.5)},
-        {"waterfowl": {Third.HIGH: TotalInThird(2, 400.0, 500.0, 560.0, 4, 3000.0)}},
+        {"waterfowl": {Third.HIGH: TotalInThird(2, 400.0, 500.0, 2, 0.56, 4, 3, 1.4)}},
     ),
     found=FoundHistory(14, PastTotal(2012, 3), PastTotal(2023, 1), {"Mallard": 14}),
     past_discharges={"USGS-05330000": (2000.0, 4000.0)},
     mou_statuses={"Smew": MouStatus.RARE},
     recent_effort={"party_hours": 101.5, "owling_hours": 0.0},
 )
+# Files before format 10 kept raw group totals, which read as none.
+WITHOUT_TOTALS = replace(MODEL, past=replace(MODEL.past, totals={g: {} for g in WATER_GROUPS}))
 CIRCLE = Circle(
     "Example Lake",
     44.8,
@@ -150,15 +153,39 @@ def test_a_format_4_model_file_reads_with_no_pooled_fit(tmp_path: Path) -> None:
     del document["model"]["pooled"]
     path.write_text(json.dumps(document), encoding="utf-8")
 
-    assert read_model_file(path) == ModelFile(RESULTS, CIRCLE, MODEL)
+    assert read_model_file(path) == ModelFile(RESULTS, CIRCLE, WITHOUT_TOTALS)
 
 
-def test_a_format_5_model_file_reads_as_written(tmp_path: Path) -> None:
+def test_a_format_5_model_file_reads_with_no_group_totals(tmp_path: Path) -> None:
     path, document = _written(tmp_path)
     document["format"] = 5
     path.write_text(json.dumps(document), encoding="utf-8")
 
-    assert read_model_file(path) == ModelFile(RESULTS, CIRCLE, MODEL)
+    assert read_model_file(path) == ModelFile(RESULTS, CIRCLE, WITHOUT_TOTALS)
+
+
+def test_a_format_9_model_file_reads_its_raw_group_totals_as_none(tmp_path: Path) -> None:
+    path = tmp_path / "model.json"
+    write_model_file(path, ModelFile(RESULTS, CIRCLE, replace(MODEL, pooled=POOLED)))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["format"] = 9
+    document["model"]["past"]["totals"] = {
+        "waterfowl": {
+            "high": {
+                "similar_counts": 2,
+                "similar_low": 400.0,
+                "similar_high": 500.0,
+                "median_similar": 560.0,
+                "other_counts": 4,
+                "median_other": 3000.0,
+            }
+        }
+    }
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    model = read_model_file(path).model
+
+    assert model == replace(WITHOUT_TOTALS, pooled=POOLED)
 
 
 @pytest.mark.parametrize("format_", [5, 6])
@@ -206,7 +233,7 @@ def test_a_format_8_model_file_reads_with_no_adjusted_p_values(tmp_path: Path) -
     assert model.pooled == _without_p_values(POOLED)
 
 
-def test_a_format_9_model_file_needs_its_adjusted_p_values(tmp_path: Path) -> None:
+def test_a_format_10_model_file_needs_its_adjusted_p_values(tmp_path: Path) -> None:
     path = tmp_path / "model.json"
     write_model_file(path, ModelFile(RESULTS, CIRCLE, replace(MODEL, pooled=POOLED)))
     document = json.loads(path.read_text(encoding="utf-8"))
@@ -252,7 +279,7 @@ def _written(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        pytest.param(lambda d: d.update(format=3), "is format 3, not 9", id="format"),
+        pytest.param(lambda d: d.update(format=3), "is format 3, not 10", id="format"),
         pytest.param(lambda d: d.pop("circle"), "has sections", id="section"),
         pytest.param(lambda d: d["circle"].pop("lat"), "circle has fields", id="field"),
         pytest.param(

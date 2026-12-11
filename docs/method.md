@@ -18,7 +18,7 @@ The fit behind this document's numbers loaded Bloomington's history from the MOU
 
 Cleaning the MOU's published results:
 
-- Each year's results page is the source, since only it gives the count date and the count week flag. The circle's all-years species table is read as well, and every species and year is checked against the results pages. Any difference stops the load and names the species, the year, and both numbers, so a page parsed wrong never stores wrong numbers.
+- Each year's results page is the source, since only it gives the count date and the count week flag. The circle's all-years species table is read as well, and every species and year is checked with the results pages. Any difference stops the load and names the species, the year, and both numbers, so a page parsed wrong never stores wrong numbers.
 - Species names go through one mapping file, [`species_names.csv`](../src/cbc_forecast/cbc_results/species_names.csv), so a form like `Redpoll (Hoary)` counts as `Redpoll` and an older name like `Herring Gull` as `American Herring Gull`. A name not in the file is listed at the end of the load so it can be added.
 - Entries not identified to species, like `gull sp.`, don't count as a species found.
 - 1966 has no count date and no participant count, so it's left out.
@@ -95,7 +95,7 @@ The expected species total is the sum of the chances.
 
 ### How many
 
-For each species seen on count day on at least 10 counts (80 species, including the 22 found nearly every year), a ridge regression on log(number + 1), with strength 10. Count-week birds and species not reported count as 0. The log scale keeps a flock of 2,000 against 1,000 the same step as 20 against 10, so a few huge flocks don't decide the fit.
+For each species seen on count day on at least 10 counts (80 species, including the 22 found nearly every year), a ridge regression on log(number + 1), with strength 10. Count-week birds and species not reported count as 0. The log scale keeps a flock of 2,000 compared with 1,000 the same step as 20 compared with 10, so a few huge flocks don't decide the fit.
 
 The number shown is exp(prediction) − 1, which sits closer to a median than a mean. The mean of a flocking species is pulled up by its rare huge flocks, so it would rarely be the number counters see. A negative binomial count model was the other choice. It needs a dispersion per species from about 58 counts and an iterative fit inside every shuffle in the tests below, and the log scale already keeps flocks from dominating.
 
@@ -176,7 +176,7 @@ Weather is tested as one block of six inputs, and one input that matters can hid
 
 Count hours are 7 AM to 5 PM local time, when count parties are out. A count-hour measure needs 8 of those 10 hourly reports, and the wind from the north needs 60 of the 72 hours before. Each measure comes from the first hourly station with enough reports, as for the weather block.
 
-Each measure is added alone to the version without weather, for every group, and tested by the same within-decade shuffles. These tests are corrected as their own family, 8 groups times 8 measures, 64 tests, so adding them leaves the weather and candidate tests as they were. With 64 tests a lone pass needs a p-value under 0.05 / 64, so by the shuffle rule above the family gets 1,999 shuffles. A measure that passes for a group is added like a candidate, except to a group that already takes weather, since it was tested against the version without.
+Each measure is added alone to the version without weather, for every group, and tested by the same within-decade shuffles. These tests are corrected as their own family, 8 groups times 8 measures, 64 tests, so adding them leaves the weather and candidate tests as they were. With 64 tests a lone pass needs a p-value under 0.05 / 64, so by the shuffle rule above the family gets 1,999 shuffles. A measure that passes for a group is added like a candidate, except to a group that already takes weather, since it was tested on top of the version without.
 
 The effect each measure is expected to have, set down before the tests ran. A CBC measures birds found, so each one is about what counters find, not how many birds are around:
 
@@ -236,7 +236,7 @@ The tests that pass. A group with two passing candidates takes the one with the 
 | Group total | Share of lakes frozen | gulls | | −0.424 | +0.125 | 0.001 | 0.024 |
 
 - 71 of 80 species do better than history with the versions the tests pick. Most of that is participants, the year, and recent numbers.
-- Weather moves gull numbers a lot, unlike gull chances, and freezing degree-days alone carry it for the gull total. The direction is the reverse of gulls crowding onto open water: the median gull total is 405 on the mildest third of counts by freezing degree-days, 21 on the middle third, and 6 on the coldest. After a cold stretch, gulls leave.
+- Weather moves gull numbers a lot, unlike gull chances, and freezing degree-days alone carry it for the gull total. The direction is the reverse of gulls crowding onto open water. Gull totals rose sharply from 1992 to 2012 (a median of 712 a count, compared with 2 before 1992) and fell after (24 from 2013), and 10 of the 20 mildest counts fall in 1992 to 2012, so a plain split by third mixes the decades in. Compared with each count's own 10 counts before, as the model's recent history takes them, the median ratio of a count's gull total to its own recent average is 0.83 on the mildest third of counts by freezing degree-days, 0.71 on the middle third, and 0.04 on the coldest. The ratio still carries a sudden rise or drop into the 10 counts after it, so leaving out 1992 to 2001 and 2013 to 2022, the coldest third is 0.02 times, compared with 0.71 for the other counts, and the mildest 0.57, compared with 0.08. After a cold stretch, gulls leave.
 - Waterfowl numbers don't follow weather (weather makes them worse, +0.013). Snow up north passes for them and is added. Lake ice passes too, by a little less (−0.015), so it isn't added. The waterfowl total passes nothing; lake ice comes closest (adjusted 0.056).
 - Lake ice for ground feeder numbers and snow up north for owl numbers are leads to check, like lake ice for ground feeder chances.
 - Neither river's discharge passes for anything.
@@ -246,7 +246,7 @@ The tests that pass. A group with two passing candidates takes the one with the 
 
 These tests ran on the Audubon load of Bloomington: 59 counts from the download plus the 2025 count from the MOU's published results, 60 counts in all, 59 of them scored. The effort values come from the download, so the 2025 count has none and takes the fitted mean, as any count missing a value does. Party hours, foot miles, car miles, owling hours, and owling miles are known for 58 counts, and feeder hours for 59. With the effort measures added, the chance and number families each have 69 tests: weather for 8 groups, the 4 earlier candidates for 8 groups, party hours, foot miles, and car miles for 8 groups, feeder hours for 3, and owling hours and miles for 1 each. The group total family has 77. The MOU load's numbers above aren't changed by this; a refit on the Audubon load gives somewhat different ones.
 
-The result, against each expectation stated under [Effort on count day](#effort-on-count-day) above. The numbers are from the current fit, with the regional freeze-up tests in each family (75 tests for chances and for species numbers, 83 for group totals) and 1,999 shuffles each (see [Shuffles sized to each family, tested](#shuffles-sized-to-each-family-tested)):
+The result, compared with each expectation stated under [Effort on count day](#effort-on-count-day) above. The numbers are from the current fit, with the regional freeze-up tests in each family (75 tests for chances and for species numbers, 83 for group totals) and 1,999 shuffles each (see [Shuffles sized to each family, tested](#shuffles-sized-to-each-family-tested)):
 
 - **Chances.** No effort measure passes for any group. The closest is party hours for gulls (4 species): real change −0.0124, p = 0.007, but 0.200 adjusted. Car miles for gulls (adjusted 0.263) and raptors (0.366) come next. Feeder hours don't help the feeder groups' chances (ground feeders adjusted 0.484, the other two worse with them), and neither owling measure helps owls (adjusted 0.738 and 0.658).
 - **Species numbers.** No effort measure passes. Car miles come closest, for gulls, raptors, and waterfowl, each at adjusted 0.101, with real changes of −0.262, −0.004, and −0.026, then for finches and irruptives (0.103). Foot miles come as close only for waterfowl (adjusted 0.101), not the land birds the expectation named. Feeder hours for ground feeders go the expected way (−0.0078, adjusted 0.103), but make finch and woodpecker numbers worse. Party hours for finches and irruptives and for waterfowl are next (0.115 and 0.131). These are the groups the car expectation named, and party hours point the same way, but none clears the cutoff. Owling hours for owls reach adjusted 0.220.
@@ -261,12 +261,12 @@ So on this circle, effort beyond turnout doesn't measurably change which species
 
 [`regional_freeze.json`](../results/regional_freeze.json). These tests ran on the same Audubon load as the effort tests: 60 counts, 59 of them scored. Regional lake ice has a value on all 60. Upstream river ice has one on 35, the counts from 1991 on, so its tests rest on those 35 and the rest take the fitted mean. Each family is corrected over every test in it, the effort tests included: 75 for chances, 75 for species numbers, 83 for group totals, with 1,999 shuffles each.
 
-The group tests, against each direction stated under [Regional freeze-up, stated before the tests](#regional-freeze-up-stated-before-the-tests):
+The group tests, compared with each direction stated under [Regional freeze-up, stated before the tests](#regional-freeze-up-stated-before-the-tests):
 
 - **Chances.** Neither measure passes for any group. The closest is regional lake ice for waterfowl (21 species): p = 0.027, 0.366 adjusted.
-- **Species numbers.** Regional lake ice passes for waterfowl (18 species): real change −0.035 against a shuffled median of +0.014, p = 0.0005 (no shuffle beat it), adjusted 0.012. Gull numbers now take weather, so regional lake ice is tested on top of it for gulls (4 species), and there it doesn't pass: −0.143 against +0.042, p = 0.008, adjusted 0.075. Weather carries most of what it added for gulls. It doesn't pass for raptors (11 species, adjusted 0.373). Upstream river ice passes for nothing; waterfowl come closest (p = 0.021, adjusted 0.103), and for gulls, on top of weather, it adds almost nothing (−0.0006, adjusted 0.295).
+- **Species numbers.** Regional lake ice passes for waterfowl (18 species): real change −0.035 compared with a shuffled median of +0.014, p = 0.0005 (no shuffle beat it), adjusted 0.012. Gull numbers now take weather, so regional lake ice is tested on top of it for gulls (4 species), and there it doesn't pass: −0.143 compared with +0.042, p = 0.008, adjusted 0.075. Weather carries most of what it added for gulls. It doesn't pass for raptors (11 species, adjusted 0.373). Upstream river ice passes for nothing; waterfowl come closest (p = 0.021, adjusted 0.103), and for gulls, on top of weather, it adds almost nothing (−0.0006, adjusted 0.295).
 - **Group totals.** Regional lake ice passes for the gull total (real change −0.691, p = 0.0005, adjusted 0.021) and the waterfowl total (−0.089, p = 0.002, adjusted 0.021), not the raptor total (adjusted 0.993). Upstream river ice passes for no total.
-- **Direction.** Gulls go the stated way: after a wider regional freeze-up, fewer gulls are found (mean effect −0.475 in log(number + 1) per standard deviation of regional lake ice; 1 of 4 species rises). Waterfowl go against it: fewer are found, not more (−0.222; 3 of 18 species rise). Raptors show no clear direction (−0.049; 2 of 11 rise), and their tests don't pass. Upstream river ice leans the same way for gulls (−0.247) and waterfowl (−0.127), and is flat for raptors (−0.001).
+- **Direction.** Gulls go the stated way: after a wider regional freeze-up, fewer gulls are found (mean effect −0.475 in log(number + 1) per standard deviation of regional lake ice; 1 of 4 species rises). Waterfowl go the other way: fewer are found, not more (−0.222; 3 of 18 species rise). Raptors show no clear direction (−0.049; 2 of 11 rise), and their tests don't pass. Upstream river ice leans the same way for gulls (−0.247) and waterfowl (−0.127), and is flat for raptors (−0.001).
 
 Regional lake ice is added to the number model of the 18 waterfowl species, the same way the other measures are. A forecast uses it with the latest ice-in reports before the count.
 
@@ -304,7 +304,7 @@ These come from the same Audubon load as the two sections above: 60 counts, 59 o
 
 Every other test keeps its result. With these, the species number versions the tests pick have a held-out mean squared error of 0.702, from 0.711, and 72 of 80 species beat history, from 73.
 
-The fit took 2 hours 10 minutes locally, against 1 hour 40 minutes for the same fit at 999 shuffles, both run side by side on one machine.
+The fit took 2 hours 10 minutes locally, compared with 1 hour 40 minutes for the same fit at 999 shuffles, both run side by side on one machine.
 
 > CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
 
@@ -327,7 +327,7 @@ The closest are the lowest wind chill for waterfowl and gull numbers:
 
 Both point the same way: a warmer wind chill, more counted (15 of 18 waterfowl and all 4 gulls have a positive coefficient). That matches the lower gull numbers found on counts after a cold stretch, which freezing degree-days already show, seen here through count-day cold.
 
-Against the expected effects, with the direction from each detail's coefficient fitted to every count:
+Compared with the expected effects, with the direction from each detail's coefficient fitted to every count:
 
 | Measure | Expected | Found |
 |---|---|---|
@@ -344,8 +344,8 @@ Most details lean the expected way, but none by enough to beat the shuffles. Wit
 
 ### Freezing degree-days as a stand-in for ice
 
-- Against the ice the counters recorded ([`freeze_by_lake_ice.csv`](../results/freeze_by_lake_ice.csv)), freezing degree-days only roughly track it. Open water shows up as a low value, but partly open, partly frozen, and frozen counts all averaged 160 to 175, so the frozen levels overlap too much to read ice from it.
-- Against DNR's ice-in dates ([`freeze_by_dnr_lake_ice.csv`](../results/freeze_by_dnr_lake_ice.csv)), they do much better: a count with the lake frozen had more freezing degree-days than one with it open 96% of the time. But of 304 lake and count pairs, only 26 were open, from 8 count years, so the open side rests on few counts.
+- Compared with the ice the counters recorded ([`freeze_by_lake_ice.csv`](../results/freeze_by_lake_ice.csv)), freezing degree-days only roughly track it. Open water shows up as a low value, but partly open, partly frozen, and frozen counts all averaged 160 to 175, so the frozen levels overlap too much to read ice from it.
+- Compared with DNR's ice-in dates ([`freeze_by_dnr_lake_ice.csv`](../results/freeze_by_dnr_lake_ice.csv)), they do much better: a count with the lake frozen had more freezing degree-days than one with it open 96% of the time. But of 304 lake and count pairs, only 26 were open, from 8 count years, so the open side rests on few counts.
 
 ### Weather learned from nearby circles
 
@@ -353,7 +353,7 @@ Most details lean the expected way, but none by enough to beat the shuffles. Wit
 
 About 50 counts can't separate a real weather effect from noise, which is why weather makes Bloomington's chances worse above. Every other circle in the Audubon download has count-day weather and effort too. So this fit learns the weather and effort effects from many circles, then fits Bloomington leaning on them, and scores that on Bloomington's held-out counts. When it still wins fed what a forecast can know, the forecast uses it (see [Forecasting from the pooled fit](#forecasting-from-the-pooled-fit)).
 
-**Circles and counts.** Every circle in Minnesota, Wisconsin, and Iowa with at least 10 fitted counts: 187 circles and 6,557 counts from 1950 to 2024 (62 circles and 2,104 counts in Minnesota, 87 and 3,202 in Wisconsin, 38 and 1,251 in Iowa). A count is fitted when the download gives its field counters, low and high temperature, strongest wind, and snow depth, and the circle has a count before it. 29 counts in 13 circles are left out because each lists the same reported name twice with different numbers, which can't be added up safely. The rest of those circles stay in. The count goes whole, since dropping only that species would read as not found. Each species is fitted on the circles that found it in the years kept, a median of 129 circles and 4,930 counts for chances, and 170 circles and about 6,190 counts for numbers. Bloomington is scored on 50 of its 59 counts in the download, 1967 to 2024: 8 have no weather row, and the first has no count before it. So it scores 71 chance species and 72 number species, against 75 and 80 on the 58 counts above.
+**Circles and counts.** Every circle in Minnesota, Wisconsin, and Iowa with at least 10 fitted counts: 187 circles and 6,557 counts from 1950 to 2024 (62 circles and 2,104 counts in Minnesota, 87 and 3,202 in Wisconsin, 38 and 1,251 in Iowa). A count is fitted when the download gives its field counters, low and high temperature, strongest wind, and snow depth, and the circle has a count before it. 29 counts in 13 circles are left out because each lists the same reported name twice with different numbers, which can't be added up safely. The rest of those circles stay in. The count goes whole, since dropping only that species would read as not found. Each species is fitted on the circles that found it in the years kept, a median of 129 circles and 4,930 counts for chances, and 170 circles and about 6,190 counts for numbers. Bloomington is scored on 50 of its 59 counts in the download, 1967 to 2024: 8 have no weather row, and the first has no count before it. So it scores 71 chance species and 72 number species, compared with 75 and 80 on the 58 counts above.
 
 **Inputs.** Everything comes from the download; no other weather or other measure is loaded for any circle:
 
@@ -382,7 +382,7 @@ Each count year is held out in turn from every circle, the regional fit is refit
 | 45 found on 5 to 25 counts, mean Brier score | 0.169 | 0.158 | 0.158 | 0.156 |
 | 72 number species, mean squared error of log(number + 1) | 0.928 | 0.754 | 0.795 | 0.723 |
 
-The pooled fit beats the version without weather on both: chances 0.148 against 0.150, numbers 0.723 against 0.754. Bloomington alone, with the same weather and effort inputs but no region to lean on, does worse than leaving them out (0.151 and 0.795), so the gain comes from the region, not from the download's weather fields.
+The pooled fit beats the version without weather on both: chances 0.148 vs. 0.150, numbers 0.723 vs. 0.754. Bloomington alone, with the same weather and effort inputs but no region to lean on, does worse than leaving them out (0.151 and 0.795), so the gain comes from the region, not from the download's weather fields.
 
 For context, the pooled fit at each fixed strength. Picking one of these after seeing them would run optimistic, which is why the headline uses the per-year pick:
 
@@ -393,10 +393,10 @@ For context, the pooled fit at each fixed strength. Picking one of these after s
 
 At 10, the same strength as the other penalties, Bloomington's fit still follows its own counts and scores like Bloomington alone. The pull has to be strong before the region helps.
 
-The current model's scores above are 0.149 with weather and 0.146 without for chances, and 0.738 without weather and 0.701 for the versions the tests pick for numbers. Those come from the MOU load with airport weather and the freeze before the count, on 58 counts and more species, so they don't compare one to one with these. The comparison that holds is against the version without weather on the same 50 counts.
+The current model's scores above are 0.149 with weather and 0.146 without for chances, and 0.738 without weather and 0.701 for the versions the tests pick for numbers. Those come from the MOU load with airport weather and the freeze before the count, on 58 counts and more species, so they don't compare one to one with these. The comparison that holds is with the version without weather on the same 50 counts.
 
-- **By group.** With the strength picked per year, numbers improve for gulls (2.15 against 2.49), waterfowl (0.83 against 0.87), ground feeders (0.559 against 0.573), owls, woodpeckers, and the rest, and get slightly worse for raptors (0.253 against 0.250) and finches and irruptives (1.941 against 1.939). Chances improve most for gulls (0.154 against 0.160), the one group where weather came closest to passing above, and get slightly worse for finches and irruptives (0.158 against 0.157).
-- **Borderline species.** The 45 species found on 5 to 25 counts gain about as much as the rest: 0.156 against 0.158.
+- **By group.** With the strength picked per year, numbers improve for gulls (2.15 vs. 2.49), waterfowl (0.83 vs. 0.87), ground feeders (0.559 vs. 0.573), owls, woodpeckers, and the rest, and get slightly worse for raptors (0.253 vs. 0.250) and finches and irruptives (1.941 vs. 1.939). Chances improve most for gulls (0.154 vs. 0.160), the one group where weather came closest to passing above, and get slightly worse for finches and irruptives (0.158 vs. 0.157).
+- **Borderline species.** The 45 species found on 5 to 25 counts gain about as much as the rest: 0.156 vs. 0.158.
 
 So weather learned from 187 circles stops weather from hurting Bloomington's predictions, as long as Bloomington's own fit is held close to it. The gain over leaving weather out is small for chances and larger for numbers.
 
@@ -492,7 +492,7 @@ With the stand-ins, the pooled fit still beats the version without weather on bo
 
 The species total takes the pooled fit's own held-out check: its error on the 50 counts with the stand-ins, with each species not in the fit at its found rate over the 10 counts before.
 
-**This year's push.** For each pooled species, the forecast also gives each weather input's push: its chance and number with this year's forecast against the same with that input at the fitted counts' mean, the level a standardized input reads as 0, and every other input as forecast. An input's open-water interaction is that input times the circle's open-water share, so it goes to 0 with it. Each push is marked clear when the species' regional effect of that input, or of its open-water interaction, is clear as above. The push is one input at a time: the inputs share signal (the low and the high, ice and the cold before the count), so pushes don't add up to the gap between the forecast and one with every input at its mean. And ice is held at its estimate, not re-estimated from the input set to its mean. These pushes are the forecast's own arithmetic, not new tests.
+**This year's push.** For each pooled species, the forecast also gives each weather input's push: its chance and number with this year's forecast compared with the same with that input at the fitted counts' mean, the level a standardized input reads as 0, and every other input as forecast. An input's open-water interaction is that input times the circle's open-water share, so it goes to 0 with it. Each push is marked clear when the species' regional effect of that input, or of its open-water interaction, is clear as above. The push is one input at a time: the inputs share signal (the low and the high, ice and the cold before the count), so pushes don't add up to the gap between the forecast and one with every input at its mean. And ice is held at its estimate, not re-estimated from the input set to its mean. These pushes are the forecast's own arithmetic, not new tests.
 
 #### Michigan and Illinois, tested
 
@@ -529,7 +529,7 @@ Michigan adds 77 circles and 2,599 counts. All of Illinois adds 69 circles and 2
 | D minus A | -0.0004 (-0.0012 to +0.0002) | -0.0014 (-0.0081 to +0.0051) | no |
 | D minus C | +0.0001 (-0.0001 to +0.0003) | +0.0013 (-0.0006 to +0.0037) | no |
 
-Every added set scores a little better than A on both, but no numbers range stays below zero. The gains are a few thousandths, against year-to-year swings that span zero. With the stand-ins, all of Illinois does slightly worse than its northern half: chances 0.1466 against 0.1465, numbers 0.738 against 0.736.
+Every added set scores a little better than A on both, but no numbers range stays below zero. The gains are a few thousandths, while year-to-year swings span zero. With the stand-ins, all of Illinois does slightly worse than its northern half: chances 0.1466 vs. 0.1465, numbers 0.738 vs. 0.736.
 
 **Clear regional effects.** Clear as above, adjusted over the same 1,148 effects for chances and 1,116 for numbers in every run. More counts make more effects clear: 131 for chances in A, 200 in B, 207 in C, and 224 in D; 267 for numbers in A, then 324, 335, and 358. For the weather inputs, clear lower and clear higher:
 

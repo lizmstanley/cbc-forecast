@@ -1,4 +1,5 @@
 from datetime import date
+from statistics import median
 
 import pytest
 
@@ -103,7 +104,7 @@ def test_a_zero_value_counts_the_past_counts_that_also_had_none() -> None:
         pytest.param(0.6, "Snow depth 0.6 in: more snow than 3 of 5 past counts.", id="over-half"),
     ],
 )
-def test_snow_up_to_half_an_inch_reads_as_none_against_past_counts_with_as_little(
+def test_snow_up_to_half_an_inch_reads_as_none_compared_with_past_counts_with_as_little(
     snow: float, text: str
 ) -> None:
     past = [_inputs(2000 + i, snow=s) for i, s in enumerate((0, 0.0001, 0.5, 0.7, 3))]
@@ -238,11 +239,11 @@ def test_the_freeze_finding_compares_waterfowl_and_gulls_found_in_this_years_thi
     assert finding.groups_using_weather == ("gulls",)
     assert finding.text == (
         "In the 2 mildest past counts (freezing degree-days 10 to 20), counters found 2.0 of"
-        " 2 waterfowl and gull species on average, against 0.5 in the other 4. The 2 leave out"
-        " species found nearly every year or rarely. Counts also changed over the decades, so"
-        " this is not the weather's effect alone. In past counts, weather predicted which gulls"
-        " were found better than the same weather shuffled at random did, so 1 of the 2 uses"
-        " this year's weather here."
+        " 2 waterfowl and gull species on average, compared with 0.5 in the other 4. The 2"
+        " leave out species found nearly every year or rarely. Counts also changed over the"
+        " decades, so this is not the weather's effect alone. In past counts, weather predicted"
+        " which gulls were found better than the same weather shuffled at random did, so 1 of"
+        " the 2 uses this year's weather here."
     )
 
 
@@ -274,7 +275,7 @@ def _numbers_count(year: int, freezing: float, numbers: dict[str, int]) -> Count
     return CountYear(year, frozenset(numbers), _inputs(year, freezing=freezing), {}, numbers)
 
 
-def test_the_numbers_finding_compares_a_groups_median_total_in_this_years_third() -> None:
+def test_the_numbers_finding_compares_each_count_with_the_counts_before_it() -> None:
     past = [
         # The owl is not waterfowl, so it adds nothing to the total.
         _numbers_count(2000, 10, {"Mallard": 100, "Canvasback": 20, "Snowy Owl": 500}),
@@ -294,16 +295,109 @@ def test_the_numbers_finding_compares_a_groups_median_total_in_this_years_third(
     finding = _numbers("waterfowl", 0, past, tests, {LAKES_FROZEN: "share of lakes frozen"})
 
     assert finding is not None
-    assert (finding.similar_counts, finding.median_similar) == (2, 560)
-    assert (finding.other_counts, finding.median_other) == (4, 3000)
+    # 2001: 1,000 over 120. The others: 3,000 over 560, 3,000 over 4,120 / 3, 0, and 5,000
+    # over 7,120 / 5, with the median between 2.18 and 3.51.
+    assert (finding.similar_counts, finding.similar_compared) == (2, 1)
+    assert finding.median_ratio_similar == 8.33
+    assert (finding.other_counts, finding.other_compared) == (4, 4)
+    assert finding.median_ratio_other == 2.85
     assert finding.passed == (FREEZING, LAKES_FROZEN)
     assert finding.text == (
         "In the 2 mildest past counts (freezing degree-days 10 to 20), counters tallied a median"
-        " of 560 waterfowl, against 3,000 in the other 4. Counts also changed over the decades,"
-        " so this is not the weather's effect alone. In past counts, freezing degree-days and"
-        " share of lakes frozen each predicted total waterfowl better than their values"
-        " shuffled at random did."
+        " of 8.3 times as many waterfowl as the average of the counts before each (up to 10),"
+        " compared with 2.9 times in the other 4. Comparing each count with the counts just"
+        " before it keeps slow change over the decades out, but not a sudden rise or drop in the"
+        " counts just after it, so this is not the weather's effect alone. Left out: 1 of the 2"
+        " and 0 of the 4, with no count before or no waterfowl on the counts before. In past"
+        " counts, freezing degree-days and share of lakes frozen each predicted total waterfowl"
+        " better than their values shuffled at random did."
     )
+
+
+def test_the_numbers_finding_takes_history_from_counts_without_weather_too() -> None:
+    past = [
+        CountYear(2000, frozenset({"Ring-billed Gull"}), None, {}, {"Ring-billed Gull": 100}),
+        *(
+            _numbers_count(year, f, {"Ring-billed Gull": 50})
+            for year, f in ((2001, 10), (2002, 200), (2003, 300))
+        ),
+    ]
+
+    finding = _numbers("gulls", 0, past)
+
+    assert finding is not None
+    # 2001: 50 over 100; 2002: 50 over 75; 2003: 50 over 200 / 3.
+    assert (finding.similar_compared, finding.median_ratio_similar) == (1, 0.5)
+    assert (finding.other_compared, finding.median_ratio_other) == (2, 0.71)
+
+
+def test_the_numbers_finding_shows_a_ratio_under_a_hundredth_as_under() -> None:
+    past = [
+        _numbers_count(2000, 10, {"Ring-billed Gull": 1000}),
+        _numbers_count(2001, 20, {"Ring-billed Gull": 1000}),
+        _numbers_count(2002, 500, {}),
+    ]
+
+    finding = _numbers("gulls", 1000, past)
+
+    assert finding is not None
+    assert finding.median_ratio_similar == 0
+    assert "tallied a median of under 0.01 times as many gulls" in finding.text
+
+
+def test_the_numbers_finding_shows_no_gap_from_an_era_that_happened_to_be_mild() -> None:
+    """Gulls jump from 10 a count to 1,000 in 2015 whatever the weather, and most of the
+    mildest counts fall late in the high era."""
+    mild = {2000: 10, 2001: 11} | {year: 12 + i for i, year in enumerate(range(2022, 2030))}
+    past = [
+        _numbers_count(
+            year,
+            mild.get(year, 200 + year % 100),
+            {"Ring-billed Gull": 10 if year < 2015 else 1000},
+        )
+        for year in range(2000, 2030)
+    ]
+    raw = [c.numbers["Ring-billed Gull"] for c in past]
+    in_mild = [n for c, n in zip(past, raw, strict=True) if c.year in mild]
+    others = [n for c, n in zip(past, raw, strict=True) if c.year not in mild]
+    assert (median(in_mild), median(others)) == (1000, 10)
+
+    finding = _numbers("gulls", 0, past)
+
+    assert finding is not None
+    assert (finding.similar_counts, finding.similar_compared) == (10, 9)
+    assert (finding.other_counts, finding.other_compared) == (20, 20)
+    assert (finding.median_ratio_similar, finding.median_ratio_other) == (1.0, 1.0)
+    assert finding.text.startswith(
+        "In the 10 mildest past counts (freezing degree-days 10 to 19), counters tallied a median"
+        " of 1.0 times as many gulls as the average of the counts before each (up to 10),"
+        " compared with 1.0 times in the other 20."
+    )
+
+
+def test_the_numbers_finding_leaves_out_counts_with_none_of_the_group_before() -> None:
+    gulls = (0, 0, 4, 8, 2, 6)
+    past = [
+        _numbers_count(2000 + i, f, {"Ring-billed Gull": n} if n else {})
+        for i, (f, n) in enumerate(zip((10, 20, 200, 300, 400, 500), gulls, strict=True))
+    ]
+
+    finding = _numbers("gulls", 1000, past)
+
+    assert finding is not None
+    # 2004: 2 over 12 / 4; 2005: 6 over 14 / 5. 2002 had only 0s before it.
+    assert (finding.similar_compared, finding.median_ratio_similar) == (2, 1.4)
+    assert (finding.other_compared, finding.median_ratio_other) == (1, 6.0)
+    assert (
+        " Left out: 0 of the 2 and 3 of the 4, with no count before or no gulls on the counts"
+        " before."
+    ) in finding.text
+
+
+def test_the_numbers_finding_needs_a_count_compared_in_this_years_third() -> None:
+    past = [_numbers_count(2000 + i, f, {"Ring-billed Gull": 10}) for i, f in enumerate((1, 2, 3))]
+
+    assert _numbers("gulls", 0, past) is None
 
 
 def test_the_numbers_finding_says_when_no_measure_beat_chance_for_the_total() -> None:
@@ -409,7 +503,7 @@ def test_without_ebird_worth_noting_leaves_the_sightings_out() -> None:
 
     assert (noted.seen_but_unlikely, noted.not_on_past_counts) == (None, None)
     assert noted.items == (
-        "Expected species total 1, against the record of 0 in 2000 and 0 on the last count,"
+        "Expected species total 1, compared with the record of 0 in 2000 and 0 on the last count,"
         " in 2000.",
     )
 
@@ -459,7 +553,7 @@ def test_the_record_is_the_first_count_to_reach_it_and_last_count_the_latest() -
 
     assert (noted.record, noted.last_count) == (PastTotal(2001, 3), PastTotal(2003, 1))
     assert noted.items == (
-        "Expected species total 3, against the record of 3 in 2001 and 1 on the last count,"
+        "Expected species total 3, compared with the record of 3 in 2001 and 1 on the last count,"
         " in 2003.",
     )
 
@@ -513,7 +607,7 @@ def test_without_an_outlook_worth_noting_marks_no_species() -> None:
     ],
     ids=["higher", "lower", "all-same"],
 )
-def test_river_discharge_reads_against_past_count_days(
+def test_river_discharge_reads_compared_with_past_count_days(
     discharge: float, counts: tuple[float, ...], text: str
 ) -> None:
     latest = LatestDischarge("Example River at Town", date(2026, 12, 7), discharge, counts)
