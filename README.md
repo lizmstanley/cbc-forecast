@@ -233,6 +233,21 @@ For Bloomington, `init MNBL` picks the same lakes, river gauges, and daily recor
 
 To write the settings by hand instead, copy `circles/bloomington.toml` to `circles/<name>.toml`, with `<name>` in lowercase letters, digits, `-`, and `_`, and set each table. Without a download, replace `[audubon_download]` with `[results]`: for an MOU circle, `source = "mou"` and `circle_id`. Then run the loaders and the forecast with `--circle <name>`.
 
+### Adapting to your circle (AI skill)
+
+This repository bundles a cross-tool Agent Skill at `.agents/skills/adapt-circle/SKILL.md` (with a local validator at `.agents/skills/adapt-circle/scripts/check_setup.py`) to help set up a new CBC circle, validate an Audubon download (zip or folder), tune regional settings (`ice_gauges`, `[[supplement]]`, state lake-ice options), update `species_groups.csv` for non-Minnesota species, and choose neighboring `--region` codes for `pooled-fit`.
+
+- **Codex, Gemini CLI, Cursor, GitHub Copilot, Antigravity:** discover `.agents/skills/adapt-circle/SKILL.md` and root `AGENTS.md` automatically.
+- **Claude Code:** loads `CLAUDE.md` (which imports `AGENTS.md`) and reads `.agents/skills/adapt-circle/SKILL.md` on demand.
+
+Ask your assistant to use the `adapt-circle` skill with your circle code, target count date, and Audubon download path, or run the validator directly:
+
+```sh
+python3 .agents/skills/adapt-circle/scripts/check_setup.py \
+  --data audubon/CBC_Data_Request.zip --circle MNBL \
+  --toml circles/bloomington.toml --check-species-groups
+```
+
 ## Load CBC results
 
 ```sh
