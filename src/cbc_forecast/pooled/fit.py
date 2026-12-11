@@ -110,15 +110,23 @@ def _known_mean(values: Array) -> Array:
 
 
 def regional_fit(
-    table: RegionTable, fold: Fold, species: int, family: Family, is_water: bool
+    table: RegionTable,
+    fold: Fold,
+    species: int,
+    family: Family,
+    is_water: bool,
+    *,
+    found_only: bool = False,
 ) -> Array:
     """The species' regional effects of `transferred_terms`, per standard deviation.
 
     Fits the fold's rows of each circle that found the species on one of them and has at least
     `MIN_CIRCLE_COUNTS`; each circle has its own baseline and its own log(participants) effect.
     With no such circle, every effect is 0, so a circle's fit shrinks toward 0 as if alone.
+
+    @param found_only: fits only the rows that found the species.
     """
-    rows = _regional_rows(table, fold, species)
+    rows = _regional_rows(table, fold, species, found_only=found_only)
     if not rows.any():
         return np.zeros(
             len(transferred_terms(table.terms, is_water, fold.country_share is not None))
@@ -152,20 +160,25 @@ def regional_fit(
     return fit(design, penalty, family).shared[:terms]
 
 
-def regional_circles(table: RegionTable, fold: Fold, species: int) -> tuple[int, int]:
+def regional_circles(
+    table: RegionTable, fold: Fold, species: int, *, found_only: bool = False
+) -> tuple[int, int]:
     """The number of circles and of counts in the species' regional fit."""
-    rows = _regional_rows(table, fold, species)
+    rows = _regional_rows(table, fold, species, found_only=found_only)
     return len(np.unique(table.circle[rows])), int(rows.sum())
 
 
-def _regional_rows(table: RegionTable, fold: Fold, species: int) -> NDArray[np.bool_]:
+def _regional_rows(
+    table: RegionTable, fold: Fold, species: int, *, found_only: bool
+) -> NDArray[np.bool_]:
     circles = len(table.codes)
     rows_per_circle = np.bincount(table.circle[fold.fitted], minlength=circles)
     found_per_circle = np.bincount(
         table.circle[fold.fitted], weights=table.found[fold.fitted, species], minlength=circles
     )
     eligible = (rows_per_circle >= MIN_CIRCLE_COUNTS) & (found_per_circle > 0)
-    return np.asarray(fold.fitted & eligible[table.circle])
+    rows = fold.fitted & eligible[table.circle]
+    return np.asarray(rows & table.found[:, species] if found_only else rows)
 
 
 @dataclass(frozen=True)

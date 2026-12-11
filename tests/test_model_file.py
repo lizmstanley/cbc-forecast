@@ -36,7 +36,7 @@ from cbc_forecast.forecast.model_file import (
 )
 from cbc_forecast.forecast.numbers import StoredNumbers, StoredWhenFound
 from cbc_forecast.model.candidates import Candidate
-from cbc_forecast.model.fit import ChanceVersion, LogisticFit
+from cbc_forecast.model.fit import ChanceVersion, LogisticFit, ValueRange
 from cbc_forecast.model.numbers import NumberVersion
 from cbc_forecast.model.permutation import WEATHER, MeasureTest
 from cbc_forecast.pooled.forecast_model import PooledFamily, PooledModel, PooledSpecies
@@ -77,8 +77,6 @@ MODEL = ForecastModel(
             {},
             {"Mallard": -0.25},
             {"Mallard": 0.75},
-            {"Mallard": -0.3},
-            {"Mallard": 0.8},
         ),
     ),
     group_totals=(MeasureTest(WEATHER, "waterfowl", 2, -0.1, 0.0, 1.0, 0.001, 999, 0.01, True),),
@@ -95,12 +93,19 @@ MODEL = ForecastModel(
     past_discharges={"USGS-05330000": (2000.0, 4000.0)},
     mou_statuses={"Smew": MouStatus.RARE},
     recent_effort={"party_hours": 101.5, "owling_hours": 0.0},
+    candidate_ranges={LAKES.name: ValueRange(0.0, 0.875)},
 )
 
 
 def _before_when_found(model: ForecastModel) -> ForecastModel:
-    """The model as a file from before format 11 reads, with no number fit on found counts."""
-    return replace(model, numbers=replace(model.numbers, when_found=None))
+    """The model as a file from before format 12 reads, with no number when found and no
+    candidate held to a range."""
+    return replace(
+        model,
+        numbers=replace(model.numbers, when_found=None),
+        candidate_ranges={},
+        pooled=None if model.pooled is None else replace(model.pooled, when_found=None),
+    )
 
 
 # Files before format 10 kept raw group totals, which read as none.
@@ -153,7 +158,12 @@ POOLED = PooledModel(
             LakesSlope(1.25, 0.875),
         )
     },
+    when_found=PooledFamily(
+        300.0, {"Mallard": POOLED_SPECIES}, {"Mallard": -0.25}, {"Mallard": 0.75}
+    ),
 )
+# Files before format 12 have no pooled found-only fit, which reads as none.
+OLD_POOLED = replace(POOLED, when_found=None)
 
 
 def test_a_model_file_with_the_pooled_fit_reads_back_the_same(tmp_path: Path) -> None:
@@ -203,7 +213,7 @@ def test_a_format_9_model_file_reads_its_raw_group_totals_as_none(tmp_path: Path
 
     model = read_model_file(path).model
 
-    assert model == replace(WITHOUT_TOTALS, pooled=POOLED)
+    assert model == replace(WITHOUT_TOTALS, pooled=OLD_POOLED)
 
 
 @pytest.mark.parametrize("format_", [5, 6])
@@ -221,7 +231,7 @@ def test_a_model_file_from_before_the_ice_estimate_reads_with_none(
 
     model = read_model_file(path).model
 
-    assert model.pooled == replace(_without_p_values(POOLED), ice={}, terms=SHARED_TERMS)
+    assert model.pooled == replace(_without_p_values(OLD_POOLED), ice={}, terms=SHARED_TERMS)
 
 
 def test_a_format_7_model_file_reads_with_the_base_terms_and_its_ice(tmp_path: Path) -> None:
@@ -235,7 +245,7 @@ def test_a_format_7_model_file_reads_with_the_base_terms_and_its_ice(tmp_path: P
 
     model = read_model_file(path).model
 
-    assert model.pooled == replace(_without_p_values(POOLED), terms=SHARED_TERMS)
+    assert model.pooled == replace(_without_p_values(OLD_POOLED), terms=SHARED_TERMS)
 
 
 def test_a_format_8_model_file_reads_with_no_adjusted_p_values(tmp_path: Path) -> None:
@@ -248,7 +258,7 @@ def test_a_format_8_model_file_reads_with_no_adjusted_p_values(tmp_path: Path) -
 
     model = read_model_file(path).model
 
-    assert model.pooled == _without_p_values(POOLED)
+    assert model.pooled == _without_p_values(OLD_POOLED)
 
 
 def test_a_format_10_model_file_reads_with_no_number_fit_on_found_counts(
@@ -259,6 +269,25 @@ def test_a_format_10_model_file_reads_with_no_number_fit_on_found_counts(
     document = json.loads(path.read_text(encoding="utf-8"))
     document["format"] = 10
     del document["model"]["numbers"]["when_found"]
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    model = read_model_file(path).model
+
+    assert model == _before_when_found(replace(MODEL, pooled=POOLED))
+
+
+def test_a_format_11_model_file_reads_with_no_number_when_found_or_ranges(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "model.json"
+    write_model_file(path, ModelFile(RESULTS, CIRCLE, replace(MODEL, pooled=POOLED)))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["format"] = 11
+    found = document["model"]["numbers"]["when_found"]
+    found["error_low_without_added"] = {"Mallard": -0.3}
+    found["error_high_without_added"] = {"Mallard": 0.8}
+    del document["model"]["candidate_ranges"]
+    del document["model"]["pooled"]["when_found"]
     path.write_text(json.dumps(document), encoding="utf-8")
 
     model = read_model_file(path).model
@@ -312,7 +341,7 @@ def _written(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        pytest.param(lambda d: d.update(format=3), "is format 3, not 11", id="format"),
+        pytest.param(lambda d: d.update(format=3), "is format 3, not 12", id="format"),
         pytest.param(lambda d: d.pop("circle"), "has sections", id="section"),
         pytest.param(lambda d: d["circle"].pop("lat"), "circle has fields", id="field"),
         pytest.param(

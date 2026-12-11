@@ -14,19 +14,23 @@ from cbc_forecast.forecast.data import Circle
 from cbc_forecast.forecast.discussion import WATER_GROUPS, FoundHistory, PastCounts
 from cbc_forecast.forecast.numbers import StoredNumbers
 from cbc_forecast.model.candidates import Candidate
-from cbc_forecast.model.fit import ChanceVersion
+from cbc_forecast.model.fit import ChanceVersion, ValueRange
 from cbc_forecast.model.permutation import MeasureTest
 from cbc_forecast.pooled.forecast_model import PooledModel
 from cbc_forecast.pooled.table import SHARED_TERMS
 
 # A new format makes `run` refit, since the stored fit inputs name it.
-FORMAT = 11
-# Format 10 is format 11 without the number fit on found counts, read as none until a refit.
+FORMAT = 12
+# Format 11 is format 12 with the number when found from a fit that could fall below the number
+# over every count and without the added candidates' ranges or the pooled found-only fit; it
+# reads as format 10 does, with no number when found and no candidate held to a range, until a
+# refit. Format 10 is format 11 without the number fit on found counts.
 # Format 9 is format 10 with raw group totals by freezing third, read as none until a refit.
 # Format 8 is format 9 without each pooled species' adjusted p-values, format 7 is format 8 with
 # the pooled model's terms always `SHARED_TERMS`, format 6 is format 7 without the pooled model's
 # water ice estimate, format 5 is format 6 with every test family at 999 shuffles, and format 4
 # is format 5 without the pooled model, so the daily forecast reads all six.
+UNRAISED_WHEN_FOUND_FORMAT = 11
 WITHOUT_WHEN_FOUND_FORMAT = 10
 RAW_TOTALS_FORMAT = 9
 WITHOUT_P_VALUES_FORMAT = 8
@@ -35,6 +39,7 @@ WITHOUT_ICE_FORMATS = (6, 5)
 EARLIER_FORMAT = 4
 READABLE_FORMATS = (
     FORMAT,
+    UNRAISED_WHEN_FOUND_FORMAT,
     WITHOUT_WHEN_FOUND_FORMAT,
     RAW_TOTALS_FORMAT,
     WITHOUT_P_VALUES_FORMAT,
@@ -138,6 +143,9 @@ class ForecastModel:
     @param mou_statuses: each species' latest MOU mark; empty when the circle has none.
     @param recent_effort: each effort measure's mean over the last 5 counts before `for_year`
         with a value, by name; a measure no such count has is absent.
+    @param candidate_ranges: each added candidate's range over the fitted counts, by name; a
+        forecast value outside it takes the nearer end. Empty in a model file from before they
+        were kept.
     @param pooled: the pooled fit, when `pooled-fit` found it beats the version without
         weather with forecast stand-ins; None for the current model alone.
     """
@@ -156,6 +164,7 @@ class ForecastModel:
     past_discharges: Mapping[str, tuple[float, ...]]
     mou_statuses: Mapping[str, MouStatus]
     recent_effort: Mapping[str, float]
+    candidate_ranges: Mapping[str, ValueRange]
     pooled: PooledModel | None = None
 
     def check_covers(self, count_year: int) -> None:
@@ -224,13 +233,14 @@ def read_model_file(path: Path) -> ModelFile:
         # Formats before 7 have no ice estimate; a format 7 file's own replaces the empty one.
         document["model"] = model | {"pooled": {"ice": {}} | pooled | {"terms": list(SHARED_TERMS)}}
     if (
-        document["format"] not in (FORMAT, WITHOUT_WHEN_FOUND_FORMAT, RAW_TOTALS_FORMAT)
+        document["format"]
+        not in (FORMAT, UNRAISED_WHEN_FOUND_FORMAT, WITHOUT_WHEN_FOUND_FORMAT, RAW_TOTALS_FORMAT)
         and isinstance(model := document["model"], dict)
         and isinstance(pooled := model.get("pooled"), dict)
     ):
         document["model"] = model | {"pooled": pooled | _without_p_values(pooled)}
     if (
-        document["format"] not in (FORMAT, WITHOUT_WHEN_FOUND_FORMAT)
+        document["format"] not in (FORMAT, UNRAISED_WHEN_FOUND_FORMAT, WITHOUT_WHEN_FOUND_FORMAT)
         and isinstance(model := document["model"], dict)
         and isinstance(past := model.get("past"), dict)
     ):
@@ -240,7 +250,12 @@ def read_model_file(path: Path) -> ModelFile:
         and isinstance(model := document["model"], dict)
         and isinstance(numbers := model.get("numbers"), dict)
     ):
-        document["model"] = model | {"numbers": numbers | {"when_found": None}}
+        pooled = model.get("pooled")
+        document["model"] = model | {
+            "numbers": numbers | {"when_found": None},
+            "candidate_ranges": {},
+            "pooled": pooled | {"when_found": None} if isinstance(pooled, dict) else pooled,
+        }
     return ModelFile(
         cast(str, _decode(str, document["results"], path, "results")),
         cast(Circle, _decode(Circle, document["circle"], path, "circle")),

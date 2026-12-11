@@ -12,8 +12,10 @@ from cbc_forecast.model.fit import (
     NoCountsError,
     NoHistoryError,
     candidate_mean,
+    candidate_ranges,
     history,
     input_values,
+    limited,
 )
 from cbc_forecast.model.permutation import (
     WEATHER,
@@ -51,7 +53,8 @@ class NumberModel:
 
     @param use_weather: False leaves out the weather inputs.
     @param candidate: a candidate measure to add as an input. A count without its value gets the
-        mean of the fitted counts that have one.
+        mean of the fitted counts that have one; a value outside the fitted counts' range takes
+        the nearer end.
     @param found_only: fits each species only to the counts that found it, so it predicts the
         number on a count that finds it. The inputs stay the same.
     @throws NoCountsError: no count has inputs and a count before it.
@@ -81,6 +84,7 @@ class NumberModel:
         if not rows:
             raise NoCountsError()
         self._fill = candidate_mean(candidate, rows)
+        self._ranges = candidate_ranges((candidate,) if candidate else (), rows)
         features = np.array([self._features(c.inputs, c.candidates) for c in rows if c.inputs])
         recent = np.array([self._recent(c.year) for c in rows])
         self._design = np.concatenate(
@@ -138,7 +142,9 @@ class NumberModel:
         return np.array([fmean(log_number(c, s) for c in before) for s in self.species])
 
     def _features(self, inputs: Inputs, candidates: Mapping[str, float]) -> tuple[float, ...]:
-        return input_values(inputs, self.use_weather, self.candidate, candidates, self._fill)
+        return input_values(
+            inputs, self.use_weather, self.candidate, limited(candidates, self._ranges), self._fill
+        )
 
 
 @dataclass(frozen=True)

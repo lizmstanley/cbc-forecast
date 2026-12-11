@@ -72,7 +72,8 @@ def write_number_results(
     write_tests(out / "group_total_tests.csv", "squared_error_change", numbers.group_totals, None)
     (out / "numbers.json").write_text(
         json.dumps(
-            _summary(numbers, scores, coverage) | {"when_found": _when_found(errors_when_found)},
+            _summary(numbers, scores, coverage)
+            | {"when_found": _when_found(errors_when_found, found.raised)},
             indent=2,
             sort_keys=True,
         )
@@ -98,13 +99,15 @@ def _coverage(numbers: NumberModels) -> Array:
     return range_coverage(held.actual - held.selected(numbers.selection.added))
 
 
-def _when_found(errors: Array) -> dict[str, object]:
-    """The found-only fits' held-out scores on the years that found each species.
+def _when_found(errors: Array, raised: int) -> dict[str, object]:
+    """The number when found's held-out scores on the years that found each species.
 
     @param errors: as `found_errors` gives them.
+    @param raised: as `FoundModels` gives it.
     """
     return {
         "held_out_counts_found": int(np.sum(~np.isnan(errors))),
+        "held_out_counts_raised": raised,
         "mean_squared_error": round(float(np.nanmean(errors**2)), DIGITS),
         "range_80_coverage": round(float(np.mean(range_coverage(errors))), DIGITS),
     }

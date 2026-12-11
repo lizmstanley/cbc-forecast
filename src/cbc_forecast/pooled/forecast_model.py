@@ -18,7 +18,7 @@ from cbc_forecast.pooled.fit import (
 )
 from cbc_forecast.pooled.ice import COUNT_DAY_TERMS, IceEstimate
 from cbc_forecast.pooled.iemre import BEFORE_TERMS
-from cbc_forecast.pooled.solve import Family
+from cbc_forecast.pooled.solve import Array, Family
 from cbc_forecast.pooled.stand_ins import stand_in_vector
 from cbc_forecast.pooled.table import EFFORT_TERMS, HISTORY_COUNTS, RegionTable
 from cbc_forecast.pooled.validate import (
@@ -133,6 +133,9 @@ class PooledModel:
     @param total: the species total's held-out errors with forecast stand-ins.
     @param ice: by water ice term, its estimate; a term absent did not beat the circle's mean
         level and sits at the region's mean.
+    @param when_found: the numbers' species fitted only to the counts that found each, its
+        range from held-out predictions raised as `raised_stand_ins` raises them; None in a
+        model file from before it was kept.
     """
 
     terms: tuple[str, ...]
@@ -145,6 +148,7 @@ class PooledModel:
     numbers: PooledFamily
     total: TotalCheck
     ice: Mapping[str, IceEstimate]
+    when_found: PooledFamily | None
 
     def water_ice(
         self,
@@ -173,10 +177,46 @@ class PooledModel:
 
         @param weather: the forecast stand-in for each weather term it has, by name.
         """
+        chances = self._predicted(self.chances, Family.LOGISTIC, weather, participants, count_year)
+        logs = self._predicted(self.numbers, Family.GAUSSIAN, weather, participants, count_year)
+        numbers = {
+            s: (log, log + self.numbers.error_low[s], log + self.numbers.error_high[s])
+            for s, log in logs.items()
+        }
+        return chances, numbers
+
+    def when_found_numbers(
+        self, weather: Mapping[str, float], participants: int, count_year: int
+    ) -> dict[str, tuple[float, float, float]]:
+        """Each pooled number species' log(number + 1) when found, with its 80% range: the
+        found-only fit's, raised to the number over every count where it falls below; empty
+        without a found-only fit.
+
+        @param weather: as `predict` takes it.
+        """
+        found = self.when_found
+        if found is None:
+            return {}
+        logs = self._predicted(self.numbers, Family.GAUSSIAN, weather, participants, count_year)
+        found_logs = self._predicted(found, Family.GAUSSIAN, weather, participants, count_year)
+        raised = {s: max(found_logs[s], logs[s]) for s in found_logs}
+        return {
+            s: (log, log + found.error_low[s], log + found.error_high[s])
+            for s, log in raised.items()
+        }
+
+    def _predicted(
+        self,
+        fitted: PooledFamily,
+        family: Family,
+        weather: Mapping[str, float],
+        participants: int,
+        count_year: int,
+    ) -> dict[str, float]:
         values = stand_in_vector(weather, self.offsets, self.effort, self.terms)
         mean, spread = np.array(self.term_mean), np.array(self.term_spread)
 
-        def predicted(species: PooledSpecies, family: Family) -> float:
+        def predicted(species: PooledSpecies) -> float:
             row = transferred_row(
                 values, mean, spread, self.open_share, species.is_water, self.terms, None
             )
@@ -187,12 +227,7 @@ class PooledModel:
             fit = CircleFit(np.array(species.coefficients), species.intercept)
             return fit.predict(np.r_[row, local], family)
 
-        chances = {s: predicted(p, Family.LOGISTIC) for s, p in self.chances.species.items()}
-        numbers = {}
-        for s, p in self.numbers.species.items():
-            log = predicted(p, Family.GAUSSIAN)
-            numbers[s] = (log, log + self.numbers.error_low[s], log + self.numbers.error_high[s])
-        return chances, numbers
+        return {s: predicted(p) for s, p in fitted.species.items()}
 
     def weather_pushes(
         self, weather: Mapping[str, float], participants: int, count_year: int
@@ -270,12 +305,33 @@ def build_pooled_model(
         numbers=_family(table, result.numbers, circle, histories[1]),
         total=stand_in_total(table, result),
         ice=dict(ice),
+        when_found=_family(
+            table, result.when_found, circle, histories[1], raised=raised_stand_ins(result)
+        ),
+    )
+
+
+def raised_stand_ins(result: PooledResult) -> Array:
+    """The number when found's held-out predictions with forecast stand-ins, each at its
+    forecast strength, raised to the number over every count where it falls below, as a
+    forecast raises it."""
+    found, numbers = result.when_found, result.numbers
+    return np.maximum(
+        found.versions[stand_in_version(forecast_strength(found))],
+        numbers.versions[stand_in_version(forecast_strength(numbers))],
     )
 
 
 def _family(
-    table: RegionTable, result: FamilyResult, circle: int, histories: Mapping[str, float]
+    table: RegionTable,
+    result: FamilyResult,
+    circle: int,
+    histories: Mapping[str, float],
+    raised: Array | None = None,
 ) -> PooledFamily:
+    """@param raised: for the number when found, its held-out predictions as
+    `raised_stand_ins` gives them: the circle's fit then takes only the counts that found
+    each species, and the range comes from these predictions' errors."""
     fold = make_fold(table, None)
     strength = forecast_strength(result)
     past = (fold.rates if result.family is Family.LOGISTIC else fold.log_numbers)[
@@ -290,6 +346,8 @@ def _family(
         is_water = len(terms) > len(table.terms)
         data = circle_data(table, fold, circle, s, result.family, is_water)
         fitted = ~np.isnan(past[:, s])
+        if raised is not None:
+            fitted &= data.target > 0
         scale = local_scale(data, past[:, s], fitted)
         features = circle_features(data, past[:, s], scale)
         (fit,) = circle_fits(data, features, fitted, result.family, [(strength, effects)])
@@ -304,7 +362,8 @@ def _family(
         )
     if result.family is Family.LOGISTIC:
         return PooledFamily(strength, species, {}, {})
-    low, high = error_range(result.actual - result.versions[stand_in_version(strength)])
+    predicted = result.versions[stand_in_version(strength)] if raised is None else raised
+    low, high = error_range(result.actual - predicted)
     return PooledFamily(
         strength,
         species,

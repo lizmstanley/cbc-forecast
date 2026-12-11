@@ -12,7 +12,7 @@ from numpy.typing import NDArray
 from cbc_forecast.cbc_results.download import Cutoff
 from cbc_forecast.forecast.report import AUDUBON_CREDIT, AUDUBON_SOURCE
 from cbc_forecast.pooled.fit import MIN_CIRCLE_COUNTS, OPEN_COUNTRY_TERM, SNOW_TERM, make_fold
-from cbc_forecast.pooled.forecast_model import scores, ships
+from cbc_forecast.pooled.forecast_model import raised_stand_ins, scores, ships
 from cbc_forecast.pooled.ice import ICE_INPUTS
 from cbc_forecast.pooled.iemre import CREDIT as IEMRE_CREDIT
 from cbc_forecast.pooled.open_country import OPEN_COUNTRY_CLASSES, OpenCountry
@@ -27,6 +27,7 @@ from cbc_forecast.pooled.validate import (
     borderline,
     forecast_strength,
     regional_effects,
+    stand_in_version,
 )
 
 RESULTS_FILE = "pooled_fit.json"
@@ -92,6 +93,7 @@ def pooled_summary(
             }
         },
         "numbers": _family(result.numbers, groups),
+        "when_found": _when_found(result) if result.numbers.years else None,
         "forecast": _forecast(result, checks),
         "open_country": None
         if open_country is None
@@ -164,6 +166,54 @@ def _forecast(result: PooledResult, checks: StandInChecks) -> dict[str, Any]:
             },
         },
     }
+
+
+def _when_found(result: PooledResult) -> dict[str, Any]:
+    """The number when found with forecast stand-ins, scored on the held-out counts that found
+    each species as the mean over species of each one's mean squared error of
+    log(number + 1), next to the number over every count and to dividing it through by the
+    pooled chance. Dividing through is scored only on the species with a pooled chance, with
+    the found-only fit on the same species beside it."""
+    found, numbers, chances = result.when_found, result.numbers, result.chances
+    actual = found.actual
+    overall = numbers.versions[stand_in_version(forecast_strength(numbers))]
+    found_only = found.versions[stand_in_version(forecast_strength(found))]
+    raised = raised_stand_ins(result)
+    both = [s for s in numbers.species if s in chances.species]
+    columns = [numbers.species.index(s) for s in both]
+    chance = chances.versions[stand_in_version(forecast_strength(chances))][
+        :, [chances.species.index(s) for s in both]
+    ]
+    return {
+        "strength": forecast_strength(found),
+        "held_out_counts_found": int(np.sum(~np.isnan(actual))),
+        "held_out_counts_raised": int(np.sum(~np.isnan(actual) & (found_only < overall))),
+        "scores": _rounded(
+            {
+                "number_over_every_count": _found_score(actual, overall),
+                "found_only": _found_score(actual, found_only),
+                "found_only_raised": _found_score(actual, raised),
+            }
+        ),
+        "with_pooled_chance": {
+            "species": len(both),
+            "scores": _rounded(
+                {
+                    "divided_through": _found_score(
+                        actual[:, columns], overall[:, columns] / chance
+                    ),
+                    "found_only_raised": _found_score(actual[:, columns], raised[:, columns]),
+                }
+            )
+            if both
+            else None,
+        },
+    }
+
+
+def _found_score(actual: NDArray[np.float64], predicted: NDArray[np.float64]) -> float:
+    """Mean over species of each one's mean squared error on the years with an actual value."""
+    return float(np.mean(np.nanmean((predicted - actual) ** 2, axis=0)))
 
 
 def _rounded_fields(values: Mapping[str, Any]) -> dict[str, Any]:

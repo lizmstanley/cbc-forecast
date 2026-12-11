@@ -693,6 +693,7 @@ def _pooled() -> PooledModel:
         (0.1,) + (0.0,) * (terms - 1) + (1.0, 0.0, 0.0), 0.0, *scale, False, 0.5, {}
     )
     mallard = PooledSpecies((0.0,) * (terms + 3), math.log(11), *scale, False, 0.0, {})
+    found_mallard = replace(mallard, intercept=math.log(21))
     return PooledModel(
         terms=SHARED_TERMS,
         term_mean=(0.0,) * terms,
@@ -704,6 +705,9 @@ def _pooled() -> PooledModel:
         numbers=PooledFamily(300.0, {"Mallard": mallard}, {"Mallard": -0.5}, {"Mallard": 0.5}),
         total=TotalCheck(10, -3.0, 4.0, 2.0, 2.5),
         ice={},
+        when_found=PooledFamily(
+            300.0, {"Mallard": found_mallard}, {"Mallard": -0.25}, {"Mallard": 0.25}
+        ),
     )
 
 
@@ -738,10 +742,10 @@ def test_a_model_file_with_the_pooled_fit_forecasts_its_species_from_it(
     assert mallard is not None and mallard.source is ChanceSource.POOLED
     assert mallard.typical == pytest.approx(10.0)
     assert mallard.low == pytest.approx(11 * math.exp(-0.5) - 1)
-    # The number when found stays this circle's own, as the model without the pooled fit has it.
-    own = current["Mallard"].number
-    assert own is not None and own.when_found is not None
-    assert mallard.when_found == own.when_found
+    # The number when found comes from the pooled found-only fit, fed the same weather.
+    assert mallard.when_found is not None
+    assert mallard.when_found.typical == pytest.approx(20.0)
+    assert mallard.when_found.high == pytest.approx(21 * math.exp(0.25) - 1)
     assert from_pooled["Smew"] == current["Smew"]
     assert forecasts[1].total_check == TotalCheck(10, -3.0, 4.0, 2.0, 2.5)
     # Turnout asks the pooled fit too: 10 more counters, with the same weather.
@@ -789,6 +793,7 @@ def test_the_model_file_keeps_no_count_by_year_but_its_weather(
         "beta",
         "boundary",
         "candidate",
+        "candidate_ranges",
         "center",
         "chances",
         "change",
@@ -799,9 +804,7 @@ def test_the_model_file_keeps_no_count_by_year_but_its_weather(
         "counters",
         "counts",
         "error_high",
-        "error_high_without_added",
         "error_low",
-        "error_low_without_added",
         "fill",
         "fits",
         "for_year",
