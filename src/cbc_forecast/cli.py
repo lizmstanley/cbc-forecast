@@ -514,7 +514,7 @@ def _parser() -> argparse.ArgumentParser:
         "pooled-fit",
         parents=[circle_option],
         help="learn weather and effort effects from every circle in the regions, from the"
-        " Audubon download alone, and score the circle's held-out counts against its own fit",
+        " Audubon download alone, and score the circle's held-out counts with its own fit",
     )
     pooled_fit.add_argument(
         "--region",
@@ -582,7 +582,7 @@ def _parser() -> argparse.ArgumentParser:
         help="compare two pooled_fit.json files year by year on the pooled fit fed forecast"
         " stand-ins, with a bootstrap range over the held-out years",
     )
-    compare_pooled.add_argument("base", type=Path, help="the pooled_fit.json to compare against")
+    compare_pooled.add_argument("base", type=Path, help="the pooled_fit.json to compare with")
     compare_pooled.add_argument("run", type=Path, help="the pooled_fit.json to compare")
     findings = commands.add_parser(
         "species-findings",

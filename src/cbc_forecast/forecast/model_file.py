@@ -11,7 +11,7 @@ from cbc_forecast.cbc_results.pages import MouStatus
 from cbc_forecast.circle import AudubonResults, MouResults
 from cbc_forecast.forecast.choose import Selection, TotalCheck
 from cbc_forecast.forecast.data import Circle
-from cbc_forecast.forecast.discussion import FoundHistory, PastCounts
+from cbc_forecast.forecast.discussion import WATER_GROUPS, FoundHistory, PastCounts
 from cbc_forecast.forecast.numbers import StoredNumbers
 from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.fit import ChanceVersion
@@ -20,17 +20,20 @@ from cbc_forecast.pooled.forecast_model import PooledModel
 from cbc_forecast.pooled.table import SHARED_TERMS
 
 # A new format makes `run` refit, since the stored fit inputs name it.
-FORMAT = 9
+FORMAT = 10
+# Format 9 is format 10 with raw group totals by freezing third, read as none until a refit.
 # Format 8 is format 9 without each pooled species' adjusted p-values, format 7 is format 8 with
 # the pooled model's terms always `SHARED_TERMS`, format 6 is format 7 without the pooled model's
 # water ice estimate, format 5 is format 6 with every test family at 999 shuffles, and format 4
 # is format 5 without the pooled model, so the daily forecast reads all six.
+RAW_TOTALS_FORMAT = 9
 WITHOUT_P_VALUES_FORMAT = 8
 WITHOUT_TERMS_FORMAT = 7
 WITHOUT_ICE_FORMATS = (6, 5)
 EARLIER_FORMAT = 4
 READABLE_FORMATS = (
     FORMAT,
+    RAW_TOTALS_FORMAT,
     WITHOUT_P_VALUES_FORMAT,
     WITHOUT_TERMS_FORMAT,
     *WITHOUT_ICE_FORMATS,
@@ -218,11 +221,17 @@ def read_model_file(path: Path) -> ModelFile:
         # Formats before 7 have no ice estimate; a format 7 file's own replaces the empty one.
         document["model"] = model | {"pooled": {"ice": {}} | pooled | {"terms": list(SHARED_TERMS)}}
     if (
-        document["format"] != FORMAT
+        document["format"] not in (FORMAT, RAW_TOTALS_FORMAT)
         and isinstance(model := document["model"], dict)
         and isinstance(pooled := model.get("pooled"), dict)
     ):
         document["model"] = model | {"pooled": pooled | _without_p_values(pooled)}
+    if (
+        document["format"] != FORMAT
+        and isinstance(model := document["model"], dict)
+        and isinstance(past := model.get("past"), dict)
+    ):
+        document["model"] = model | {"past": past | {"totals": {g: {} for g in WATER_GROUPS}}}
     return ModelFile(
         cast(str, _decode(str, document["results"], path, "results")),
         cast(Circle, _decode(Circle, document["circle"], path, "circle")),

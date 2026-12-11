@@ -492,7 +492,7 @@ def _turnout_json(forecast: Forecast) -> dict[str, object]:
         "extra_counters": EXTRA_COUNTERS,
         "extra_species": round(turnout.extra_species, 2),
         "extra_birds": round(turnout.extra_birds, 1),
-        "species_against_average_turnout": round(turnout.against_average_species, 2),
+        "species_against_average_turnout": round(turnout.species_above_average_turnout, 2),
         "text": turnout.text(forecast.count_sources),
     }
 

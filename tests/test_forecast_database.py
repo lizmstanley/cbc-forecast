@@ -335,7 +335,9 @@ def test_turnout_predicts_the_chosen_chances_again_with_only_the_counters_change
     turnout = forecast.turnout
     assert turnout.extra_species == pytest.approx(owl_chance(54) - owl.chance)
     assert turnout.extra_species != pytest.approx(0)
-    assert turnout.against_average_species == pytest.approx(owl.chance - owl_chance(round(average)))
+    assert turnout.species_above_average_turnout == pytest.approx(
+        owl.chance - owl_chance(round(average))
+    )
     # One Mallard on every count, so more counters add no birds.
     assert turnout.extra_birds == pytest.approx(0)
     assert (turnout.past_counts, turnout.past_low, turnout.past_high) == (
@@ -824,14 +826,15 @@ def test_the_model_file_keeps_no_count_by_year_but_its_weather(
         "mean",
         "mean_wind_mph",
         "measure",
-        "median_other",
-        "median_similar",
+        "median_ratio_other",
+        "median_ratio_similar",
         "middle",
         "model",
         "modeled",
         "mou_statuses",
         "name",
         "numbers",
+        "other_compared",
         "other_counts",
         "p_value",
         "passes",
@@ -853,6 +856,7 @@ def test_the_model_file_keeps_no_count_by_year_but_its_weather(
         "share_beaten",
         "shuffled_median",
         "shuffles",
+        "similar_compared",
         "similar_counts",
         "similar_high",
         "similar_low",

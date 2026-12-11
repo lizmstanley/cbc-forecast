@@ -19,8 +19,8 @@ class Turnout:
     @param extra_species: the expected species total with `EXTRA_COUNTERS` more counters,
         minus this year's.
     @param extra_birds: the summed typical numbers of the species with a number, the same way.
-    @param against_average_species: this year's expected species total minus the total at the
-        past counts' average counters.
+    @param species_above_average_turnout: this year's expected species total minus the total
+        at the past counts' average counters.
     """
 
     counters: int
@@ -31,7 +31,7 @@ class Turnout:
     past_average: float
     extra_species: float
     extra_birds: float
-    against_average_species: float
+    species_above_average_turnout: float
 
     def text(self, count_sources: Sequence[ResultsSource]) -> str:
         """@param count_sources: where the circle's counts, and so its counters, come from."""
@@ -46,8 +46,9 @@ class Turnout:
             f" {_change(self.extra_species, 'species', 1)} and"
             f" {_change(self.extra_birds, 'birds', 0)} of the species given a number. At"
             f" {self.counters} counters, the expected species total is"
-            f" {_against(self.against_average_species)} at an average turnout. Counters per year"
-            f" come from {' and '.join(COUNTERS_SOURCES[s] for s in count_sources)}."
+            f" {_compared_with_average(self.species_above_average_turnout)} at an average"
+            " turnout. Counters per year come from"
+            f" {' and '.join(COUNTERS_SOURCES[s] for s in count_sources)}."
         )
 
 
@@ -59,7 +60,7 @@ def _change(value: float, unit: str, digits: int) -> str:
     return f"about {size:,.{digits}f} {more_or_fewer} {unit}"
 
 
-def _against(value: float) -> str:
+def _compared_with_average(value: float) -> str:
     size = round(abs(value), 1)
     if size == 0:
         return "about the same as"

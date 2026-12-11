@@ -113,7 +113,7 @@ FORECAST = Forecast(
         past_average=50.0,
         extra_species=0.84,
         extra_birds=-12.4,
-        against_average_species=0.04,
+        species_above_average_turnout=0.04,
     ),
     history_average=2.4,
     sightings=None,
@@ -286,7 +286,7 @@ def test_turnout_says_what_10_more_counters_add_and_where_counter_counts_come_fr
 
 
 def test_turnout_for_an_audubon_circle_names_the_compilers_audubon_data() -> None:
-    turnout = replace(FORECAST.turnout, counters_set=True, against_average_species=-1.26)
+    turnout = replace(FORECAST.turnout, counters_set=True, species_above_average_turnout=-1.26)
     text = turnout.text((ResultsSource.AUDUBON,))
 
     assert text.startswith("Expect about 60 counters, set for this forecast.")
@@ -607,7 +607,7 @@ def test_markdown_keeps_general_birding_knowledge_apart_from_the_counts() -> Non
     assert "- Snow depth 5.0 in: more snow than 2 of 2 past counts" in weather
     assert "**General birding knowledge**, not from this circle's counts:" in weather
     assert "- Snow on the ground covers seeds" in weather
-    assert "- Expected species total 2, against the record of 2 in 2024" in markdown
+    assert "- Expected species total 2, compared with the record of 2 in 2024" in markdown
 
 
 def test_output_credits_audubon_instead_of_the_mou_for_an_audubon_circle() -> None:

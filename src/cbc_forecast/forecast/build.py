@@ -403,7 +403,7 @@ def turnout(
         past_average=counters.past_average,
         extra_species=_total(more) - _total(species),
         extra_birds=_birds(more) - _birds(species),
-        against_average_species=_total(species) - _total(at_average),
+        species_above_average_turnout=_total(species) - _total(at_average),
     )
 
 
