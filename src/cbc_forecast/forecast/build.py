@@ -20,7 +20,7 @@ from cbc_forecast.forecast.numbers import (
     StoredNumbers,
     fit_numbers,
     forecast_numbers,
-    pooled_number,
+    pooled_numbers,
 )
 from cbc_forecast.forecast.outlook import IrruptionOutlook
 from cbc_forecast.forecast.report import AddedInput, Forecast, PooledInputs
@@ -337,12 +337,13 @@ def forecast_species(
     }
     selection = chances.selection
     numbers = forecast_numbers(model.numbers, inputs, candidate_values)
-    pooled_chances, pooled_numbers = (
+    pooled_chances, pooled_logs = (
         ({}, {})
         if model.pooled is None or pooled_weather is None
         else model.pooled.predict(pooled_weather, inputs.participants, inputs.count_year)
     )
-    numbers |= {s: pooled_number(*n) for s, n in pooled_numbers.items()}
+    if pooled_logs:
+        numbers |= pooled_numbers(model.numbers, inputs, pooled_logs)
     species = []
     for s in with_weather:
         if s in pooled_chances:

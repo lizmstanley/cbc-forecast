@@ -1,5 +1,5 @@
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from statistics import fmean
 
@@ -52,6 +52,8 @@ class NumberModel:
     @param use_weather: False leaves out the weather inputs.
     @param candidate: a candidate measure to add as an input. A count without its value gets the
         mean of the fitted counts that have one.
+    @param found_only: fits each species only to the counts that found it, so it predicts the
+        number on a count that finds it. The inputs stay the same.
     @throws NoCountsError: no count has inputs and a count before it.
     @throws NoCandidateValuesError: no fitted count has the candidate's value.
     """
@@ -63,9 +65,11 @@ class NumberModel:
         *,
         use_weather: bool = True,
         candidate: str | None = None,
+        found_only: bool = False,
     ) -> None:
         self._counts = tuple(sorted(counts, key=lambda c: c.year))
         self.species = tuple(species)
+        self.found_only = found_only
         self.use_weather = use_weather
         self.candidate = candidate
         self.terms = (
@@ -126,7 +130,8 @@ class NumberModel:
         return dict(zip(self.species, (float(v) for v in self._recent(count_year)), strict=True))
 
     def _fit(self) -> RidgeFits:
-        return ridge_fit(self._design, np.ones(self._values.shape), self._values)
+        weights = (self._values > 0) if self.found_only else np.ones(self._values.shape)
+        return ridge_fit(self._design, weights.astype(np.float64), self._values)
 
     def _recent(self, count_year: int) -> Array:
         before = history(self._counts, count_year)
@@ -365,19 +370,63 @@ def ridge_predict(fits: RidgeFits, target: Array) -> Array:
 
 
 def error_range(errors: Array) -> tuple[Array, Array]:
-    """The 10th and 90th percentiles of each column's errors, for an 80% range."""
+    """The 10th and 90th percentiles of each column's errors, for an 80% range. NaN marks a
+    year without an error, such as one that didn't find the species."""
     tail = (1 - NUMBER_INTERVAL) / 2
-    return np.quantile(errors, tail, axis=0), np.quantile(errors, 1 - tail, axis=0)
+    return np.nanquantile(errors, tail, axis=0), np.nanquantile(errors, 1 - tail, axis=0)
 
 
 def range_coverage(errors: Array) -> Array:
-    """Each column's share of held-out years whose error falls inside the range made from the
-    other years' errors."""
+    """Each column's share of held-out years with an error whose error falls inside the range
+    made from the other years' errors."""
+    known = ~np.isnan(errors)
     inside = np.zeros(errors.shape, dtype=np.bool_)
     for f in range(len(errors)):
         low, high = error_range(np.delete(errors, f, axis=0))
         inside[f] = (low <= errors[f]) & (errors[f] <= high)
-    return np.asarray(inside.mean(axis=0))
+    return np.asarray(inside.sum(axis=0) / known.sum(axis=0))
+
+
+def found_errors(actual: Array, predicted: Array) -> Array:
+    """Actual minus predicted log(number + 1) on the held-out years that found the species;
+    NaN on the others."""
+    return np.where(actual > 0, actual - predicted, np.nan)
+
+
+def found_held_out(
+    counts: Sequence[CountYear],
+    species: Sequence[str],
+    helped: Collection[str],
+    added: Mapping[str, str],
+) -> Array:
+    """Each held-out year's log(number + 1) from `NumberModel`'s found-only fits of each
+    species' picked version, by fold, then species, as `NumberTests` holds them.
+
+    @param helped: the species whose version takes weather.
+    @param added: the measure added to a species' version, by species; a held-out year
+        without its value takes the version without it.
+    """
+    fitted = fitted_counts(counts)
+    features = np.array([c.inputs.vector() for c in fitted if c.inputs is not None])
+    weather = len(WEATHER_TERMS)
+    table = fold_table(counts, fitted, species, log_number)
+    uses_weather = np.isin(species, sorted(helped))
+    picked = np.where(
+        uses_weather,
+        _found_numbers(table, features, uses_weather, None),
+        _found_numbers(table, features[:, weather:], ~uses_weather, None),
+    )
+    for name in sorted(set(added.values())):
+        values = np.array([c.candidates.get(name, np.nan) for c in fitted])
+        names = np.isin(species, sorted(s for s, c in added.items() if c == name))
+        with_measure = np.where(
+            uses_weather,
+            _found_numbers(table, features, uses_weather & names, values),
+            _found_numbers(table, features[:, weather:], ~uses_weather & names, values),
+        )
+        kept = np.isnan(values[table.held])[:, None] | ~names
+        picked = np.where(kept, picked, with_measure)
+    return np.asarray(picked)
 
 
 def _numbers(
@@ -388,6 +437,19 @@ def _numbers(
     targets = np.broadcast_to(species, predictions.shape)
     f, s, design, target = problems(table, features, targets, candidate)
     predictions[f, s] = ridge_fit_predict(design, table.weights[f], table.values[f, s], target)
+    return predictions
+
+
+def _found_numbers(
+    table: Folds, features: Array, species: NDArray[np.bool_], candidate: Array | None
+) -> Array:
+    """`_numbers` with each fit on only the fold's rows that found the species."""
+    predictions = np.full(table.held_values.shape, np.nan)
+    targets = np.broadcast_to(species, predictions.shape)
+    f, s, design, target = problems(table, features, targets, candidate)
+    values = table.values[f, s]
+    weights = table.weights[f] * (values > 0)
+    predictions[f, s] = ridge_fit_predict(design, weights, values, target)
     return predictions
 
 

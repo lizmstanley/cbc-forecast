@@ -99,9 +99,12 @@ For each species seen on count day on at least 10 counts (80 species, including 
 
 The number shown is exp(prediction) − 1, which sits closer to a median than a mean. The mean of a flocking species is pulled up by its rare huge flocks, so it would rarely be the number counters see. A negative binomial count model was the other choice. It needs a dispersion per species from about 58 counts and an iterative fit inside every shuffle in the tests below, and the log scale already keeps flocks from dominating.
 
+That fit counts a miss as 0, so a species found on half the counts gets a typical number under 1 even when the counts that find it see several: American Kestrel read "0 (0 to 2)" at a 48% chance. The forecast shows the number when found instead. Each species' picked version is fitted again on only the counts that found it, with the same inputs, and its exp(prediction) − 1, at least 1, is shown as "when found". A species whose number comes from the pooled fit takes its number when found from this fit too, without its added measure, as the pooled fit takes none. The number over every count stays in the JSON, since turnout's extra birds add those up with the misses as 0. [The number when found](#the-number-when-found) gives how this way was picked.
+
 ### Ranges
 
 - **A species' number:** the prediction plus the 10th and 90th percentiles of that species' own held-out errors, turned back into birds.
+- **A species' number when found:** the same, from the found-only fit's held-out errors on the years that found the species.
 - **The species total:** the expected total plus the 10th and 90th percentiles of how far each held-out year's actual total landed from its prediction. The first try treated each species as an independent coin flip (a Poisson-binomial range), and the actual total landed inside that 80% range in only 40% of years. Species aren't independent: a good year is good for many at once. So the forecast uses the held-out errors instead.
 
 ## Validation
@@ -671,6 +674,45 @@ The other weather effects barely move: snow depth itself loses 1 clear lower eff
 #### Every clear weather finding
 
 [`species_weather_findings.json`](../results/species_weather_findings.json), from `cbc-forecast species-findings` (see the [README](../README.md#learn-weather-from-nearby-circles)), lists by species every clear regional weather effect from the eight runs above: run A, the three Michigan and Illinois runs, the cloud cover, wind direction, and weakest wind runs, and snow depth by open country. Each names its input, direction in words (more or fewer found for chances, more or fewer counted for numbers), effect, standard error, adjusted p, model, and run, and whether the forecast uses that run: only run A. Clear is as above, adjusted over every effect in its own run, so an effect clear in one run and not another may sit near the line. Effort effects are left out. Over Bloomington's species there are 1,504 such effects on 82 species, most repeated across runs. Each says what went with more or fewer of a species found or counted on the region's counts, not why.
+
+### The number when found
+
+Two ways to forecast the number on a count that finds the species were tried, each scored by the mean squared error of log(number + 1) on Bloomington's held-out counts that found the species, leaving each year out as everywhere else:
+
+- **Divided through.** The number model's prediction over the species' chance. A miss adds 0 to log(number + 1), so its mean over every count is the chance times its mean when found.
+- **Found only.** The same model fitted only to the counts that found the species, with the same inputs. In the pooled fit, the circle's found-only fit is pulled toward regional effects that are themselves fitted on the region's counts that found the species, with the strength picked per held-out year as for numbers.
+
+These ran on the Audubon load. Bloomington's own fit, on its 59 scored counts, 80 species, and the 2,914 held-out counts that found one of them:
+
+| | Mean squared error of log(number + 1) on counts that found the species |
+|---|---|
+| Typical number over every count, version without weather | 0.879 |
+| Typical number over every count, version with weather | 0.874 |
+| Divided through, without weather | 0.703 |
+| Divided through, with weather | 0.846 |
+| Found only, without weather | 0.667 |
+| Found only, with weather | 0.692 |
+| Found only, versions the tests pick | 0.641 |
+
+Found only beats dividing through for 64 of the 80 species without weather. Dividing through carries the chance's own miss into the number, most for a species found rarely, where a small change in its chance moves the number a lot.
+
+The pooled fit's 72 number species on its 50 scored counts, with forecast stand-ins, and the 2,446 held-out counts that found one of them, as the mean over species of each one's mean squared error:
+
+| | Mean squared error of log(number + 1) on counts that found the species |
+|---|---|
+| Typical number over every count, pooled | 0.869 |
+| Divided through: the pooled number over the pooled chance, or the found rate for a species found nearly every year | 0.730 |
+| Found only, pooled, strength picked per year | 0.629 |
+| Found only, Bloomington alone, versions the tests pick | 0.602 |
+| Found only, Bloomington alone, versions the tests pick without their added measure | 0.608 |
+
+The pooled found-only fit beats dividing through for 50 of the 72, but Bloomington's own found-only fit beats it on the same counts and species. Weather helps a species' number when found little here: the found-only version without weather scores 0.629 too.
+
+**The pick: found only, from Bloomington's own fit,** for every species. A pooled species takes it without its added measure, which costs little (0.608 compared with 0.602) and matches the pooled fit, which takes none. That also keeps a lake-ice share read before DNR's ice-in reports catch up from moving the number of a species the tables otherwise take from the pooled fit: with every tracked lake reading open on December 11, 2026, Canada Goose read 32,919 when found with lake ice and 1,219 without. The pooled fit still gives the typical number over every count and its weather pushes; the pushes listed under each forecast cover chances only once the tables show numbers when found.
+
+The 80% range when found is checked as the other ranges are, leaving each held-out year's own error out of the percentiles, over the years that found the species. The actual number lands inside it on 74% of those counts, averaged over the 80 species. That's short of 80%, and further short than the range over every count (77%), since a species has fewer found counts to set its percentiles from.
+
+The divided-through rows and the pooled rows come from a one-time comparison on the same folds. The found-only fit for the versions the tests pick is in [`numbers.json`](../results/numbers.json) under `when_found` and in [`numbers.csv`](../results/numbers.csv) after a refit.
 
 > CBC data assets are provided by the National Audubon Society and through the generous efforts of Birds Canada and countless volunteers across the Western Hemisphere.
 

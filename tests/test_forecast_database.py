@@ -290,6 +290,9 @@ def test_forecast_combines_observed_and_forecast_weather_with_the_model(
     mallard = chances["Mallard"].number
     assert mallard is not None
     assert (mallard.typical, mallard.low, mallard.high) == pytest.approx((1, 1, 1))
+    found = mallard.when_found
+    assert found is not None
+    assert (found.typical, found.low, found.high) == pytest.approx((1, 1, 1))
     assert chances["Snowy Owl"].number is None
     assert chances["Snowy Owl"].source in {ChanceSource.WEATHER, ChanceSource.WITHOUT_WEATHER}
     by_version = {
@@ -735,6 +738,10 @@ def test_a_model_file_with_the_pooled_fit_forecasts_its_species_from_it(
     assert mallard is not None and mallard.source is ChanceSource.POOLED
     assert mallard.typical == pytest.approx(10.0)
     assert mallard.low == pytest.approx(11 * math.exp(-0.5) - 1)
+    # The number when found stays this circle's own, as the model without the pooled fit has it.
+    own = current["Mallard"].number
+    assert own is not None and own.when_found is not None
+    assert mallard.when_found == own.when_found
     assert from_pooled["Smew"] == current["Smew"]
     assert forecasts[1].total_check == TotalCheck(10, -3.0, 4.0, 2.0, 2.5)
     # Turnout asks the pooled fit too: 10 more counters, with the same weather.
@@ -792,7 +799,9 @@ def test_the_model_file_keeps_no_count_by_year_but_its_weather(
         "counters",
         "counts",
         "error_high",
+        "error_high_without_added",
         "error_low",
+        "error_low_without_added",
         "fill",
         "fits",
         "for_year",
@@ -868,6 +877,7 @@ def test_the_model_file_keeps_no_count_by_year_but_its_weather(
         "use_weather",
         "waterfowl",
         "weather",
+        "when_found",
         "wind_alone_mph",
         "with_candidates",
         "without_weather",

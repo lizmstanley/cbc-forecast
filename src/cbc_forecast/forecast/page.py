@@ -11,15 +11,15 @@ from cbc_forecast.forecast.report import (
     BAND_HEADINGS,
     FREEZING_NOTE,
     METHOD_URL,
-    NUMBER_NOTE,
     PUSH_HEADING,
-    PUSH_NOTE,
     Forecast,
     by_chance,
     input_rows,
     long_range_note,
     number_cell,
+    number_note,
     push_lines,
+    push_note,
     total_check_text,
 )
 from cbc_forecast.forecast.species import Band
@@ -267,7 +267,7 @@ def _pushes(forecast: Forecast) -> str:
     lines = push_lines(forecast)
     return _section(
         PUSH_HEADING,
-        _p(PUSH_NOTE)
+        _p(push_note(forecast))
         + f"<details>\n<summary>Show {len(lines)} species</summary>\n"
         + _ul(lines)
         + "</details>\n",
@@ -288,7 +288,7 @@ def _key(forecast: Forecast) -> str:
             "How likely the count is to find the species at all, from how often past counts"
             " like this one found it.",
         ),
-        ("Typical number (range)", NUMBER_NOTE),
+        ("Typical number (range)", number_note(forecast)),
     ]
     if has_marks:
         terms.append(

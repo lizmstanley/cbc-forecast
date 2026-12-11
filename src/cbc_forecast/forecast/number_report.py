@@ -18,6 +18,7 @@ from cbc_forecast.model.numbers import (
     MIN_YEARS_COUNTED,
     NUMBER_INTERVAL,
     RIDGE_ALPHA,
+    found_errors,
     range_coverage,
 )
 from cbc_forecast.model.permutation import (
@@ -39,18 +40,27 @@ def write_number_results(
     selection = numbers.selection
     scores = _scores(numbers)
     coverage = _coverage(numbers)
+    found = numbers.when_found
+    errors_when_found = found_errors(held.actual, found.held_out)
+    found_scores = np.nanmean(errors_when_found**2, axis=0)
+    found_coverage = range_coverage(errors_when_found)
     seen = {s: sum(s in c.numbers for c in counts if c.inputs is not None) for s in held.species}
     with (out / "numbers.csv").open("w", encoding="utf-8", newline="") as file:
         writer = csv.writer(file, lineterminator="\n")
         writer.writerow(
             ["species", "group", "years_seen", *scores, "error_low", "error_high"]
             + ["range_coverage", "model", "added_input"]
+            + ["mse_when_found", "error_low_when_found", "error_high_when_found"]
+            + ["range_coverage_when_found"]
         )
         writer.writerows(
             [s, groups[s], seen[s]]
             + [f"{values[i]:.{DIGITS}f}" for values in scores.values()]
             + [f"{numbers.error_low[s]:.{DIGITS}f}", f"{numbers.error_high[s]:.{DIGITS}f}"]
             + [f"{coverage[i]:.3f}", selection.source(s), selection.added.get(s, "")]
+            + [f"{found_scores[i]:.{DIGITS}f}"]
+            + [f"{found.error_low[s]:.{DIGITS}f}", f"{found.error_high[s]:.{DIGITS}f}"]
+            + [f"{found_coverage[i]:.3f}"]
             for i, s in enumerate(held.species)
         )
     write_tests(
@@ -61,7 +71,12 @@ def write_number_results(
     )
     write_tests(out / "group_total_tests.csv", "squared_error_change", numbers.group_totals, None)
     (out / "numbers.json").write_text(
-        json.dumps(_summary(numbers, scores, coverage), indent=2, sort_keys=True) + "\n",
+        json.dumps(
+            _summary(numbers, scores, coverage) | {"when_found": _when_found(errors_when_found)},
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n",
         encoding="utf-8",
     )
 
@@ -81,6 +96,18 @@ def _scores(numbers: NumberModels) -> dict[str, Array]:
 def _coverage(numbers: NumberModels) -> Array:
     held = numbers.held_out
     return range_coverage(held.actual - held.selected(numbers.selection.added))
+
+
+def _when_found(errors: Array) -> dict[str, object]:
+    """The found-only fits' held-out scores on the years that found each species.
+
+    @param errors: as `found_errors` gives them.
+    """
+    return {
+        "held_out_counts_found": int(np.sum(~np.isnan(errors))),
+        "mean_squared_error": round(float(np.nanmean(errors**2)), DIGITS),
+        "range_80_coverage": round(float(np.mean(range_coverage(errors))), DIGITS),
+    }
 
 
 def _summary(

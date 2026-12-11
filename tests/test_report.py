@@ -13,7 +13,7 @@ from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
 from cbc_forecast.forecast.count_day import CountDayWeather, Provider
 from cbc_forecast.forecast.discussion import FoundHistory, PastCounts, discuss_weather, note
 from cbc_forecast.forecast.ebird import RecentSightings
-from cbc_forecast.forecast.numbers import NumberForecast
+from cbc_forecast.forecast.numbers import NumberForecast, WhenFound
 from cbc_forecast.forecast.outlook import Direction, IrruptionOutlook, Link
 from cbc_forecast.forecast.report import (
     METHOD_PATH,
@@ -209,12 +209,14 @@ def test_json_keeps_every_species_with_its_band_and_model() -> None:
     mallard_number = {
         "typical": 412.3,
         "range_80": [120.0, 1500.5],
+        "when_found": None,
         "model": "without_weather",
         "added_input": None,
     }
     smew_number = {
         "typical": 2.0,
         "range_80": [0.0, 9.6],
+        "when_found": None,
         "model": "weather",
         "added_input": LAKES_FROZEN,
     }
@@ -808,7 +810,12 @@ def test_json_gives_each_pooled_species_its_weather_pushes_and_their_clear_test(
     assert high == {
         "input": "high_f",
         "chance": {"forecast": 0.62, "at_mean": 0.55, "adjusted_p_value": 0.01, "clear": True},
-        "number": {"forecast": 40.2, "at_mean": 25.0, "adjusted_p_value": 0.2, "clear": False},
+        "number": {
+            "forecast": 40.2,
+            "at_mean": 25.0,
+            "adjusted_p_value": 0.2,
+            "clear": False,
+        },
     }
     assert low["input"] == "low_f"
     assert snow["chance"]["clear"] is None
@@ -833,3 +840,75 @@ def test_markdown_lists_the_pushes_that_move_each_shown_species_clear_ones_first
 
 def test_without_pushes_markdown_has_no_weather_push_section() -> None:
     assert "moves each species" not in to_markdown(FORECAST)
+
+
+FOUND_SMEW = replace(
+    SMEW_NUMBER, typical=0.4, low=0.0, high=2.0, when_found=WhenFound(2.04, 1.0, 4.6)
+)
+WITH_WHEN_FOUND = replace(
+    FORECAST,
+    species=tuple(replace(s, number=FOUND_SMEW) if s.species == "Smew" else s for s in SPECIES),
+)
+
+
+def test_a_number_when_found_replaces_the_typical_number_in_the_tables() -> None:
+    tables = to_markdown(WITH_WHEN_FOUND).split("## Details")[0]
+
+    assert "| Smew | 30% | 2 (1 to 5) when found |" in tables
+    assert "| Mallard | 100% | 412 (120 to 1,500) |" in tables
+    assert "when it finds the species" in to_markdown(WITH_WHEN_FOUND)
+
+
+def test_a_model_file_without_numbers_when_found_keeps_the_typical_number_note() -> None:
+    markdown = to_markdown(FORECAST)
+
+    assert "About how many of the species the count should see, with the range" in markdown
+    assert "when found" not in markdown
+
+
+def test_json_keeps_the_typical_number_and_adds_the_number_when_found() -> None:
+    species = {s["species"]: s for s in _document(WITH_WHEN_FOUND)["species"]}
+
+    smew = species["Smew"]["number"]
+    assert (smew["typical"], smew["range_80"]) == (0.4, [0.0, 2.0])
+    assert smew["when_found"] == {"typical": 2.0, "range_80": [1.0, 4.6]}
+
+
+FOUND_MALLARD = replace(
+    POOLED_SPECIES[0],
+    number=NumberForecast(
+        40.2, 20.0, 80.0, ChanceSource.POOLED, when_found=WhenFound(60.4, 30.0, 110.0)
+    ),
+)
+# A species whose number alone is the pooled fit's, with a number when found from this circle.
+GOLDENEYE = SpeciesForecast(
+    "Common Goldeneye",
+    0.9,
+    ChanceSource.WITHOUT_WEATHER,
+    0.9,
+    0.5,
+    None,
+    NumberForecast(30.0, 10.0, 60.0, ChanceSource.POOLED, when_found=WhenFound(33.0, 12.0, 61.0)),
+)
+FOUND_PUSHES = replace(
+    WITH_PUSHES,
+    species=(FOUND_MALLARD, GOLDENEYE, *POOLED_SPECIES[1:]),
+    weather_pushes=dict(WITH_PUSHES.weather_pushes)
+    | {"Common Goldeneye": (WeatherPush("low_f", None, math.log1p(20.0), None, 0.01),)},
+)
+
+
+def test_pushes_give_chances_alone_once_the_tables_show_numbers_when_found() -> None:
+    markdown = to_markdown(FOUND_PUSHES)
+    section = markdown.split("## How this year's weather moves each species")[1].split("##")[0]
+    high = _document(FOUND_PUSHES)["species"][0]["weather_pushes"][2]
+
+    assert "- Mallard: high 62% not 55% (clear); snow depth 62% not 60%.\n" in section
+    assert "Common Goldeneye" not in section
+    assert "doesn't change the chance as shown. The number when found comes from" in section
+    assert high["number"] == {
+        "forecast": 40.2,
+        "at_mean": 25.0,
+        "adjusted_p_value": 0.2,
+        "clear": False,
+    }
