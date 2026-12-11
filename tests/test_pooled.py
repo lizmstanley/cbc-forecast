@@ -15,7 +15,12 @@ from cbc_forecast.pooled.fit import (
     regional_fit,
     transferred_terms,
 )
-from cbc_forecast.pooled.forecast_model import build_pooled_model, recent_histories, ships
+from cbc_forecast.pooled.forecast_model import (
+    build_pooled_model,
+    raised_stand_ins,
+    recent_histories,
+    ships,
+)
 from cbc_forecast.pooled.report import pooled_summary
 from cbc_forecast.pooled.solve import (
     Array,
@@ -37,6 +42,7 @@ from cbc_forecast.pooled.validate import (
     benjamini_hochberg,
     chance_species,
     circle_rows,
+    forecast_strength,
     jackknife_error,
     number_species,
     pooled_validation,
@@ -308,6 +314,45 @@ def test_the_regional_fit_finds_the_shared_cold_effect() -> None:
     # Low and high temperature move together, so their effects share the warm-day rise.
     assert geese[0] + geese[1] > 0.3
     assert junco[0] + junco[1] > 0.3
+
+
+def test_the_found_only_fit_predicts_the_number_seen_on_the_counts_that_found_it() -> None:
+    # Every count that finds a junco sees exactly one.
+    circles = _circles(counts=16)
+    table = region_table(circles, [GOOSE, JUNCO])
+    own = circle_rows(table, "ZZ00")
+
+    result = pooled_validation(
+        table,
+        "ZZ00",
+        chance_species(table, own),
+        number_species(table, own),
+        {GOOSE: "waterfowl"},
+        _recorded_stand_ins(table, "ZZ00"),
+    )
+
+    found, numbers = result.when_found, result.numbers
+    junco = numbers.species.index(JUNCO)
+    missed = numbers.actual[:, junco] == 0
+    assert missed.any() and not missed.all()
+    assert np.isnan(found.actual[missed, junco]).all()
+    assert found.actual[~missed, junco] == pytest.approx(math.log(2))
+    for version in (WITHOUT_WEATHER, ALONE, *(stand_in_version(x) for x in STRENGTHS)):
+        assert found.versions[version][:, junco] == pytest.approx(math.log(2), abs=0.03)
+    # The fit over every count averages in the misses, so it mostly predicts fewer.
+    overall = numbers.versions[stand_in_version(forecast_strength(numbers))][:, junco]
+    assert (overall < math.log(2)).sum() > len(overall) / 2
+    raised = raised_stand_ins(result)
+    assert raised[:, junco] == pytest.approx(np.maximum(overall, math.log(2)), abs=0.03)
+    assert found.scores(WITHOUT_WEATHER, np.array([False, True])) == pytest.approx(0.0, abs=1e-3)
+    recorded = recorded_weather(table, "ZZ00")
+    checks = check_stand_ins(recorded, recorded, {}, table.terms)
+    summary = pooled_summary(result, table, ["US-MN"], {}, {GOOSE: "waterfowl"}, checks)[
+        "when_found"
+    ]
+    assert summary["held_out_counts_found"] == int((~np.isnan(found.actual)).sum())
+    assert summary["scores"]["found_only_raised"] <= summary["scores"]["number_over_every_count"]
+    assert summary["with_pooled_chance"]["species"] == 1
 
 
 def _recorded_stand_ins(table: RegionTable, code: str) -> dict[int, Array]:

@@ -2,6 +2,8 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+import numpy as np
+
 from cbc_forecast.forecast.choose import ChanceSource, Selection, select
 from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import CountYear, Inputs
@@ -55,14 +57,14 @@ class FoundModels:
     """The number model versions fitted only to the counts that found each species, picked as
     the number models are.
 
-    @param held_out: each held-out year's log(number + 1) from the picked versions, by fold,
-        then species, as `NumberTests` holds them.
+    @param held_out: each held-out year's log(number + 1) when found, by fold, then species, as
+        `NumberTests` holds them: the picked found-only version's, raised to the number over
+        every count where it falls below.
     @param error_low: by species, the 10th percentile of its held-out errors on the years that
         found it.
     @param error_high: the 90th percentile.
-    @param error_low_without_added: the 10th percentile for the picked version without its added
-        measure, which a pooled species takes.
-    @param error_high_without_added: its 90th percentile.
+    @param raised: the held-out years that found a species whose found-only number fell below
+        its number over every count, over every species.
     """
 
     weather: NumberModel
@@ -71,8 +73,7 @@ class FoundModels:
     held_out: Array
     error_low: Mapping[str, float]
     error_high: Mapping[str, float]
-    error_low_without_added: Mapping[str, float]
-    error_high_without_added: Mapping[str, float]
+    raised: int
 
 
 @dataclass(frozen=True)
@@ -115,11 +116,11 @@ def fit_numbers(
     species = number_species(counts)
     held_out = number_tests(counts, species, groups, candidates, details)
     selection = select(held_out.tests, groups, species)
-    low, high = error_range(held_out.actual - held_out.selected(selection.added))
-    found = found_held_out(counts, species, selection.helped, selection.added)
+    overall = held_out.selected(selection.added)
+    low, high = error_range(held_out.actual - overall)
+    found_only = found_held_out(counts, species, selection.helped, selection.added)
+    found = np.maximum(found_only, overall)
     found_low, found_high = error_range(found_errors(held_out.actual, found))
-    without_added = found_held_out(counts, species, selection.helped, {})
-    plain_low, plain_high = error_range(found_errors(held_out.actual, without_added))
     return NumberModels(
         NumberModel(counts, species),
         NumberModel(counts, species, use_weather=False),
@@ -136,8 +137,7 @@ def fit_numbers(
             found,
             _by_species(species, found_low),
             _by_species(species, found_high),
-            _by_species(species, plain_low),
-            _by_species(species, plain_high),
+            int(np.sum((held_out.actual > 0) & (found_only < overall))),
         ),
     )
 
@@ -177,8 +177,6 @@ class StoredWhenFound:
     with_candidates: Mapping[str, tuple[NumberVersion, ...]]
     error_low: Mapping[str, float]
     error_high: Mapping[str, float]
-    error_low_without_added: Mapping[str, float]
-    error_high_without_added: Mapping[str, float]
 
     @classmethod
     def of(cls, models: FoundModels) -> StoredWhenFound:
@@ -188,8 +186,6 @@ class StoredWhenFound:
             _versions(models.with_candidates),
             models.error_low,
             models.error_high,
-            models.error_low_without_added,
-            models.error_high_without_added,
         )
 
 
@@ -245,19 +241,19 @@ def forecast_numbers(
     found = {} if stored is None else _picked(models, stored, inputs, candidate_values)
     forecasts = {}
     for s, (log, added) in picked.items():
+        found_number = None
+        if stored is not None:
+            found_log = raised(found[s][0], log)
+            found_number = when_found(
+                found_log, found_log + stored.error_low[s], found_log + stored.error_high[s]
+            )
         forecasts[s] = NumberForecast(
             typical_number(log),
             typical_number(log + models.error_low[s]),
             typical_number(log + models.error_high[s]),
             selection.source(s),
             added,
-            None
-            if stored is None
-            else when_found(
-                found[s][0],
-                found[s][0] + stored.error_low[s],
-                found[s][0] + stored.error_high[s],
-            ),
+            found_number,
         )
     return forecasts
 
@@ -292,42 +288,32 @@ def _picked(
 
 
 def pooled_numbers(
-    models: StoredNumbers,
-    inputs: Inputs,
     pooled: Mapping[str, tuple[float, float, float]],
+    found: Mapping[str, tuple[float, float, float]],
 ) -> dict[str, NumberForecast]:
-    """Each pooled species' number from the pooled fit, and its number when found from this
-    circle's found-only versions without their added measure, as the pooled fit takes none.
-    This circle's found-only fit scored better on its held-out counts that found a species
-    than a pooled one.
+    """Each pooled species' number from the pooled fit, and its number when found from the
+    pooled found-only fit fed the same weather.
 
     @param pooled: by species, the pooled fit's log(number + 1) and its 80% range.
+    @param found: the same for the number when found, already raised to the number over every
+        count; empty from a model file fitted before it was kept.
     """
-    found = _found_without_added(models, inputs)
     return {
         s: NumberForecast(
             typical_number(log),
             typical_number(low),
             typical_number(high),
             ChanceSource.POOLED,
-            when_found=found.get(s),
+            when_found=when_found(*found[s]) if s in found else None,
         )
         for s, (log, low, high) in pooled.items()
     }
 
 
-def _found_without_added(models: StoredNumbers, inputs: Inputs) -> dict[str, WhenFound]:
-    stored = models.when_found
-    if stored is None:
-        return {}
-    return {
-        s: when_found(
-            log,
-            log + stored.error_low_without_added[s],
-            log + stored.error_high_without_added[s],
-        )
-        for s, (log, _) in _picked(models, stored, inputs, {}).items()
-    }
+def raised(found_log: float, log: float) -> float:
+    """The log(number + 1) when found, never below the one over every count: that one averages
+    in the counts that miss the species as 0, so the number when found can't be smaller."""
+    return max(found_log, log)
 
 
 def typical_number(log: float) -> float:

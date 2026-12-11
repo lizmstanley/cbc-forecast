@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cbc_forecast.forecast.build import fit_models
+from cbc_forecast.forecast.build import CountRecords, fit_models, forecast_species, store_models
 from cbc_forecast.forecast.candidate_report import write_candidate_results
 from cbc_forecast.forecast.freeze_report import write_regional_freeze
 from cbc_forecast.model.candidates import OPEN_WATER_GROUPS, REGIONAL_LAKES_FROZEN, Candidate
@@ -154,6 +154,34 @@ def test_a_measure_that_predicts_a_group_is_added_to_it_and_reported(tmp_path: P
         ([OPEN_WATER, "dabblers", "1"], "False"),
         ([OPEN_WATER, "waterfowl", "1"], "True"),
     ]
+
+
+def test_a_stored_forecast_holds_an_added_measure_to_its_fitted_range() -> None:
+    counts = _counts()
+    groups = {"Common Goldeneye": "waterfowl", "Gadwall": "dabblers", "Mallard": "dabblers"}
+    records = CountRecords(2025, {c.year: c.found for c in counts}, 44, {}, {}, {})
+    model = store_models(
+        fit_models(counts, [Candidate(OPEN_WATER, "open water")], groups),
+        counts,
+        groups,
+        records,
+        2026,
+    )
+    top = max(c.candidates[OPEN_WATER] for c in counts[1:])
+    future = replace(_inputs(counts[-1]), count_year=2026)
+
+    def goldeneye(water: float) -> tuple[float, float]:
+        (species,) = (
+            s
+            for s in forecast_species(model, future, {OPEN_WATER: water})
+            if s.species == "Common Goldeneye"
+        )
+        assert species.added_input == OPEN_WATER and species.number is not None
+        return species.chance, species.number.typical
+
+    assert model.candidate_ranges[OPEN_WATER].high == top
+    assert goldeneye(5.0) == pytest.approx(goldeneye(top))
+    assert goldeneye(top)[0] > goldeneye(0.5)[0]
 
 
 def test_regional_freeze_up_is_tested_for_its_groups_and_reported(tmp_path: Path) -> None:

@@ -20,7 +20,11 @@ def _species(
     return PooledSpecies(coefficients, 0.0, *LOCAL, is_water, 0.0, p_values)
 
 
-def _model(chances: dict[str, PooledSpecies], numbers: dict[str, PooledSpecies]) -> PooledModel:
+def _model(
+    chances: dict[str, PooledSpecies],
+    numbers: dict[str, PooledSpecies],
+    found: dict[str, PooledSpecies] | None = None,
+) -> PooledModel:
     return PooledModel(
         terms=SHARED_TERMS,
         term_mean=(0.0,) * len(SHARED_TERMS),
@@ -34,6 +38,9 @@ def _model(chances: dict[str, PooledSpecies], numbers: dict[str, PooledSpecies])
         ),
         total=TotalCheck(1, 0.0, 0.0, 0.0, 0.0),
         ice={},
+        when_found=None
+        if found is None
+        else PooledFamily(1.0, found, dict.fromkeys(found, -0.5), dict.fromkeys(found, 0.5)),
     )
 
 
@@ -103,3 +110,23 @@ def test_the_interaction_moves_with_its_input_at_the_circle_s_open_water_share()
     assert numbers["Mallard"][0] == pytest.approx(6.0)
     assert pushes[0].term == "low_f"
     assert pushes[0].log_number == pytest.approx(0.0)
+
+
+def test_the_pooled_number_when_found_is_raised_to_the_number_over_every_count() -> None:
+    # Over every count, more geese with a higher low; when found, fewer.
+    geese = _species({"low_f": 1.0}, {})
+    found_geese = _species({"low_f": -1.0}, {})
+    model = _model({}, {"Canada Goose": geese}, {"Canada Goose": found_geese})
+
+    def logs(low: float) -> tuple[float, tuple[float, float, float]]:
+        weather = {"low_f": low}
+        _, numbers = model.predict(weather, 40, 2026)
+        return numbers["Canada Goose"][0], model.when_found_numbers(weather, 40, 2026)[
+            "Canada Goose"
+        ]
+
+    overall, found = logs(-2.0)
+    assert found[0] > overall
+    overall, found = logs(2.0)
+    assert found == pytest.approx((overall, overall - 0.5, overall + 0.5))
+    assert _model({}, {"Canada Goose": geese}).when_found_numbers({"low_f": 2.0}, 40, 2026) == {}

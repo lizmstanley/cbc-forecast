@@ -57,7 +57,8 @@ def stand_in_version(strength: float) -> str:
 class FamilyResult:
     """One model's held-out predictions on the circle, and the regional effects behind them.
 
-    @param actual: held-out year, then species: found (1 or 0) or log(number + 1).
+    @param actual: held-out year, then species: found (1 or 0) or log(number + 1); for the
+        number when found, NaN on a year that didn't find the species.
     @param history: as `actual`, the circle's 10-count history before the year.
     @param versions: by version name, predictions shaped as `actual`.
     @param chosen: by held-out year, the strength `NESTED` took for it.
@@ -82,15 +83,15 @@ class FamilyResult:
     rows: tuple[int, ...]
 
     def scores(self, version: str, species: NDArray[np.bool_] | None = None) -> float:
-        """Mean over species of each one's mean squared error over the held-out years: the
-        Brier score for chances."""
-        per_species = self._squared_errors(version).mean(axis=0)
+        """Mean over species of each one's mean squared error over the held-out years with an
+        actual value: the Brier score for chances."""
+        per_species = np.nanmean(self._squared_errors(version), axis=0)
         return float(per_species[species].mean() if species is not None else per_species.mean())
 
     def year_scores(self, version: str) -> dict[int, float]:
         """Each held-out year's mean over species of its squared error; their mean is
         `scores(version)`."""
-        per_year = self._squared_errors(version).mean(axis=1)
+        per_year = np.nanmean(self._squared_errors(version), axis=1)
         return dict(zip(self.years, per_year.tolist(), strict=True))
 
     def _squared_errors(self, version: str) -> Array:
@@ -103,6 +104,8 @@ class PooledResult:
     circle: str
     chances: FamilyResult
     numbers: FamilyResult
+    when_found: FamilyResult
+    """The numbers' species fitted only to the counts that found each, scored on those."""
     found_counts: Mapping[str, int]
     """Each chance species' fitted counts with a history on which the circle found it."""
     spread: Mapping[str, float]
@@ -158,8 +161,12 @@ def pooled_validation(
     circle = table.code_index(code)
     scored = sorted(set(table.year[own].tolist()))
     families = {
-        family: _Accumulator(table, family, species, groups, scored, stand_ins)
-        for family, species in ((Family.LOGISTIC, chances), (Family.GAUSSIAN, numbers))
+        name: _Accumulator(table, family, species, groups, scored, stand_ins, found_only=found_only)
+        for name, family, species, found_only in (
+            ("chances", Family.LOGISTIC, chances, False),
+            ("numbers", Family.GAUSSIAN, numbers, False),
+            ("when_found", Family.GAUSSIAN, numbers, True),
+        )
     }
     spread: dict[str, float] = {}
     for held_out in (None, *sorted(set(table.year.tolist()))):
@@ -177,15 +184,20 @@ def pooled_validation(
     found = table.found[own].sum(axis=0)
     return PooledResult(
         code,
-        families[Family.LOGISTIC].result(),
-        families[Family.GAUSSIAN].result(),
+        families["chances"].result(),
+        families["numbers"].result(),
+        families["when_found"].result(),
         {s: int(found[table.species.index(s)]) for s in chances},
         spread,
     )
 
 
 class _Accumulator:
-    """Collects one family's regional effects, then the circle's held-out predictions."""
+    """Collects one family's regional effects, then the circle's held-out predictions.
+
+    @param found_only: fits each species, in the region and the circle, only to the counts that
+        found it, and scores only the held-out counts that found it.
+    """
 
     def __init__(
         self,
@@ -195,9 +207,12 @@ class _Accumulator:
         groups: Mapping[str, str],
         scored: Sequence[int],
         stand_ins: Mapping[int, Array],
+        *,
+        found_only: bool,
     ) -> None:
         self.table = table
         self.family = family
+        self.found_only = found_only
         self.species = tuple(species)
         self.scored = tuple(scored)
         self.stand_ins = stand_ins
@@ -221,12 +236,12 @@ class _Accumulator:
 
     def add_regional(self, fold: Fold) -> None:
         self.regional[fold.held_out] = [
-            regional_fit(self.table, fold, s, self.family, is_water)
+            regional_fit(self.table, fold, s, self.family, is_water, found_only=self.found_only)
             for s, is_water in zip(self.index, self.is_water, strict=True)
         ]
         if fold.held_out is None:
             for s in self.index:
-                circles, rows = regional_circles(self.table, fold, s)
+                circles, rows = regional_circles(self.table, fold, s, found_only=self.found_only)
                 self.circles.append(circles)
                 self.rows.append(rows)
 
@@ -251,11 +266,11 @@ class _Accumulator:
             data = circle_data(self.table, fold, circle, s, self.family, is_water)
             regional = self.regional[year][i]
             held = int(np.searchsorted(data.years, year))
-            fitted = (data.years != year) & ~np.isnan(outer[:, s])
+            fitted = (data.years != year) & ~np.isnan(outer[:, s]) & self._kept(data)
             features = circle_features(data, outer[:, s], local_scale(data, outer[:, s], fitted))
             pulls = [None, (PENALTY, np.zeros_like(regional)), *((x, regional) for x in STRENGTHS)]
             fits = circle_fits(data, features, fitted, self.family, pulls)
-            self.actual[row, i] = data.target[held]
+            self.actual[row, i] = data.target[held] if self._kept(data)[held] else np.nan
             self.history[row, i] = outer[held, s]
             names = (WITHOUT_WEATHER, ALONE, *(pooled_version(x) for x in STRENGTHS))
             for name, f in zip(names, fits, strict=True):
@@ -299,16 +314,21 @@ class _Accumulator:
             for other, _ in inner
         }
         errors, scored = np.zeros(len(STRENGTHS)), 0
+        kept = self._kept(data)
         for other, history in inner:
             held = int(np.searchsorted(data.years, other))
-            if np.isnan(history[held, s]):
+            if np.isnan(history[held, s]) or not kept[held]:
                 continue
-            fitted = (data.years != year) & (data.years != other) & ~np.isnan(history[:, s])
+            fitted = (data.years != year) & (data.years != other) & ~np.isnan(history[:, s]) & kept
             pulls = [(x, both_out[other]) for x in STRENGTHS]
             predicted = circle_predict(data, history[:, s], fitted, held, self.family, pulls)
             errors += (np.array(predicted) - data.target[held]) ** 2
             scored += 1
         return errors / scored
+
+    def _kept(self, data: CircleData) -> NDArray[np.bool_]:
+        """The circle's counts this family fits and scores."""
+        return data.target > 0 if self.found_only else np.ones(len(data.target), dtype=np.bool_)
 
     def _histories(self, circle: int, left_out: tuple[int, ...]) -> Array:
         rates, log_numbers = self.table.circle_histories(circle, left_out)

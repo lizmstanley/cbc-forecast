@@ -470,7 +470,8 @@ def problems(
     (one row per count with inputs), then the candidate's values when given, then the recent
     outcome.
 
-    A row missing the candidate's value takes the mean of the fold's rows that have one.
+    A row missing the candidate's value takes the mean of the fold's rows that have one. A
+    held-out value outside the range of the fold's rows takes the nearer end, as `Model` does.
 
     @param targets: by fold, then target, whether to fit it.
     """
@@ -483,7 +484,9 @@ def problems(
         columns = np.concatenate(
             [columns, np.where(known, values, fill[:, None])[..., None]], axis=2
         )
-        own = candidate[table.held]
+        low = np.where(known, values, np.inf).min(axis=1)
+        high = np.where(known, values, -np.inf).max(axis=1)
+        own = np.clip(candidate[table.held], low, high)
         held = np.column_stack([held, np.where(np.isnan(own), fill, own)])
     f, s = np.nonzero(targets)
     design = np.concatenate([columns[f], table.rates[f, s][..., None]], axis=2)

@@ -25,6 +25,7 @@ from cbc_forecast.model.numbers import (
     MIN_YEARS_COUNTED,
     RIDGE_ALPHA,
     NumberModel,
+    NumberVersion,
     error_range,
     found_errors,
     found_held_out,
@@ -280,39 +281,65 @@ def _with_smew(counts: list[CountYear]) -> list[CountYear]:
     ]
 
 
-def test_a_pooled_species_takes_its_number_when_found_without_its_added_measure() -> None:
-    counts = _counts()
-    numbers = fit_numbers(counts, [OPEN_WATER_CANDIDATE], GROUPS)
-    stored = StoredNumbers.of(numbers, 2026)
-    future = replace(_inputs(counts[-1]), count_year=2026)
-    log = math.log1p(30.0)
+def test_a_pooled_species_takes_its_number_when_found_from_the_pooled_found_only_fit() -> None:
+    log, found = math.log1p(30.0), math.log1p(40.0)
 
-    pooled = pooled_numbers(stored, future, {"Common Goldeneye": (log, log - 0.5, log + 0.5)})
+    pooled = pooled_numbers(
+        {"Common Goldeneye": (log, log - 0.5, log + 0.5), "Mallard": (log, log, log)},
+        {"Common Goldeneye": (found, found - 0.25, found + 0.25)},
+    )
 
     goldeneye = pooled["Common Goldeneye"]
     assert goldeneye.typical == pytest.approx(30.0)
     assert goldeneye.source is ChanceSource.POOLED
-    found = goldeneye.when_found
-    without = forecast_numbers(stored, future, {})["Common Goldeneye"].when_found
-    with_open_water = forecast_numbers(stored, future, {OPEN_WATER: 0.9})["Common Goldeneye"]
-    assert found is not None and without is not None and with_open_water.when_found is not None
-    assert found.typical == pytest.approx(without.typical)
-    assert found.typical != pytest.approx(with_open_water.when_found.typical)
-    # Its range comes from the held-out errors of the version without the added measure.
-    stored_found = stored.when_found
-    assert stored_found is not None
-    log = math.log1p(found.typical)
-    errors = (
-        numbers.when_found.error_low_without_added["Common Goldeneye"],
-        numbers.when_found.error_high_without_added["Common Goldeneye"],
+    assert goldeneye.when_found is not None
+    assert goldeneye.when_found.typical == pytest.approx(40.0)
+    assert math.log1p(goldeneye.when_found.low) == pytest.approx(found - 0.25)
+    assert pooled["Mallard"].when_found is None
+
+
+def _lowered(version: NumberVersion, by: float) -> NumberVersion:
+    return replace(version, center=tuple(c - by for c in version.center))
+
+
+def test_the_number_when_found_is_raised_to_the_number_over_every_count() -> None:
+    counts = _counts()
+    numbers = fit_numbers(counts, [OPEN_WATER_CANDIDATE], GROUPS)
+    stored = StoredNumbers.of(numbers, 2026)
+    found = stored.when_found
+    assert found is not None
+    # A found-only fit 5 lower on log(number + 1) than the fit over every count.
+    low = replace(
+        found,
+        weather=_lowered(found.weather, 5),
+        without_weather=_lowered(found.without_weather, 5),
+        with_candidates={
+            name: tuple(_lowered(v, 5) for v in versions)
+            for name, versions in found.with_candidates.items()
+        },
     )
-    assert errors != (
-        stored_found.error_low["Common Goldeneye"],
-        stored_found.error_high["Common Goldeneye"],
-    )
-    assert (math.log1p(found.low), math.log1p(found.high)) == pytest.approx(
-        (log + errors[0], log + errors[1])
-    )
+    future = replace(_inputs(counts[-1]), count_year=2026)
+
+    forecasts = forecast_numbers(replace(stored, when_found=low), future, {OPEN_WATER: 0.5})
+
+    assert forecasts["Mallard"].typical > 100
+    for number in forecasts.values():
+        assert number.when_found is not None
+        assert number.when_found.typical == pytest.approx(max(1.0, number.typical))
+
+
+def test_held_out_numbers_when_found_are_raised_to_the_number_over_every_count() -> None:
+    counts = _with_smew(_counts())
+    numbers = fit_numbers(counts, [OPEN_WATER_CANDIDATE], GROUPS | {"Smew": "mergansers"})
+    held = numbers.held_out
+    selection = numbers.selection
+    overall = held.selected(selection.added)
+    found_only = found_held_out(counts, held.species, selection.helped, selection.added)
+
+    assert numbers.when_found.held_out == pytest.approx(np.maximum(found_only, overall))
+    raised = (held.actual > 0) & (found_only < overall)
+    assert numbers.when_found.raised == int(raised.sum())
+    assert numbers.when_found.raised > 0
 
 
 def test_a_species_found_half_the_time_shows_its_number_when_found() -> None:
@@ -330,8 +357,16 @@ def test_a_species_found_half_the_time_shows_its_number_when_found() -> None:
     assert smew.when_found.high == pytest.approx(2, abs=0.05)
 
 
+def _beyond_range(counts: list[CountYear], at: int) -> list[CountYear]:
+    """`counts` with open water at 5 on one count, far past the rest's 0 to 1."""
+    return [
+        replace(c, candidates={OPEN_WATER: 5.0}) if i == at else c for i, c in enumerate(counts)
+    ]
+
+
 def test_held_out_numbers_when_found_match_the_found_only_model_fitted_without_the_year() -> None:
-    counts = _with_smew(_counts())
+    # Fold 17 holds out the count at index 18, as the first count is never held out.
+    counts = _beyond_range(_with_smew(_counts()), 18)
     species = number_species(counts)
     helped = {"Ring-billed Gull"}
     added = {"Common Goldeneye": OPEN_WATER}
@@ -348,6 +383,37 @@ def test_held_out_numbers_when_found_match_the_found_only_model_fitted_without_t
         for i, s in enumerate(species):
             expected = with_weather if s in helped else with_water if s in added else without
             assert held_out[f, i] == pytest.approx(expected[s], abs=1e-9)
+
+
+def test_an_added_measure_past_the_fitted_range_takes_the_nearer_end() -> None:
+    counts = _counts()
+    future = replace(_inputs(counts[-1]), count_year=2026)
+    model = NumberModel(counts, ["Common Goldeneye"], use_weather=False, candidate=OPEN_WATER)
+    top = max(c.candidates[OPEN_WATER] for c in counts[1:])
+    bottom = min(c.candidates[OPEN_WATER] for c in counts[1:])
+
+    beyond = model.predict(future, {OPEN_WATER: 5.0})["Common Goldeneye"]
+
+    assert beyond == pytest.approx(model.predict(future, {OPEN_WATER: top})["Common Goldeneye"])
+    below = model.predict(future, {OPEN_WATER: -5.0})["Common Goldeneye"]
+    assert below == pytest.approx(model.predict(future, {OPEN_WATER: bottom})["Common Goldeneye"])
+    # Goldeneyes rise with open water, so carrying the slope on to 5 would give more.
+    assert beyond > model.predict(future, {OPEN_WATER: bottom})["Common Goldeneye"] + 2
+
+
+def test_held_out_numbers_hold_an_added_measure_to_the_other_years_range() -> None:
+    counts = _beyond_range(_counts(), 17)
+    species = number_species(counts)
+
+    held = number_tests(counts, species, GROUPS, [OPEN_WATER_CANDIDATE])
+
+    count, inputs, others = list(folds(counts))[16]
+    assert count.candidates[OPEN_WATER] == 5.0
+    model = NumberModel(others, species, use_weather=False, candidate=OPEN_WATER)
+    top = max(c.candidates[OPEN_WATER] for c in others[1:])
+    expected = model.predict(inputs, {OPEN_WATER: top})["Common Goldeneye"]
+    goldeneye = species.index("Common Goldeneye")
+    assert held.added[OPEN_WATER][16, goldeneye] == pytest.approx(expected, abs=1e-9)
 
 
 def test_the_found_only_model_ignores_the_counts_that_missed_the_species() -> None:

@@ -138,7 +138,8 @@ class Model:
 
     @param use_weather: False leaves out the weather inputs, to measure what they add.
     @param candidate: a candidate measure to add as an input. A count without its value gets
-        the mean of the fitted counts that have one.
+        the mean of the fitted counts that have one; a value outside the fitted counts' range
+        takes the nearer end.
     @param species: the species to fit, of those the model would fit; None for all of them.
     @throws NoCandidateValuesError: no fitted count has the candidate's value.
     """
@@ -167,6 +168,7 @@ class Model:
         if not rows:
             raise NoCountsError()
         self._fill = candidate_mean(candidate, [c for c, _, _ in rows])
+        self._ranges = candidate_ranges((candidate,) if candidate else (), [c for c, _, _ in rows])
         found_sets = [c.found for c, _, _ in rows]
         names = sorted(set().union(*found_sets))
         self.years = len(rows)
@@ -240,7 +242,9 @@ class Model:
         return Prediction(chances, sum(chances.values()), low, high)
 
     def _features(self, inputs: Inputs, candidates: Mapping[str, float]) -> tuple[float, ...]:
-        return input_values(inputs, self.use_weather, self.candidate, candidates, self._fill)
+        return input_values(
+            inputs, self.use_weather, self.candidate, limited(candidates, self._ranges), self._fill
+        )
 
 
 def input_values(
@@ -294,6 +298,34 @@ def central_interval(distribution: NDArray[np.float64], coverage: float) -> tupl
     cumulative = np.cumsum(distribution)
     tail = (1.0 - coverage) / 2
     return int(np.searchsorted(cumulative, tail)), int(np.searchsorted(cumulative, 1.0 - tail))
+
+
+@dataclass(frozen=True)
+class ValueRange:
+    """The lowest and highest value a candidate took on the fitted counts."""
+
+    low: float
+    high: float
+
+
+def candidate_ranges(names: Iterable[str], counts: Sequence[CountYear]) -> dict[str, ValueRange]:
+    """Each candidate's range over the counts that have a value; a candidate none has is
+    absent."""
+    ranges = {}
+    for name in names:
+        values = [c.candidates[name] for c in counts if name in c.candidates]
+        if values:
+            ranges[name] = ValueRange(min(values), max(values))
+    return ranges
+
+
+def limited(values: Mapping[str, float], ranges: Mapping[str, ValueRange]) -> dict[str, float]:
+    """Each value held inside its candidate's fitted range, so a fit never extrapolates its
+    slope past the counts it saw; a value without a range is unchanged."""
+    return {
+        name: min(max(v, ranges[name].low), ranges[name].high) if name in ranges else v
+        for name, v in values.items()
+    }
 
 
 def candidate_mean(candidate: str | None, counts: Sequence[CountYear]) -> float:

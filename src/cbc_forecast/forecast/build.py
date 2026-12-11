@@ -28,7 +28,7 @@ from cbc_forecast.forecast.species import SpeciesForecast
 from cbc_forecast.forecast.turnout import EXTRA_COUNTERS, Turnout
 from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import CountYear, Inputs
-from cbc_forecast.model.fit import Model
+from cbc_forecast.model.fit import Model, candidate_ranges, limited
 from cbc_forecast.model.permutation import WEATHER, MeasureTest, measure_tests
 from cbc_forecast.model.validate import (
     HeldOutYear,
@@ -217,6 +217,10 @@ def store_models(
         past_discharges=records.past_discharges,
         mou_statuses=records.mou_statuses,
         recent_effort=records.recent_effort,
+        candidate_ranges=candidate_ranges(
+            sorted({*models.with_candidates, *numbers.with_candidates}),
+            [c for c in counts[1:] if c.inputs is not None],
+        ),
     )
 
 
@@ -318,9 +322,11 @@ def forecast_species(
     species it fits takes the pooled chance or number in place of its version's.
 
     @param candidate_values: each candidate's latest value before the count, by name; a
-        species whose added candidate has none takes its version's chance without it.
+        species whose added candidate has none takes its version's chance without it. A value
+        outside the candidate's fitted range takes the nearer end.
     @param pooled_weather: the pooled fit's weather stand-ins; None leaves the pooled fit out.
     """
+    candidate_values = limited(candidate_values, model.candidate_ranges)
     chances = model.chances
     recent = chances.recent
     with_weather = chances.weather.predict(inputs, recent)
@@ -337,13 +343,15 @@ def forecast_species(
     }
     selection = chances.selection
     numbers = forecast_numbers(model.numbers, inputs, candidate_values)
-    pooled_chances, pooled_logs = (
-        ({}, {})
-        if model.pooled is None or pooled_weather is None
-        else model.pooled.predict(pooled_weather, inputs.participants, inputs.count_year)
-    )
-    if pooled_logs:
-        numbers |= pooled_numbers(model.numbers, inputs, pooled_logs)
+    pooled_chances: dict[str, float] = {}
+    if model.pooled is not None and pooled_weather is not None:
+        pooled_chances, pooled_logs = model.pooled.predict(
+            pooled_weather, inputs.participants, inputs.count_year
+        )
+        found_logs = model.pooled.when_found_numbers(
+            pooled_weather, inputs.participants, inputs.count_year
+        )
+        numbers |= pooled_numbers(pooled_logs, found_logs)
     species = []
     for s in with_weather:
         if s in pooled_chances:

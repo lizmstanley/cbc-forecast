@@ -18,7 +18,9 @@ from cbc_forecast.model.fit import (
     NoCountsError,
     NoHistoryError,
     SpeciesStatus,
+    ValueRange,
     central_interval,
+    limited,
     total_distribution,
 )
 from cbc_forecast.model.report import UngroupedSpeciesError, group_terms, write_results
@@ -111,6 +113,33 @@ def test_a_stored_version_predicts_what_its_model_does(use_weather: bool) -> Non
 
     assert stored == pytest.approx(model.predict(future).chances, rel=1e-12)
     assert list(stored) == list(model.predict(future).chances)
+
+
+def test_a_chance_holds_an_added_measure_to_the_fitted_range() -> None:
+    # Snow Bunting is found with more lake ice, from 0.2 to 0.8 on the fitted counts.
+    counts = [
+        replace(c, candidates={"ice": 0.8 if "Snow Bunting" in c.found else 0.2})
+        for c in _synthetic_counts()
+    ]
+    model = Model(counts, use_weather=False, candidate="ice")
+    future = replace(_inputs(counts[-1]), count_year=2026)
+
+    def chance(ice: float) -> float:
+        return model.predict(future, {"ice": ice}).chances["Snow Bunting"]
+
+    assert chance(0.0) == pytest.approx(chance(0.2))
+    assert chance(1.0) == pytest.approx(chance(0.8))
+    assert chance(0.2) < chance(0.5) < chance(0.8)
+
+
+def test_limited_values_take_the_nearer_end_of_their_range() -> None:
+    ranges = {"ice": ValueRange(0.2, 0.8)}
+
+    values = limited({"ice": 0.0, "snow": 40.0}, ranges)
+
+    assert values == {"ice": 0.2, "snow": 40.0}
+    assert limited({"ice": 0.9}, ranges) == {"ice": 0.8}
+    assert limited({"ice": 0.5}, ranges) == {"ice": 0.5}
 
 
 @pytest.mark.parametrize("log_odds", [-800.0, 800.0], ids=["far below", "far above"])

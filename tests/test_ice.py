@@ -258,6 +258,7 @@ def test_the_pooled_model_estimates_ice_from_its_stand_ins_with_offsets() -> Non
         numbers=family,
         total=TotalCheck(1, 0.0, 0.0, 0.0, 0.0),
         ice={STILL: IceEstimate(model, 1.5, None)},
+        when_found=None,
     )
 
     levels = pooled.water_ice({"low_f": 7.0}, dict.fromkeys(BEFORE_TERMS, 0.0), None)
