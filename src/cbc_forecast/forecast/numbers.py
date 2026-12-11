@@ -156,9 +156,9 @@ def forecast_numbers(
         if added is not None:
             log = with_candidates[added][s]
         forecasts[s] = NumberForecast(
-            _number(log),
-            _number(log + models.error_low[s]),
-            _number(log + models.error_high[s]),
+            typical_number(log),
+            typical_number(log + models.error_low[s]),
+            typical_number(log + models.error_high[s]),
             source,
             added,
         )
@@ -167,8 +167,11 @@ def forecast_numbers(
 
 def pooled_number(log: float, low: float, high: float) -> NumberForecast:
     """@param log: the pooled fit's log(number + 1), with its 80% range from `low` to `high`."""
-    return NumberForecast(_number(log), _number(low), _number(high), ChanceSource.POOLED)
+    return NumberForecast(
+        typical_number(log), typical_number(low), typical_number(high), ChanceSource.POOLED
+    )
 
 
-def _number(log: float) -> float:
+def typical_number(log: float) -> float:
+    """The typical number from a predicted log(number + 1)."""
     return max(0.0, math.expm1(log))

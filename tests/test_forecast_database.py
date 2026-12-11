@@ -684,8 +684,10 @@ def _pooled() -> PooledModel:
     Mallard's typical number is 10."""
     terms = len(SHARED_TERMS)
     scale = ((math.log(40), 2015.0, 0.5), (0.1, 5.0, 0.3))
-    owl = PooledSpecies((0.1,) + (0.0,) * (terms - 1) + (1.0, 0.0, 0.0), 0.0, *scale, False, 0.5)
-    mallard = PooledSpecies((0.0,) * (terms + 3), math.log(11), *scale, False, 0.0)
+    owl = PooledSpecies(
+        (0.1,) + (0.0,) * (terms - 1) + (1.0, 0.0, 0.0), 0.0, *scale, False, 0.5, {}
+    )
+    mallard = PooledSpecies((0.0,) * (terms + 3), math.log(11), *scale, False, 0.0, {})
     return PooledModel(
         terms=SHARED_TERMS,
         term_mean=(0.0,) * terms,
@@ -741,6 +743,12 @@ def test_a_model_file_with_the_pooled_fit_forecasts_its_species_from_it(
     assert document["pooled"]["strength"] == {"chances": 100.0, "numbers": 300.0}
     assert set(document["pooled"]["inputs"]) == set(WEATHER_TERMS)
     assert to_json(forecasts[0])["pooled"] is None
+    # The owl's push from the low: the low at the region's mean of 0 takes away 0.1 * 30.
+    owl_low = forecasts[1].weather_pushes["Snowy Owl"][0]
+    assert owl_low.term == "low_f"
+    assert owl_low.chance == pytest.approx(1 / (1 + math.exp(-math.log(44 / 40) / 0.1)))
+    assert set(forecasts[1].weather_pushes) == {"Snowy Owl", "Mallard"}
+    assert forecasts[0].weather_pushes == {}
 
 
 def _keys(value: object) -> list[str]:

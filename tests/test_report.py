@@ -1,4 +1,5 @@
 import json
+import math
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -30,6 +31,7 @@ from cbc_forecast.model.candidates import (
     Candidate,
 )
 from cbc_forecast.model.data import CountYear, Inputs
+from cbc_forecast.pooled.forecast_model import WeatherPush
 from cbc_forecast.rivers.load import LatestDischarge
 
 MALLARD_NUMBER = NumberForecast(412.34, 120.0, 1500.45, ChanceSource.WITHOUT_WEATHER)
@@ -133,6 +135,35 @@ OUTLOOK = IrruptionOutlook(
     "Smews push south this winter.",
     {"Smew": Direction.EXPECTED_IN, "Pine Grosbeak": Direction.EXPECTED_SCARCE},
 )
+POOLED_SPECIES = (
+    SpeciesForecast(
+        "Mallard",
+        0.62,
+        ChanceSource.POOLED,
+        0.62,
+        0.5,
+        None,
+        NumberForecast(40.2, 20.0, 80.0, ChanceSource.POOLED),
+    ),
+    SpeciesForecast("Snowy Owl", 0.7, ChanceSource.POOLED, 0.7, 0.5),
+    *SPECIES[2:],
+)
+# Mallard: the low changes neither its chance nor its number as shown, snow depth
+# has no p-values, and only the high's chance is clear, so the high comes first.
+MALLARD_PUSHES = (
+    WeatherPush("low_f", 0.618, math.log1p(39.8), 0.01, 0.01),
+    WeatherPush("snow_depth_in", 0.6, math.log1p(41.0), None, None),
+    WeatherPush("high_f", 0.55, math.log1p(25.0), 0.01, 0.2),
+)
+WITH_PUSHES = replace(
+    FORECAST,
+    species=POOLED_SPECIES,
+    weather_pushes={
+        "Mallard": MALLARD_PUSHES,
+        "Snowy Owl": (WeatherPush("low_f", 0.704, None, 0.5, None),),
+        "Ross's Gull": (WeatherPush("low_f", 0.2, None, 0.01, None),),
+    },
+)
 WITH_OUTLOOK = replace(
     FORECAST,
     outlook=OUTLOOK,
@@ -216,7 +247,7 @@ def test_markdown_tables_give_numbers_in_plain_words_and_keep_models_in_details(
 
 @pytest.mark.parametrize("word", ["model", "beat chance", "held-out", "held out", "brier"])
 def test_markdown_above_the_details_and_json_sentences_avoid_statistics_words(word: str) -> None:
-    for forecast in (FORECAST, WITH_EBIRD, WITH_OUTLOOK):
+    for forecast in (FORECAST, WITH_EBIRD, WITH_OUTLOOK, WITH_PUSHES):
         document = _document(forecast)
         discussion = document["weather_discussion"]
         sentences = [
@@ -296,6 +327,7 @@ def _species_entry(
         "added_input": added,
         "number": number,
         "mou_status": status,
+        "weather_pushes": None,
     }
 
 
@@ -767,3 +799,37 @@ def test_a_supplemented_audubon_circle_credits_every_count_source() -> None:
         "come from the compiler's Audubon CBC data and the MOU's published CBC results and the"
         " compiler's own count files."
     )
+
+
+def test_json_gives_each_pooled_species_its_weather_pushes_and_their_clear_test() -> None:
+    species = {s["species"]: s for s in _document(WITH_PUSHES)["species"]}
+
+    low, snow, high = species["Mallard"]["weather_pushes"]
+    assert high == {
+        "input": "high_f",
+        "chance": {"forecast": 0.62, "at_mean": 0.55, "adjusted_p_value": 0.01, "clear": True},
+        "number": {"forecast": 40.2, "at_mean": 25.0, "adjusted_p_value": 0.2, "clear": False},
+    }
+    assert low["input"] == "low_f"
+    assert snow["chance"]["clear"] is None
+    assert snow["number"]["adjusted_p_value"] is None
+    assert species["Snowy Owl"]["weather_pushes"][0]["number"] is None
+    assert species["Smew"]["model"] == "without_weather"
+    assert species["Smew"]["weather_pushes"] is None
+
+
+def test_markdown_lists_the_pushes_that_move_each_shown_species_clear_ones_first() -> None:
+    markdown = to_markdown(WITH_PUSHES)
+    section = markdown.split("## How this year's weather moves each species")[1].split("##")[0]
+
+    assert (
+        "- Mallard: high 62% not 55% (clear), about 40 not 25; snow depth 62% not 60%,"
+        " about 40 not 41.\n"
+    ) in section
+    assert "- Snowy Owl: no input changes its chance or number as shown.\n" in section
+    assert "Smew" not in section
+    assert "Ross" not in section
+
+
+def test_without_pushes_markdown_has_no_weather_push_section() -> None:
+    assert "moves each species" not in to_markdown(FORECAST)

@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 
 from cbc_forecast.airport_weather.iem import DAYS_BEFORE
@@ -11,7 +11,7 @@ from cbc_forecast.forecast.count_day import CountDayWeather, Provider
 from cbc_forecast.forecast.discussion import NO_SNOW_IN, WeatherDiscussion, WorthNoting, snow_amount
 from cbc_forecast.forecast.ebird import CREDIT as EBIRD_CREDIT
 from cbc_forecast.forecast.ebird import RecentSightings
-from cbc_forecast.forecast.numbers import NumberForecast
+from cbc_forecast.forecast.numbers import NumberForecast, typical_number
 from cbc_forecast.forecast.open_meteo import CREDIT as OPEN_METEO_CREDIT
 from cbc_forecast.forecast.outlook import CREDIT as OUTLOOK_CREDIT
 from cbc_forecast.forecast.outlook import SOURCE as OUTLOOK_SOURCE
@@ -26,8 +26,10 @@ from cbc_forecast.model.candidates import (
     display,
 )
 from cbc_forecast.model.numbers import MIN_YEARS_COUNTED
+from cbc_forecast.pooled.forecast_model import WeatherPush
 from cbc_forecast.pooled.iemre import CREDIT as IEMRE_CREDIT
 from cbc_forecast.pooled.iemre import DAYS_BEFORE_COUNT
+from cbc_forecast.pooled.validate import FALSE_DISCOVERY_RATE
 
 AUDUBON_SOURCE = (
     "Bird data: the National Audubon Society's Christmas Bird Count"
@@ -58,6 +60,30 @@ SOURCE_LABELS = {
     ChanceSource.WITHOUT_WEATHER: "without weather",
     ChanceSource.FOUND_RATE: "found rate",
     ChanceSource.POOLED: "pooled weather fit",
+}
+PUSH_HEADING = "How this year's weather moves each species"
+PUSH_NOTE = (
+    "For each weather input, a species' chance and typical number with this year's forecast,"
+    ' then, after "not", the same with that input at the region\'s average and the rest as'
+    ' forecast. "Clear" marks an input that the region\'s past counts clearly tie to finding or'
+    " counting more or fewer of the species. An input is left out when it changes neither the"
+    " chance nor the number as shown. Species in the tables but not listed here take their"
+    " chance and number from this circle's counts alone."
+)
+TERM_LABELS = {
+    "low_f": "low",
+    "high_f": "high",
+    "max_wind_mph": "strongest wind",
+    "min_wind_mph": "weakest wind",
+    "snow_depth_in": "snow depth",
+    "still_water_frozen": "still water ice",
+    "moving_water_frozen": "moving water ice",
+    "snow_falling": "snow falling",
+    "rain_falling": "rain falling",
+    "fog": "fog",
+    "cloud_cover": "cloud cover",
+    "wind_from_north": "wind from the north",
+    "wind_from_east": "wind from the east",
 }
 
 
@@ -130,6 +156,7 @@ class Forecast:
     irruption outlook; `mou_statuses` is empty when the circle's results have no MOU marks.
     `count_sources` lists where the past counts came from, the circle's results source first.
     `audubon_accessed_on` is the date of the Audubon data, None when the counts are the MOU's.
+    `weather_pushes` holds each pooled species' weather pushes; empty without the pooled fit.
     """
 
     circle_name: str
@@ -154,6 +181,7 @@ class Forecast:
     outlook: IrruptionOutlook | None
     worth_noting: WorthNoting
     pooled: PooledInputs | None = None
+    weather_pushes: Mapping[str, tuple[WeatherPush, ...]] = field(default_factory=dict)
 
     @property
     def total_low(self) -> int:
@@ -230,7 +258,12 @@ def to_json(forecast: Forecast) -> dict[str, object]:
             }
             for a in forecast.added_inputs
         ],
-        "species": [_species_json(s, sightings, forecast.mou_statuses) for s in forecast.species],
+        "species": [
+            _species_json(
+                s, sightings, forecast.mou_statuses, forecast.weather_pushes.get(s.species)
+            )
+            for s in forecast.species
+        ],
         "total": _total_json(forecast),
         "turnout": _turnout_json(forecast),
         "weather_discussion": _discussion_json(forecast.discussion),
@@ -284,6 +317,15 @@ def to_markdown(forecast: Forecast) -> str:
     ]
     for band, heading in BAND_HEADINGS.items():
         lines += ["", f"## {heading}", "", *_species_table(forecast, band)]
+    if forecast.weather_pushes:
+        lines += [
+            "",
+            f"## {PUSH_HEADING}",
+            "",
+            PUSH_NOTE,
+            "",
+            *(f"- {p}" for p in push_lines(forecast)),
+        ]
     lines += [
         "",
         f"Chances under 5% are in the JSON file. Typical number (range): {NUMBER_NOTE}",
@@ -338,7 +380,10 @@ def _species_json(
     species: SpeciesForecast,
     sightings: RecentSightings | None,
     mou_statuses: Mapping[str, MouStatus],
+    pushes: Sequence[WeatherPush] | None,
 ) -> dict[str, object]:
+    """@param pushes: the species' weather pushes; None when neither its chance nor its number
+    is the pooled fit's."""
     entry: dict[str, object] = {
         "species": species.species,
         "chance": round(species.chance, 3),
@@ -347,10 +392,71 @@ def _species_json(
         "added_input": species.added_input,
         "number": None if species.number is None else _number_json(species.number),
         "mou_status": mou_statuses.get(species.species),
+        "weather_pushes": None if pushes is None else [_push_json(species, p) for p in pushes],
     }
     if sightings is not None:
         entry["seen_recently"] = species.species in sightings.species
     return entry
+
+
+def _push_json(species: SpeciesForecast, push: WeatherPush) -> dict[str, object]:
+    number = species.number
+    return {
+        "input": push.term,
+        "chance": None
+        if push.chance is None
+        else {
+            "forecast": round(species.chance, 3),
+            "at_mean": round(push.chance, 3),
+            **_clear_json(push.chance_p_value, push.is_chance_clear),
+        },
+        "number": None
+        if push.log_number is None or number is None
+        else {
+            "forecast": round(number.typical, 1),
+            "at_mean": round(typical_number(push.log_number), 1),
+            **_clear_json(push.number_p_value, push.is_number_clear),
+        },
+    }
+
+
+def _clear_json(p_value: float | None, is_clear: bool | None) -> dict[str, object]:
+    return {"adjusted_p_value": None if p_value is None else round(p_value, 6), "clear": is_clear}
+
+
+def push_lines(forecast: Forecast) -> list[str]:
+    """One line per species shown in the tables whose chance or number is the pooled fit's:
+    the inputs that move it, clear ones first."""
+    lines = []
+    for s in by_chance([s for s in forecast.species if s.band is not Band.UNLIKELY]):
+        pushes = forecast.weather_pushes.get(s.species)
+        if pushes is None:
+            continue
+        texts = sorted(
+            (t for t in (_push_text(s, p) for p in pushes) if t is not None),
+            key=lambda t: not t[0],
+        )
+        moved = "; ".join(text for _, text in texts)
+        lines.append(f"{s.species}: {moved or 'no input changes its chance or number as shown'}.")
+    return lines
+
+
+def _push_text(species: SpeciesForecast, push: WeatherPush) -> tuple[bool, str] | None:
+    """Whether any part shown is clear, and the push in words; None when it changes neither
+    the chance nor the number as shown."""
+    parts = []
+    if push.chance is not None and f"{species.chance:.0%}" != f"{push.chance:.0%}":
+        parts.append((push.is_chance_clear, f"{species.chance:.0%} not {push.chance:.0%}"))
+    number = species.number
+    if push.log_number is not None and number is not None:
+        at_mean = typical_number(push.log_number)
+        if f"{number.typical:,.0f}" != f"{at_mean:,.0f}":
+            parts.append((push.is_number_clear, f"about {number.typical:,.0f} not {at_mean:,.0f}"))
+    if not parts:
+        return None
+    words = ", ".join(text + (" (clear)" if is_clear else "") for is_clear, text in parts)
+    label = TERM_LABELS.get(push.term, push.term)
+    return any(is_clear for is_clear, _ in parts), f"{label} {words}"
 
 
 def _number_json(number: NumberForecast) -> dict[str, object]:
@@ -653,7 +759,10 @@ def _pooled_markdown(pooled: PooledInputs | None) -> list[str]:
         f" circle's own fit held close to them (strength {pooled.chance_strength:g} for chances,"
         f" {pooled.number_strength:g} for numbers). It took the count-hour forecast as counters"
         f" would record it: {known or 'none'}. Any of these with too few forecast hours sit at"
-        " the region's average, and so does water ice when it isn't estimated.",
+        " the region's average, and so does water ice when it isn't estimated. *Clear* under"
+        f" *{PUSH_HEADING}* means the regional effect of the input on the species, or of its"
+        " interaction with open water, has a Benjamini-Hochberg adjusted p-value of"
+        f" {FALSE_DISCOVERY_RATE:g} or less.",
         "",
     ]
 

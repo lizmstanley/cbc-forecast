@@ -20,13 +20,15 @@ from cbc_forecast.pooled.ice import COUNT_DAY_TERMS, IceEstimate
 from cbc_forecast.pooled.iemre import BEFORE_TERMS
 from cbc_forecast.pooled.solve import Family
 from cbc_forecast.pooled.stand_ins import stand_in_vector
-from cbc_forecast.pooled.table import HISTORY_COUNTS, RegionTable
+from cbc_forecast.pooled.table import EFFORT_TERMS, HISTORY_COUNTS, RegionTable
 from cbc_forecast.pooled.validate import (
+    FALSE_DISCOVERY_RATE,
     WITHOUT_WEATHER,
     FamilyResult,
     PooledResult,
     forecast_strength,
     pooled_version,
+    regional_effects,
     stand_in_version,
 )
 
@@ -46,6 +48,9 @@ class PooledSpecies:
         history, each of the last three standardized by `local_mean` and `local_spread`.
     @param history: the species' found rate, or mean log(number + 1), over the circle's last
         `HISTORY_COUNTS` counts before the forecast year.
+    @param adjusted_p_values: by transferred term, its regional effect's Benjamini-Hochberg
+        adjusted p-value, as `regional_effects` gives it; empty in a model file from before
+        they were kept.
     """
 
     coefficients: tuple[float, ...]
@@ -54,6 +59,7 @@ class PooledSpecies:
     local_spread: tuple[float, ...]
     is_water: bool
     history: float
+    adjusted_p_values: Mapping[str, float]
 
 
 @dataclass(frozen=True)
@@ -67,6 +73,50 @@ class PooledFamily:
     species: Mapping[str, PooledSpecies]
     error_low: Mapping[str, float]
     error_high: Mapping[str, float]
+
+    def adjusted_p_value(self, species: str, term: str) -> float | None:
+        """The smallest adjusted p-value of the term's regional effects on the species: its
+        own and any interaction of it, such as with open water; None when the species isn't
+        in this family or the model file kept none."""
+        fitted = self.species.get(species)
+        if fitted is None:
+            return None
+        values = fitted.adjusted_p_values
+        return min(
+            (p for t, p in values.items() if t == term or t.startswith(f"{term}_x_")),
+            default=None,
+        )
+
+
+@dataclass(frozen=True)
+class WeatherPush:
+    """One weather input's push on a pooled species: its chance and number with the input at
+    the region's mean over the fitted counts and every other input as forecast.
+
+    @param chance: the chance at the mean; None when the species' chance isn't the pooled fit's.
+    @param log_number: log(number + 1) at the mean; None when its number isn't the pooled fit's.
+    @param chance_p_value: as `PooledFamily.adjusted_p_value` gives it for chances.
+    @param number_p_value: the same for numbers.
+    """
+
+    term: str
+    chance: float | None
+    log_number: float | None
+    chance_p_value: float | None
+    number_p_value: float | None
+
+    @property
+    def is_chance_clear(self) -> bool | None:
+        return _is_clear(self.chance_p_value)
+
+    @property
+    def is_number_clear(self) -> bool | None:
+        return _is_clear(self.number_p_value)
+
+
+def _is_clear(p_value: float | None) -> bool | None:
+    """The `Effect.is_clear` rule; None when the p-value is unknown."""
+    return None if p_value is None else p_value <= FALSE_DISCOVERY_RATE
 
 
 @dataclass(frozen=True)
@@ -144,6 +194,30 @@ class PooledModel:
             numbers[s] = (log, log + self.numbers.error_low[s], log + self.numbers.error_high[s])
         return chances, numbers
 
+    def weather_pushes(
+        self, weather: Mapping[str, float], participants: int, count_year: int
+    ) -> dict[str, tuple[WeatherPush, ...]]:
+        """By pooled species, each weather term's push, in `terms` order.
+
+        @param weather: as `predict` takes it.
+        """
+        species = sorted({*self.chances.species, *self.numbers.species})
+        pushes: dict[str, list[WeatherPush]] = {s: [] for s in species}
+        for term in (t for t in self.terms if t not in EFFORT_TERMS):
+            at_mean = {t: v for t, v in weather.items() if t != term}
+            chances, numbers = self.predict(at_mean, participants, count_year)
+            for s in species:
+                pushes[s].append(
+                    WeatherPush(
+                        term,
+                        chances.get(s),
+                        numbers[s][0] if s in numbers else None,
+                        self.chances.adjusted_p_value(s, term),
+                        self.numbers.adjusted_p_value(s, term),
+                    )
+                )
+        return {s: tuple(p) for s, p in pushes.items()}
+
 
 def recent_histories(
     found: Mapping[int, frozenset[str]],
@@ -207,6 +281,9 @@ def _family(
     past = (fold.rates if result.family is Family.LOGISTIC else fold.log_numbers)[
         table.circle == circle
     ]
+    adjusted: dict[str, dict[str, float]] = {}
+    for effect in regional_effects(result):
+        adjusted.setdefault(effect.species, {})[effect.term] = effect.adjusted_p_value
     species = {}
     for name, terms, effects in zip(result.species, result.terms, result.effects, strict=True):
         s = table.species.index(name)
@@ -223,6 +300,7 @@ def _family(
             tuple(float(v) for v in scale.spread),
             is_water,
             histories.get(name, 0.0),
+            adjusted.get(name, {}),
         )
     if result.family is Family.LOGISTIC:
         return PooledFamily(strength, species, {}, {})

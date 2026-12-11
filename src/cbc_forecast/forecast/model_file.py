@@ -20,15 +20,22 @@ from cbc_forecast.pooled.forecast_model import PooledModel
 from cbc_forecast.pooled.table import SHARED_TERMS
 
 # A new format makes `run` refit, since the stored fit inputs name it.
-FORMAT = 8
-# Format 7 is format 8 with the pooled model's terms always `SHARED_TERMS`, format 6 is format 7
-# without the pooled model's water ice estimate, format 5 is format 6 with every test family at
-# 999 shuffles, and format 4 is format 5 without the pooled model, so the daily forecast reads
-# all five.
+FORMAT = 9
+# Format 8 is format 9 without each pooled species' adjusted p-values, format 7 is format 8 with
+# the pooled model's terms always `SHARED_TERMS`, format 6 is format 7 without the pooled model's
+# water ice estimate, format 5 is format 6 with every test family at 999 shuffles, and format 4
+# is format 5 without the pooled model, so the daily forecast reads all six.
+WITHOUT_P_VALUES_FORMAT = 8
 WITHOUT_TERMS_FORMAT = 7
 WITHOUT_ICE_FORMATS = (6, 5)
 EARLIER_FORMAT = 4
-READABLE_FORMATS = (FORMAT, WITHOUT_TERMS_FORMAT, *WITHOUT_ICE_FORMATS, EARLIER_FORMAT)
+READABLE_FORMATS = (
+    FORMAT,
+    WITHOUT_P_VALUES_FORMAT,
+    WITHOUT_TERMS_FORMAT,
+    *WITHOUT_ICE_FORMATS,
+    EARLIER_FORMAT,
+)
 
 
 class ModelYearError(ValueError):
@@ -210,11 +217,32 @@ def read_model_file(path: Path) -> ModelFile:
     ):
         # Formats before 7 have no ice estimate; a format 7 file's own replaces the empty one.
         document["model"] = model | {"pooled": {"ice": {}} | pooled | {"terms": list(SHARED_TERMS)}}
+    if (
+        document["format"] != FORMAT
+        and isinstance(model := document["model"], dict)
+        and isinstance(pooled := model.get("pooled"), dict)
+    ):
+        document["model"] = model | {"pooled": pooled | _without_p_values(pooled)}
     return ModelFile(
         cast(str, _decode(str, document["results"], path, "results")),
         cast(Circle, _decode(Circle, document["circle"], path, "circle")),
         cast(ForecastModel, _decode(ForecastModel, document["model"], path, "model")),
     )
+
+
+def _without_p_values(pooled: dict[str, Any]) -> dict[str, Any]:
+    """Each family's species with no adjusted p-values, as files before format 9 kept."""
+    return {
+        name: family
+        | {
+            "species": {
+                species: fitted | {"adjusted_p_values": {}} if isinstance(fitted, dict) else fitted
+                for species, fitted in family["species"].items()
+            }
+        }
+        for name in ("chances", "numbers")
+        if isinstance(family := pooled.get(name), dict) and isinstance(family.get("species"), dict)
+    }
 
 
 def _encode(value: object) -> object:
