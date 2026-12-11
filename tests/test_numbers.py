@@ -9,8 +9,14 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from cbc_forecast.forecast.choose import ChanceSource
 from cbc_forecast.forecast.number_report import write_number_results
-from cbc_forecast.forecast.numbers import StoredNumbers, fit_numbers, forecast_numbers
+from cbc_forecast.forecast.numbers import (
+    StoredNumbers,
+    fit_numbers,
+    forecast_numbers,
+    pooled_numbers,
+)
 from cbc_forecast.model import permutation
 from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.data import CountYear, Inputs
@@ -20,6 +26,8 @@ from cbc_forecast.model.numbers import (
     RIDGE_ALPHA,
     NumberModel,
     error_range,
+    found_errors,
+    found_held_out,
     group_total_tests,
     number_species,
     number_tests,
@@ -243,10 +251,11 @@ def test_number_results_hold_one_summary_row_per_species_and_test(tmp_path: Path
     rows = (tmp_path / "numbers.csv").read_text(encoding="utf-8").splitlines()
     assert rows[0] == (
         "species,group,years_seen,mse_model,mse_without_weather,mse_history,mse_selected,"
-        "error_low,error_high,range_coverage,model,added_input"
+        "error_low,error_high,range_coverage,model,added_input,mse_when_found,"
+        "error_low_when_found,error_high_when_found,range_coverage_when_found"
     )
     assert [row.split(",")[0] for row in rows[1:]] == sorted(GROUPS)
-    assert rows[1].endswith(",without_weather,open_water")
+    assert ",without_weather,open_water," in rows[1]
     tests = (tmp_path / "number_tests.csv").read_text(encoding="utf-8").splitlines()
     assert len(tests) == 1 + 3 * 2
     totals = (tmp_path / "group_total_tests.csv").read_text(encoding="utf-8").splitlines()
@@ -257,3 +266,111 @@ def test_number_results_hold_one_summary_row_per_species_and_test(tmp_path: Path
     assert summary["candidates"] == {OPEN_WATER: {"groups_passed": ["divers"], "species": 1}}
     assert summary["species"] == len(GROUPS)
     assert summary["years_scored"] == YEARS - 1
+    found = numbers.when_found.held_out
+    errors = found_errors(numbers.held_out.actual, found)
+    assert summary["when_found"]["held_out_counts_found"] == int(np.sum(~np.isnan(errors)))
+    assert summary["when_found"]["mean_squared_error"] == round(float(np.nanmean(errors**2)), 4)
+
+
+def _with_smew(counts: list[CountYear]) -> list[CountYear]:
+    """`_counts` with Smew found on every other count, 2 birds each time."""
+    return [
+        replace(c, found=c.found | {"Smew"}, numbers={**c.numbers, "Smew": 2}) if i % 2 else c
+        for i, c in enumerate(counts)
+    ]
+
+
+def test_a_pooled_species_takes_its_number_when_found_without_its_added_measure() -> None:
+    counts = _counts()
+    numbers = fit_numbers(counts, [OPEN_WATER_CANDIDATE], GROUPS)
+    stored = StoredNumbers.of(numbers, 2026)
+    future = replace(_inputs(counts[-1]), count_year=2026)
+    log = math.log1p(30.0)
+
+    pooled = pooled_numbers(stored, future, {"Common Goldeneye": (log, log - 0.5, log + 0.5)})
+
+    goldeneye = pooled["Common Goldeneye"]
+    assert goldeneye.typical == pytest.approx(30.0)
+    assert goldeneye.source is ChanceSource.POOLED
+    found = goldeneye.when_found
+    without = forecast_numbers(stored, future, {})["Common Goldeneye"].when_found
+    with_open_water = forecast_numbers(stored, future, {OPEN_WATER: 0.9})["Common Goldeneye"]
+    assert found is not None and without is not None and with_open_water.when_found is not None
+    assert found.typical == pytest.approx(without.typical)
+    assert found.typical != pytest.approx(with_open_water.when_found.typical)
+    # Its range comes from the held-out errors of the version without the added measure.
+    stored_found = stored.when_found
+    assert stored_found is not None
+    log = math.log1p(found.typical)
+    errors = (
+        numbers.when_found.error_low_without_added["Common Goldeneye"],
+        numbers.when_found.error_high_without_added["Common Goldeneye"],
+    )
+    assert errors != (
+        stored_found.error_low["Common Goldeneye"],
+        stored_found.error_high["Common Goldeneye"],
+    )
+    assert (math.log1p(found.low), math.log1p(found.high)) == pytest.approx(
+        (log + errors[0], log + errors[1])
+    )
+
+
+def test_a_species_found_half_the_time_shows_its_number_when_found() -> None:
+    counts = _with_smew(_counts())
+    groups = GROUPS | {"Smew": "mergansers"}
+    numbers = fit_numbers(counts, [OPEN_WATER_CANDIDATE], groups)
+    future = replace(_inputs(counts[-1]), count_year=2026)
+
+    smew = forecast_numbers(StoredNumbers.of(numbers, 2026), future, {})["Smew"]
+
+    assert smew.typical < 1.5
+    assert smew.when_found is not None
+    assert smew.when_found.typical == pytest.approx(2, abs=0.05)
+    assert smew.when_found.low == pytest.approx(2, abs=0.05)
+    assert smew.when_found.high == pytest.approx(2, abs=0.05)
+
+
+def test_held_out_numbers_when_found_match_the_found_only_model_fitted_without_the_year() -> None:
+    counts = _with_smew(_counts())
+    species = number_species(counts)
+    helped = {"Ring-billed Gull"}
+    added = {"Common Goldeneye": OPEN_WATER}
+
+    held_out = found_held_out(counts, species, helped, added)
+
+    for f in (0, 17, len(held_out) - 1):
+        count, inputs, others = list(folds(counts))[f]
+        with_weather = NumberModel(others, species, found_only=True).predict(inputs)
+        without = NumberModel(others, species, use_weather=False, found_only=True).predict(inputs)
+        with_water = NumberModel(
+            others, species, use_weather=False, candidate=OPEN_WATER, found_only=True
+        ).predict(inputs, count.candidates)
+        for i, s in enumerate(species):
+            expected = with_weather if s in helped else with_water if s in added else without
+            assert held_out[f, i] == pytest.approx(expected[s], abs=1e-9)
+
+
+def test_the_found_only_model_ignores_the_counts_that_missed_the_species() -> None:
+    counts = _with_smew(_counts())
+    future = replace(_inputs(counts[-1]), count_year=2026)
+
+    found_only = NumberModel(counts, ["Smew"], use_weather=False, found_only=True)
+
+    assert math.expm1(found_only.predict(future)["Smew"]) == pytest.approx(2, abs=0.05)
+    overall = NumberModel(counts, ["Smew"], use_weather=False)
+    assert math.expm1(overall.predict(future)["Smew"]) < 1.5
+
+
+def test_the_range_when_found_leaves_out_the_years_that_missed_the_species() -> None:
+    actual = np.array([[1.0], [0.0], [2.0], [0.0], [3.0]] * 2)
+    predicted = np.full(actual.shape, 1.0)
+
+    errors = found_errors(actual, predicted)
+    low, high = error_range(errors)
+
+    assert np.isnan(errors[1, 0])
+    # The six found years' errors are 0, 1, and 2, each twice.
+    assert (low[0], high[0]) == pytest.approx((0.0, 2.0))
+    # Left out in turn, a 0 falls under the rest's 0.4 to 2, and a 2 over 0 to 1.6; only the
+    # two 1s fall inside, of six found years.
+    assert range_coverage(errors)[0] == pytest.approx(1 / 3)

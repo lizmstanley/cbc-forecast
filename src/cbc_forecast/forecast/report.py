@@ -11,7 +11,7 @@ from cbc_forecast.forecast.count_day import CountDayWeather, Provider
 from cbc_forecast.forecast.discussion import NO_SNOW_IN, WeatherDiscussion, WorthNoting, snow_amount
 from cbc_forecast.forecast.ebird import CREDIT as EBIRD_CREDIT
 from cbc_forecast.forecast.ebird import RecentSightings
-from cbc_forecast.forecast.numbers import NumberForecast, typical_number
+from cbc_forecast.forecast.numbers import NumberForecast, WhenFound, typical_number
 from cbc_forecast.forecast.open_meteo import CREDIT as OPEN_METEO_CREDIT
 from cbc_forecast.forecast.outlook import CREDIT as OUTLOOK_CREDIT
 from cbc_forecast.forecast.outlook import SOURCE as OUTLOOK_SOURCE
@@ -70,6 +70,15 @@ PUSH_NOTE = (
     " chance nor the number as shown. Species in the tables but not listed here take their"
     " chance and number from this circle's counts alone."
 )
+PUSH_NOTE_WHEN_FOUND = (
+    "For each weather input, a species' chance with this year's forecast, then, after \"not\","
+    ' the same with that input at the region\'s average and the rest as forecast. "Clear"'
+    " marks an input that the region's past counts clearly tie to finding more or fewer of the"
+    " species. An input is left out when it doesn't change the chance as shown. The number"
+    " when found comes from this circle's counts alone, which forecast it better than the"
+    " region did, so these inputs don't move it. Species in the tables but not listed here take"
+    " their chance from this circle's counts alone."
+)
 TERM_LABELS = {
     "low_f": "low",
     "high_f": "high",
@@ -95,6 +104,12 @@ NUMBER_NOTE = (
     "About how many of the species the count should see, with the range that about 8 in 10"
     " past counts landed in when forecast the same way. A species seen on fewer"
     f" than {MIN_YEARS_COUNTED} past counts gets no number."
+)
+NUMBER_NOTE_WHEN_FOUND = (
+    "About how many of the species the count should see when it finds the species, with the"
+    " range that about 8 in 10 past counts that found it landed in when forecast the same way."
+    " A species found on half the counts shows the number those counts saw, not half of it."
+    f" A species seen on fewer than {MIN_YEARS_COUNTED} past counts gets no number."
 )
 
 
@@ -322,13 +337,13 @@ def to_markdown(forecast: Forecast) -> str:
             "",
             f"## {PUSH_HEADING}",
             "",
-            PUSH_NOTE,
+            push_note(forecast),
             "",
             *(f"- {p}" for p in push_lines(forecast)),
         ]
     lines += [
         "",
-        f"Chances under 5% are in the JSON file. Typical number (range): {NUMBER_NOTE}",
+        f"Chances under 5% are in the JSON file. Typical number (range): {number_note(forecast)}",
         "",
         *_details_markdown(forecast),
         "",
@@ -430,7 +445,7 @@ def push_lines(forecast: Forecast) -> list[str]:
     lines = []
     for s in by_chance([s for s in forecast.species if s.band is not Band.UNLIKELY]):
         pushes = forecast.weather_pushes.get(s.species)
-        if pushes is None:
+        if pushes is None or not _shows_a_push(s, pushes):
             continue
         texts = sorted(
             (t for t in (_push_text(s, p) for p in pushes) if t is not None),
@@ -441,6 +456,29 @@ def push_lines(forecast: Forecast) -> list[str]:
     return lines
 
 
+def push_note(forecast: Forecast) -> str:
+    """The pushes' note: chances alone once the tables show numbers when found, which the
+    pooled fit doesn't give."""
+    return PUSH_NOTE_WHEN_FOUND if _shows_when_found(forecast) else PUSH_NOTE
+
+
+def number_note(forecast: Forecast) -> str:
+    """The numbers' note: when found, unless the model file was fitted before it was kept."""
+    return NUMBER_NOTE_WHEN_FOUND if _shows_when_found(forecast) else NUMBER_NOTE
+
+
+def _shows_when_found(forecast: Forecast) -> bool:
+    return any(s.number is not None and s.number.when_found is not None for s in forecast.species)
+
+
+def _shows_a_push(species: SpeciesForecast, pushes: Sequence[WeatherPush]) -> bool:
+    """Whether the pooled fit gives what the tables show for the species: its chance, or its
+    typical number when the tables show no number when found."""
+    number = species.number
+    shows_typical = number is not None and number.when_found is None
+    return any(p.chance is not None or (shows_typical and p.log_number is not None) for p in pushes)
+
+
 def _push_text(species: SpeciesForecast, push: WeatherPush) -> tuple[bool, str] | None:
     """Whether any part shown is clear, and the push in words; None when it changes neither
     the chance nor the number as shown."""
@@ -448,7 +486,7 @@ def _push_text(species: SpeciesForecast, push: WeatherPush) -> tuple[bool, str] 
     if push.chance is not None and f"{species.chance:.0%}" != f"{push.chance:.0%}":
         parts.append((push.is_chance_clear, f"{species.chance:.0%} not {push.chance:.0%}"))
     number = species.number
-    if push.log_number is not None and number is not None:
+    if push.log_number is not None and number is not None and number.when_found is None:
         at_mean = typical_number(push.log_number)
         if f"{number.typical:,.0f}" != f"{at_mean:,.0f}":
             parts.append((push.is_number_clear, f"about {number.typical:,.0f} not {at_mean:,.0f}"))
@@ -463,8 +501,16 @@ def _number_json(number: NumberForecast) -> dict[str, object]:
     return {
         "typical": round(number.typical, 1),
         "range_80": [round(number.low, 1), round(number.high, 1)],
+        "when_found": None if number.when_found is None else _when_found_json(number.when_found),
         "model": number.source,
         "added_input": number.added_input,
+    }
+
+
+def _when_found_json(found: WhenFound) -> dict[str, object]:
+    return {
+        "typical": round(found.typical, 1),
+        "range_80": [round(found.low, 1), round(found.high, 1)],
     }
 
 
@@ -774,7 +820,10 @@ def by_chance(species: Sequence[SpeciesForecast]) -> list[SpeciesForecast]:
 def number_cell(number: NumberForecast | None) -> str:
     if number is None:
         return "too few past counts for a number"
-    return f"{number.typical:,.0f} ({number.low:,.0f} to {number.high:,.0f})"
+    found = number.when_found
+    if found is None:
+        return f"{number.typical:,.0f} ({number.low:,.0f} to {number.high:,.0f})"
+    return f"{found.typical:,.0f} ({found.low:,.0f} to {found.high:,.0f}) when found"
 
 
 def _snow_value(depth_in: float) -> str:

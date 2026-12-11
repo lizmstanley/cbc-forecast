@@ -34,7 +34,7 @@ from cbc_forecast.forecast.model_file import (
     read_model_file,
     write_model_file,
 )
-from cbc_forecast.forecast.numbers import StoredNumbers
+from cbc_forecast.forecast.numbers import StoredNumbers, StoredWhenFound
 from cbc_forecast.model.candidates import Candidate
 from cbc_forecast.model.fit import ChanceVersion, LogisticFit
 from cbc_forecast.model.numbers import NumberVersion
@@ -71,6 +71,15 @@ MODEL = ForecastModel(
         {"Mallard": -0.5},
         {"Mallard": 0.5},
         {"Mallard": 0.69},
+        StoredWhenFound(
+            NUMBERS,
+            NUMBERS,
+            {},
+            {"Mallard": -0.25},
+            {"Mallard": 0.75},
+            {"Mallard": -0.3},
+            {"Mallard": 0.8},
+        ),
     ),
     group_totals=(MeasureTest(WEATHER, "waterfowl", 2, -0.1, 0.0, 1.0, 0.001, 999, 0.01, True),),
     labels={LAKES.name: LAKES.label},
@@ -87,8 +96,17 @@ MODEL = ForecastModel(
     mou_statuses={"Smew": MouStatus.RARE},
     recent_effort={"party_hours": 101.5, "owling_hours": 0.0},
 )
+
+
+def _before_when_found(model: ForecastModel) -> ForecastModel:
+    """The model as a file from before format 11 reads, with no number fit on found counts."""
+    return replace(model, numbers=replace(model.numbers, when_found=None))
+
+
 # Files before format 10 kept raw group totals, which read as none.
-WITHOUT_TOTALS = replace(MODEL, past=replace(MODEL.past, totals={g: {} for g in WATER_GROUPS}))
+WITHOUT_TOTALS = _before_when_found(
+    replace(MODEL, past=replace(MODEL.past, totals={g: {} for g in WATER_GROUPS}))
+)
 CIRCLE = Circle(
     "Example Lake",
     44.8,
@@ -233,7 +251,22 @@ def test_a_format_8_model_file_reads_with_no_adjusted_p_values(tmp_path: Path) -
     assert model.pooled == _without_p_values(POOLED)
 
 
-def test_a_format_10_model_file_needs_its_adjusted_p_values(tmp_path: Path) -> None:
+def test_a_format_10_model_file_reads_with_no_number_fit_on_found_counts(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "model.json"
+    write_model_file(path, ModelFile(RESULTS, CIRCLE, replace(MODEL, pooled=POOLED)))
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["format"] = 10
+    del document["model"]["numbers"]["when_found"]
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    model = read_model_file(path).model
+
+    assert model == _before_when_found(replace(MODEL, pooled=POOLED))
+
+
+def test_a_current_model_file_needs_its_adjusted_p_values(tmp_path: Path) -> None:
     path = tmp_path / "model.json"
     write_model_file(path, ModelFile(RESULTS, CIRCLE, replace(MODEL, pooled=POOLED)))
     document = json.loads(path.read_text(encoding="utf-8"))
@@ -279,7 +312,7 @@ def _written(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        pytest.param(lambda d: d.update(format=3), "is format 3, not 10", id="format"),
+        pytest.param(lambda d: d.update(format=3), "is format 3, not 11", id="format"),
         pytest.param(lambda d: d.pop("circle"), "has sections", id="section"),
         pytest.param(lambda d: d["circle"].pop("lat"), "circle has fields", id="field"),
         pytest.param(

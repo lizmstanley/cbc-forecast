@@ -3,7 +3,15 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
-from test_report import FORECAST, FOUND, OUTLOOK, SPECIES, WITH_EBIRD, WITH_PUSHES
+from test_report import (
+    FORECAST,
+    FOUND,
+    OUTLOOK,
+    SPECIES,
+    WITH_EBIRD,
+    WITH_PUSHES,
+    WITH_WHEN_FOUND,
+)
 
 from cbc_forecast.cbc_results.load import ResultsSource
 from cbc_forecast.forecast.discussion import note
@@ -132,3 +140,8 @@ def test_weather_pushes_follow_the_species_tables_collapsed() -> None:
 
 def test_without_pushes_the_page_has_no_weather_push_section() -> None:
     assert "moves each species" not in to_html(FORECAST)
+
+
+def test_the_key_says_when_found_only_when_the_tables_show_numbers_when_found() -> None:
+    assert "when it finds the species" in to_html(WITH_WHEN_FOUND)
+    assert "when found" not in to_html(FORECAST)
