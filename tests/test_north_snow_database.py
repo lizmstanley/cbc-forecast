@@ -7,7 +7,6 @@ from conftest import CENTRAL
 
 from cbc_forecast.airport_weather.iem import Window, daily_url
 from cbc_forecast.circle import NorthSnowStations
-from cbc_forecast.db import database_url, migrate
 from cbc_forecast.north_snow.load import fetch_window, store_windows
 
 CIRCLE_ID = 900
@@ -26,10 +25,9 @@ STORED_ROWS = (
 
 
 @pytest.fixture
-def conn() -> Iterator[psycopg.Connection]:
+def conn(database: str) -> Iterator[psycopg.Connection]:
     """A connection whose work is rolled back, so tests leave the database as they found it."""
-    with psycopg.connect(database_url()) as connection, connection.transaction(force_rollback=True):
-        migrate(connection)
+    with psycopg.connect(database) as connection, connection.transaction(force_rollback=True):
         connection.execute("DELETE FROM public.north_snow_depth")
         connection.execute(
             "DELETE FROM public.cbc_count WHERE circle_id = ANY(%s)",

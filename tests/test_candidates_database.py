@@ -8,7 +8,6 @@ import pytest
 from conftest import EXAMPLE_CIRCLE
 
 from cbc_forecast.circle import AudubonResults, LakeIceSettings, NorthSnowStations
-from cbc_forecast.db import database_url, migrate
 from cbc_forecast.effort import EFFORT_MEASURES, FEEDER_HOURS, PARTY_HOURS
 from cbc_forecast.lake_ice.load import TrackedLake
 from cbc_forecast.model.candidates import (
@@ -60,11 +59,10 @@ REGIONAL = replace(
 
 
 @pytest.fixture
-def conn() -> Iterator[psycopg.Connection]:
+def conn(database: str) -> Iterator[psycopg.Connection]:
     """Made-up readings for counts on Dec 17 2022, Dec 16 2023, and Dec 14 2024, rolled back
     after each test."""
-    with psycopg.connect(database_url()) as connection, connection.transaction(force_rollback=True):
-        migrate(connection)
+    with psycopg.connect(database) as connection, connection.transaction(force_rollback=True):
         for table in ("north_snow_depth", "lake", "river_daily"):
             connection.execute(f"DELETE FROM public.{table}")  # noqa: S608
         connection.execute("DELETE FROM public.cbc_count WHERE circle_id = %s", (CIRCLE_ID,))

@@ -9,7 +9,7 @@ Python + PostGIS pipeline that models how weather, effort, ice, rivers, and land
 | `uv run ruff format --check` | Check formatting across repo Python files |
 | `uv run ruff check` | Lint repo Python files |
 | `uv run mypy` | Strict typecheck on `src/` and `tests/` |
-| `uv run pytest` | Test suite; requires local PostGIS on `127.0.0.1:5433` (`uv run cbc-forecast db up`) |
+| `uv run pytest` | Test suite, in parallel (`-n auto`); requires local PostGIS on `127.0.0.1:5433` (`uv run cbc-forecast db up`); each worker creates, migrates, and drops its own database there |
 | `uv run cbc-forecast db up` / `db down` | Start or stop Docker PostGIS (`127.0.0.1:5433`, db/user `cbc_forecast`) |
 | `uv run cbc-forecast init <CODE> --data <ZIP_OR_DIR>` | Generate `circles/<code-lower>.toml` from Audubon download + public station lists |
 | `uv run cbc-forecast run <CODE> --data <ZIP_OR_DIR> --date <YYYY-MM-DD>` | End-to-end load, fit, and forecast (network + Docker PostGIS) |
