@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   lint:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -27,6 +28,7 @@ jobs:
       - run: uv run mypy
 
   test:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -71,6 +73,11 @@ jobs:
           mkdir "$RUNNER_TEMP/work"
           cp -r tests circles docs "$RUNNER_TEMP/work/"
       - working-directory: ${{ runner.temp }}/work
-        run: |
-          "$RUNNER_TEMP/venv/bin/cbc-forecast" --help
-          "$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider tests
+        run: '"$RUNNER_TEMP/venv/bin/cbc-forecast" --help'
+      # A pull request already ran the full suite in `test`; here it checks the wheel's files.
+      - if: github.event_name == 'pull_request'
+        working-directory: ${{ runner.temp }}/work
+        run: '"$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider tests/test_package_data.py'
+      - if: github.event_name == 'push'
+        working-directory: ${{ runner.temp }}/work
+        run: '"$RUNNER_TEMP/venv/bin/python" -m pytest -p no:cacheprovider tests'

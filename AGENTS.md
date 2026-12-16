@@ -35,4 +35,4 @@ Python + PostGIS pipeline that models how weather, effort, ice, rivers, and land
 
 ## CI
 
-`.github/workflows/ci.yml` runs `ruff format --check`, `ruff check`, `mypy`, `pytest` against PostGIS 18 on port `5433`, and an installed-wheel test outside `src/`.
+`.github/workflows/ci.yml`: on pull requests, `ruff format --check`, `ruff check`, `mypy`, `pytest` against PostGIS 18 on port `5433`, and the wheel installed outside `src/` running `cbc-forecast --help` and `tests/test_package_data.py`. On push to main, only the full suite against the installed wheel. A new file under `src/cbc_forecast/` that is not Python must be listed in `tests/test_package_data.py`.
