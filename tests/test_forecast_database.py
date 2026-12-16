@@ -14,7 +14,6 @@ from conftest import EXAMPLE_CIRCLE
 
 from cbc_forecast.airport_weather.iem import DailyObservation, HourlyObservation, Window
 from cbc_forecast.airport_weather.load import WindowWeather
-from cbc_forecast.db import database_url, migrate
 from cbc_forecast.effort import PARTY_HOURS
 from cbc_forecast.fetch import PoliteDownloader
 from cbc_forecast.forecast.choose import ChanceSource, TotalCheck
@@ -100,13 +99,12 @@ def requests(monkeypatch: pytest.MonkeyPatch) -> list[urllib.request.Request]:
 
 
 @pytest.fixture
-def conn() -> Iterator[psycopg.Connection]:
+def conn(database: str) -> Iterator[psycopg.Connection]:
     """Made-up counts 2010 to 2023 with weather, and observed weather before the count.
 
     Rolled back, so tests leave the database as they found it.
     """
-    with psycopg.connect(database_url()) as connection, connection.transaction(force_rollback=True):
-        migrate(connection)
+    with psycopg.connect(database) as connection, connection.transaction(force_rollback=True):
         connection.execute("DELETE FROM public.weather_hourly")
         connection.execute("DELETE FROM public.weather_daily")
         connection.execute(

@@ -9,7 +9,6 @@ from cbc_forecast.cbc_results.names import load_current_names
 from cbc_forecast.count_weather.codes import CodeField, load_weather_codes
 from cbc_forecast.count_weather.load import CountsNotLoadedError, load_circle_weather
 from cbc_forecast.count_weather.page import parse_weather_summary, weather_summary_url
-from cbc_forecast.db import database_url, migrate
 
 WEATHER_ROWS = (
     "SELECT count_number, low_temp_f, high_temp_f, wind_low_mph, wind_low_direction,"
@@ -26,10 +25,9 @@ COLUMNS_BY_FIELD = {
 
 
 @pytest.fixture
-def conn() -> Iterator[psycopg.Connection]:
+def conn(database: str) -> Iterator[psycopg.Connection]:
     """A connection whose work is rolled back, so tests leave the database as they found it."""
-    with psycopg.connect(database_url()) as connection, connection.transaction(force_rollback=True):
-        migrate(connection)
+    with psycopg.connect(database) as connection, connection.transaction(force_rollback=True):
         yield connection
 
 

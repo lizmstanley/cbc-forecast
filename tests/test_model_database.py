@@ -7,7 +7,6 @@ import pytest
 from conftest import EXAMPLE_CIRCLE
 
 from cbc_forecast.circle import LakeIceSettings
-from cbc_forecast.db import database_url, migrate
 from cbc_forecast.lake_ice.dnr import IceReport
 from cbc_forecast.lake_ice.load import LakeIce, TrackedLake, store_lake_ice
 from cbc_forecast.model.data import (
@@ -40,10 +39,9 @@ def _hourly(
 
 
 @pytest.fixture
-def conn() -> Iterator[psycopg.Connection]:
+def conn(database: str) -> Iterator[psycopg.Connection]:
     """A connection whose work is rolled back, so tests leave the database as they found it."""
-    with psycopg.connect(database_url()) as connection, connection.transaction(force_rollback=True):
-        migrate(connection)
+    with psycopg.connect(database) as connection, connection.transaction(force_rollback=True):
         connection.execute("DELETE FROM public.weather_hourly")
         connection.execute("DELETE FROM public.weather_daily")
         connection.execute("DELETE FROM public.cbc_count WHERE circle_id = %s", (CIRCLE_ID,))

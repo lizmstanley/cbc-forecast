@@ -13,7 +13,6 @@ from cbc_forecast.cbc_results.names import load_current_names
 from cbc_forecast.cbc_results.supplement import fetch_mou_supplement, with_supplements
 from cbc_forecast.count_weather.codes import load_weather_codes
 from cbc_forecast.count_weather.load import load_circle_weather
-from cbc_forecast.db import database_url, migrate
 from cbc_forecast.forecast.data import NoAudubonDateError, load_circle
 from cbc_forecast.model.data import load_found_species, load_numbers_seen
 
@@ -34,10 +33,9 @@ STORED = {
 
 
 @pytest.fixture
-def conn() -> Iterator[psycopg.Connection]:
+def conn(database: str) -> Iterator[psycopg.Connection]:
     """A connection whose work is rolled back, so tests leave the database as they found it."""
-    with psycopg.connect(database_url()) as connection, connection.transaction(force_rollback=True):
-        migrate(connection)
+    with psycopg.connect(database) as connection, connection.transaction(force_rollback=True):
         yield connection
 
 

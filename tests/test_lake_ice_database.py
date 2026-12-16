@@ -4,7 +4,6 @@ from datetime import date
 import psycopg
 import pytest
 
-from cbc_forecast.db import database_url, migrate
 from cbc_forecast.lake_ice.dnr import IceReport
 from cbc_forecast.lake_ice.load import (
     IceInRecord,
@@ -40,10 +39,9 @@ LAKE_ROWS = (
 
 
 @pytest.fixture
-def conn() -> Iterator[psycopg.Connection]:
+def conn(database: str) -> Iterator[psycopg.Connection]:
     """A connection whose work is rolled back, so tests leave the database as they found it."""
-    with psycopg.connect(database_url()) as connection, connection.transaction(force_rollback=True):
-        migrate(connection)
+    with psycopg.connect(database) as connection, connection.transaction(force_rollback=True):
         connection.execute("DELETE FROM public.lake")
         connection.execute("DELETE FROM public.cbc_count WHERE circle_id = %s", (CIRCLE_ID,))
         connection.execute(

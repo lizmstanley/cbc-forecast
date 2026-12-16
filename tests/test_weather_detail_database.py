@@ -11,7 +11,6 @@ from cbc_forecast.airport_weather.detail import (
     SNOW_HOURS,
     STRONGEST_WIND,
 )
-from cbc_forecast.db import database_url, migrate
 from cbc_forecast.model.weather_detail import load_detail_values
 from cbc_forecast.pooled.past_weather import load_past_stand_ins
 
@@ -20,10 +19,9 @@ COUNT_DATE = date(2024, 12, 14)
 
 
 @pytest.fixture
-def conn() -> Iterator[psycopg.Connection]:
+def conn(database: str) -> Iterator[psycopg.Connection]:
     """A count on Dec 14 2024 and one with no date, rolled back after each test."""
-    with psycopg.connect(database_url()) as connection, connection.transaction(force_rollback=True):
-        migrate(connection)
+    with psycopg.connect(database) as connection, connection.transaction(force_rollback=True):
         connection.execute("DELETE FROM public.weather_hourly")
         connection.execute("DELETE FROM public.cbc_count WHERE circle_id = %s", (CIRCLE_ID,))
         connection.execute(

@@ -145,6 +145,8 @@ uv run mypy
 uv run pytest
 ```
 
+`pytest` runs tests in parallel on every CPU core. Each worker creates its own database on the server `DATABASE_URL` names (the local database by default), migrates it, and drops it at the end; pass `-n 0` to run one test at a time.
+
 ## Circle settings
 
 Each count circle has one settings file in [`circles/`](circles/), and every command reads it. [`circles/bloomington.toml`](circles/bloomington.toml) is the default in a clone; pass `--circle <name>` to any command to use `circles/<name>.toml` instead.

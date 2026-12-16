@@ -26,6 +26,7 @@ build-backend = "uv_build"
 dev = [
   "mypy",
   "pytest",
+  "pytest-xdist",
   "ruff",
 ]
 
@@ -50,3 +51,4 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-n auto"

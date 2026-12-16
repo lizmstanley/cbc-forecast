@@ -4,7 +4,6 @@ from collections.abc import Iterator
 import psycopg
 import pytest
 
-from cbc_forecast.db import database_url, migrate
 from cbc_forecast.land_cover.load import (
     CIRCLE_RADIUS_M,
     CircleNotLoadedError,
@@ -32,10 +31,9 @@ SHARE_ROWS = (
 
 
 @pytest.fixture
-def conn() -> Iterator[psycopg.Connection]:
+def conn(database: str) -> Iterator[psycopg.Connection]:
     """A connection whose work is rolled back, so tests leave the database as they found it."""
-    with psycopg.connect(database_url()) as connection, connection.transaction(force_rollback=True):
-        migrate(connection)
+    with psycopg.connect(database) as connection, connection.transaction(force_rollback=True):
         connection.execute(
             "INSERT INTO public.cbc_circle (circle_id, name) VALUES (%s, 'Made-up')", (CIRCLE_ID,)
         )
